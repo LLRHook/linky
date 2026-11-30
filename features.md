@@ -231,3 +231,23 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Out of scope:** Production behavior changes, live Discord/provider calls, tokens and already killed or superseded review mutants.
 - **Bump:** patch
 - **Status:** open
+
+### [FEAT-1796076300] Discord app verification before the 100-server cap
+- [ ] **Priority:** high
+- **Area:** ops, docs
+- **File(s):** docs/discord-verification.md, src/bot.ts, linky-web content/privacy.md, linky-web docs/content/discord-profile.md
+- **Req:** none (source: Discord verification email, 2026-11-30)
+- **Depends on:** none (source: Discord verification email, 2026-11-30)
+- **UI:** Discord Developer Portal — verification onboarding and Bot privileged-intent page (owner only)
+- **Why:** Discord's email of 2026-11-30 reports Linky in 75 servers and states that verification is required for an app to join more than 100 servers. Unverified, the hosted bot stops growing at 100 servers. Message Content is Linky's only privileged intent (`src/bot.ts` client intents); since Discord's 2026-06-10 change it needs a separate application once more than 10,000 unique users can see the app, and an unapproved privileged intent disconnects the bot with close code 4014.
+- **Approach:** (1) Victor checks the portal Bot page for a privileged-intent notice and its 90-day date. (2) Victor completes identity verification and two-factor authentication and submits verification from the onboarding link, using https://linkybot.dev/privacy and https://linkybot.dev/terms. (3) If the intent application is required, submit the Message Content justification drafted in `docs/discord-verification.md` with a demonstration video from a test server cleared for publication. (4) Fix the privacy-policy omissions in the docs BUG filed with this ticket (Cross-ref) before submitting. (5) Optional App Directory listing afterwards: Community support server, refreshed profile copy and media, Discovery enabled only after Victor reviews the preview.
+- **Library / dependency notes:** No code or dependency change. Recommendation: keep Erome disabled on the hosted bot for review and listing.
+- **Acceptance criteria:**
+  - The Linky application shows as verified in the Developer Portal before it reaches 100 servers, recorded with the date in `docs/discord-verification.md`.
+  - The portal shows Message Content either enabled without an application (below 10,000 unique users, with the observed count and date recorded) or approved; the hosted bot connects without close code 4014 after verification.
+  - The privacy policy linked in the submission has no open omission from the 2026-11-30 audit.
+- **Test plan:** Owner evidence: portal screenshots of the verification state and the intent state with dates; Deploy host health and a live supported-link fix in a test server after verification. No CI change.
+- **Out of scope:** Premium Apps and paid features; App Directory publication without Victor's review; changing intents in code.
+- **Bump:** patch
+- **Status:** open
+- **Cross-ref:** BUG-1796076300
