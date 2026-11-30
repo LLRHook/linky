@@ -284,3 +284,18 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Class:** docs
 - **Bump:** patch
 - **Status:** open
+
+### [BUG-1796076300] Privacy policy omits the permission-failure file, /prompt jobs and the Erome channel setting
+- [ ] **Severity:** med
+- **Area:** docs, privacy, website
+- **File(s):** linky-web content/privacy.md, docs/DATA_CONTRACTS.md, src/services/RepostRegistry.ts, src/services/PromptService.ts, src/services/ServerSettings.ts
+- **Observation:** Audit of https://linkybot.dev/privacy (reviewed 2026-11-26) against `docs/DATA_CONTRACTS.md` found three stored items it does not describe: (a) `reposts-permission.json` (ENT-005) keeps the first permission-failure time per registered replacement message ID for a 24-hour grace; (b) `/prompt` coding requests (ENT-014, API-008) keep `prompt-jobs.json` with server and requester IDs, state and GitHub run/PR links for 14 days after completion, and the request text becomes public GitHub input processed by OpenAI; (c) the saved-settings list omits the Erome channel preference (`eromeChannels`, ENT-001).
+- **Expected:** The privacy policy names every file the hosted bot stores and every third party that receives member-submitted text. `/prompt` is described if any server is approved for it on the hosted bot (`PROMPT_GUILD_IDS`), or the policy states it is not offered on the hosted bot.
+- **Req:** none (source: privacy policy audit for Discord verification, 2026-11-30)
+- **Depends on:** none (source: privacy policy audit for Discord verification, 2026-11-30)
+- **Repro / Notes:** Compare the ENT-001, ENT-005 and ENT-014 entries in `docs/DATA_CONTRACTS.md` with the Saved server settings and Repost ownership sections of linky-web `content/privacy.md`; search the policy for `prompt`. Whether `/prompt` is enabled on the hosted bot is a production-environment fact the repository does not show; Victor confirms it. Needed before the Discord verification submission links the policy.
+- **Found by:** audit
+- **Class:** docs
+- **Bump:** patch
+- **Status:** open
+- **Cross-ref:** FEAT-1796076300
