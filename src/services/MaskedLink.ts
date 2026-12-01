@@ -4,7 +4,8 @@ export const escapePlainText = (text: string): string => text.replace(/[\\`*_{}\
 /** URL-looking words need code spans: backslash escapes outside code still permit Discord autolinks.
  * Backticks terminate a word and are escaped outside the spans, so source backticks cannot close a span. */
 export function literalLinkText(text: string): string {
-  const urls = /(?:(?:https?|ftp):\/\/|www\.|discord\.gg\/|discord(?:app)?\.com\/invite\/)[^\s`]+/gi;
+  // `*`, not `+`: a backtick right after the scheme must still close a span, or Discord autolinks the rest.
+  const urls = /(?:(?:https?|ftp):\/\/|www\.|discord\.gg\/|discord(?:app)?\.com\/invite\/)[^\s`]*/gi;
   let result = '', cursor = 0;
   for (const match of text.matchAll(urls)) {
     result += escapePlainText(text.slice(cursor, match.index)) + '`' + match[0] + '`';
