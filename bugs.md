@@ -159,7 +159,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
   - 2026-11-24 protocol: Found by: protocol (Stage 1.5). Class: stale verification step, not a product defect.
 
 ### [BUG-1795648504] Persistent-state inventory omits existing runtime JSON files
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** docs
 - **File(s):** VERIFICATION.md
 - **Observation:** R11 review found Appendix A at line 228 omits reply-cleanup.json, personal-preferences.json, service-checkpoint.json and prompt-jobs.json, all already wired by src/bot.ts before BUG-1795645210.
@@ -169,7 +169,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Repro / Notes:** Compare VERIFICATION.md Appendix A against src/bot.ts constructors for ReplyCleanupJournal, PersonalPreferences, ServiceCheckpoint and PromptService. Found by: review (R11-11). Pre-existing drift, not fixed in this PR.
 - **Bump:** patch
 - **Assignee:** Victor Ivanov
-- **Status:** in-progress
+- **Status:** fixed-pending-migration
+- **Fix:** Inventory all runtime JSON stores and their purposes
+- **Docs:** VERIFICATION.md
 
 ### [BUG-1795648784] Bluesky post handle masked label keeps markdown escapes
 - [ ] **Severity:** low
