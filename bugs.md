@@ -226,7 +226,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** open
 
 ### [BUG-1795685854] YouTube comment lookup requests commenters' channel URLs that Linky never uses
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** privacy, youtube
 - **File(s):** src/services/YouTubeComments.ts
 - **Observation:** src/services/YouTubeComments.ts:36 asks the YouTube Data API commentThreads endpoint for snippet.authorChannelUrl in its fields mask. The parser never reads it (grep: only the fields string and two test fixtures, tests/bot.test.ts:1230 and tests/youtube-comments.test.ts), and the hosted privacy notice says Linky does not copy commenters' channel links.
@@ -236,7 +236,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Repro / Notes:** Read the fields string at src/services/YouTubeComments.ts:36 and grep src for authorChannelUrl. Found by: driver review of linky-web PR #67. The value stays in memory only and is discarded by the parser; no disk write or display.
 - **Bump:** patch
 - **Assignee:** Victor Ivanov
-- **Status:** in-progress
+- **Status:** fixed-pending-migration
+- **Fix:** Request only parsed comment fields; omit channel URLs and unused thread IDs with identical parser output.
+- **Docs:** docs/DATA_CONTRACTS.md
 
 ### [BUG-1795689487] Product roadmap still advertises retired Instagram presentation choices
 - [x] **Severity:** low
