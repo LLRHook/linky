@@ -373,7 +373,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** none
 
 ### [BUG-1796096549] Multi-line LinkedIn video title breaks the panel heading
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/ArticlePosts.ts:127
 - **Observation:** LinkedIn video titles keep their line breaks (LinkedIn.ts `literal`). The single-video panel heading puts only the first title line in the `###` heading and appends the **Post** link after the last line.
@@ -385,7 +385,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Class:** Markdown literal rendering
 - **Bump:** patch
 - **Assignee:** Victor Ivanov
-- **Status:** in-progress
+- **Status:** fixed-pending-migration
+- **Fix:** Collapse title whitespace in the video heading while preserving descriptions and Post targets.
+- **Docs:** docs/media-blocks.md
 
 ### [BUG-1796096550] Bluesky facet text truncation can split an emoji
 - [ ] **Severity:** low
