@@ -8,3 +8,15 @@ export function boundedPlainText(value: string, limit: number): string {
   }
   return result.trimEnd() + '…';
 }
+
+/** Keep escape pairs, mention guards and Unicode code points atomic within an escaped text budget. */
+export function boundedEscapedText(value: string, limit: number, trim = false, reserve = 1): string {
+  if (value.length <= limit) return value;
+  const tokens = value.match(/\\.|@\u200b|[^\\]/gsu) ?? [];
+  let result = '';
+  for (const token of tokens) {
+    if (result.length + token.length > limit - reserve) break;
+    result += token;
+  }
+  return (trim ? result.trimEnd() : result) + '…';
+}

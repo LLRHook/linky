@@ -1,3 +1,4 @@
+import { boundedEscapedText } from './BoundedText';
 import { AttachmentBuilder, ComponentType, type APIEmbed, type APIMessageTopLevelComponent } from 'discord.js';
 import { findArticleLinks, formatArticlePreview, parseArticleUrl, type ArticleLookup } from './ArticlePreview';
 import type { RewritePlatform } from './LinkConfiguration';
@@ -101,7 +102,7 @@ export async function prepareArticlePosts(sources: readonly string[], lookup?: A
 function inert(value: string, limit: number): string {
   const clean = value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f]/g, ' ').replace(/\s+/g, ' ').trim();
   const escaped = escapeAuthorText(clean);
-  return escaped.length <= limit ? escaped : escaped.slice(0, limit - 1).replace(/\\$/, '').trimEnd() + '…';
+  return boundedEscapedText(escaped, limit, true, 1);
 }
 
 // Discord's limit for all text displays in one Components V2 message.

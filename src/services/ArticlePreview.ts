@@ -1,5 +1,5 @@
 import { linkedInPermalink } from './LinkedIn';
-import { boundedPlainText } from './BoundedText';
+import { boundedEscapedText, boundedPlainText } from './BoundedText';
 import { parseLinkedInComments } from './LinkedInComments';
 import type { ReplyPage } from './ReplyThreads';
 import { lookup as lookupDns } from 'node:dns/promises';
@@ -778,7 +778,7 @@ function literal(value: string, limit: number): string {
   const escaped = metadataText(value)
     .replace(/(?:https?:\/\/|www\.|\bdiscord\.gg\/)\S+/gi, '[link]')
     .replace(/[\\`*_{}\[\]()<>~|#+\-]/g, '\\$&').replace(/@/g, '@\u200b');
-  return escaped.length <= limit ? escaped : escaped.slice(0, limit - 1).replace(/\\$/, '') + '…';
+  return boundedEscapedText(escaped, limit, false, 1);
 }
 
 /** Attribute publisher metadata, name the index or document part a title came from, or label a readable URL when metadata was refused. */
