@@ -61,3 +61,14 @@ for (const mode of ['superseded', 'wrong-marker', 'trailing-output']) {
     assert.deepEqual(run(mode), { status: 0, output: '' });
   });
 }
+
+test('deploy job timeout covers the whole connection budget plus the host deploy limit', () => {
+  const minutes = Number(workflow.match(/^    timeout-minutes: (\d+)$/m)[1]);
+  const connect = Number(script.match(/ConnectTimeout=(\d+)/)[1]);
+  const attempts = Number(script.match(/ConnectionAttempts=(\d+)/)[1]);
+  const host = readFileSync(new URL('../ops/ssh-deploy.sh', import.meta.url), 'utf8');
+  const [, kill, limit] = host.match(/--kill-after=(\d+)s (\d+)m /);
+  // OpenSSH waits one second between connection attempts; one minute is left for the runner steps.
+  const worstCase = connect * attempts + (attempts - 1) + Number(limit) * 60 + Number(kill) + 60;
+  assert(worstCase <= minutes * 60, `${worstCase} s worst case exceeds the ${minutes}-minute job timeout`);
+});
