@@ -258,7 +258,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** open
 
 ### [BUG-1795689487] Product roadmap still advertises retired Instagram presentation choices
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** docs
 - **File(s):** docs/product-roadmap.md:19
 - **Observation:** The living roadmap says current release work adds three Instagram presentation choices. The current caption-free implementation removed those choices; README and docs/instagram-media.md describe the replacement. Found by: protocol (V2 Stage 3.1 freshness audit). Class: pre-existing doc drift.
@@ -268,7 +268,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Repro / Notes:** Compare docs/product-roadmap.md:19 with README Instagram section, src/services/ServerSettings.ts RETIRED_FIELDS, and docs/instagram-media.md. Detection only; historical research remains unchanged.
 - **Bump:** patch
 - **Assignee:** Victor Ivanov
-- **Status:** in-progress
+- **Status:** fixed-pending-migration
+- **Fix:** Describe current caption-free Instagram presentation
+- **Docs:** docs/product-roadmap.md
 
 ### [BUG-1795723268] Historical security baseline describes obsolete Retry authorization
 - [ ] **Severity:** low
