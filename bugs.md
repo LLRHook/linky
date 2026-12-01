@@ -38,7 +38,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (documentation correction)
 - **Repro / Notes:** Found during FEAT-1791990470 docs update (pre-existing, not caused by that change).
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** in-progress
 
 ### [BUG-1791837720] Confirmed social previews lose Remove and Details controls in live Discord
 - [ ] **Severity:** med
@@ -133,7 +134,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (source: CORE-CON-001)
 - **Repro / Notes:** Found while adding BlueskyPost/BlueskyPanel (FEAT-1795457637), which added `Bluesky` to the exclusion list for its own AppView and profile URLs. Decide per hit whether it is a catalogued host (exclude the module) or a real finding; do not change the code to satisfy the grep.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** in-progress
 
 ### [BUG-1795540134] VERIFICATION.md 1.5 host grep does not exclude the LinkedIn and Truth Social post modules
 - [ ] **Severity:** low
@@ -145,7 +147,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none
 - **Repro / Notes:** Run the 1.5 command at b5f281f. Truth Social's network reads go through ArticlePreview.ts's bounded helpers (statusJson and fetchText). LinkedIn.ts makes no fetch itself.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** in-progress
 - **Log:**
   - 2026-11-24 protocol: Found by: protocol (Stage 1.5). Class: stale verification step, not a product defect.
 
@@ -159,7 +162,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none
 - **Repro / Notes:** Compare VERIFICATION.md Appendix A against src/bot.ts constructors for ReplyCleanupJournal, PersonalPreferences, ServiceCheckpoint and PromptService. Found by: review (R11-11). Pre-existing drift, not fixed in this PR.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** in-progress
 
 ### [BUG-1795648784] Bluesky post handle masked label keeps markdown escapes
 - [ ] **Severity:** low
@@ -255,7 +259,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none
 - **Repro / Notes:** Compare docs/product-roadmap.md:19 with README Instagram section, src/services/ServerSettings.ts RETIRED_FIELDS, and docs/instagram-media.md. Detection only; historical research remains unchanged.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** in-progress
 
 ### [BUG-1795723268] Historical security baseline describes obsolete Retry authorization
 - [ ] **Severity:** low
@@ -269,7 +274,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** build
 - **Class:** docs
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** in-progress
 
 ### [BUG-1795723286] Roadmap implementation summary retains retired Instagram choices
 - [ ] **Severity:** low
@@ -283,7 +289,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** build
 - **Class:** docs
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** in-progress
 
 ### [BUG-1796076300] Privacy policy omits the permission-failure file, /prompt jobs and the Erome channel setting
 - [ ] **Severity:** med
