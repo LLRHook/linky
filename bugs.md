@@ -237,7 +237,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** none (presentation rule; README and docs reviewed)
 
 ### [BUG-1795648789] Article video title masked labels interpret provider markdown
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/ArticlePosts.ts:126
 - **Observation:** articleVideoComponents inserts card.title into a masked-link label; upstream title literals contain escaped markdown. Discord does not honor backslash escapes inside masked-link labels (driver live evidence, 2026-11-25).
@@ -247,7 +247,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Repro / Notes:** Provider title _abc_ or a_b retains escapes or formats text in a masked heading link. Found by F9 sibling sweep; outside reply pages, not fixed in this PR.
 - **Bump:** patch
 - **Assignee:** Victor Ivanov
-- **Status:** in-progress
+- **Status:** fixed-pending-migration
+- **Fix:** Render arbitrary text outside masked links; use literal fixed link labels where needed.
+- **Docs:** none (presentation rule; README and docs reviewed)
 
 ### [BUG-1795685854] YouTube comment lookup requests commenters' channel URLs that Linky never uses
 - [ ] **Severity:** low
