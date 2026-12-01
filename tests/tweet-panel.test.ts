@@ -89,8 +89,8 @@ test('a quoted video post becomes one block with its author, translated text and
   const [section, quote, gallery] = container.components!;
   assert.equal(section.type, ComponentType.Section);
   assert.equal(section.accessory!.media.url, AVATAR);
-  assert.equal(section.components![0].content, '**Arco** [@ArcoCunnivoro](<https://x.com/ArcoCunnivoro/status/2124451245704261749>)\nThe outer post.');
-  assert.equal(quote.content, '> Quoting **Pokgai** [@pokgaii](<https://x.com/pokgaii/status/2124369266476790267>)\n' +
+  assert.equal(section.components![0].content, '**Arco** @ArcoCunnivoro [Post](<https://x.com/ArcoCunnivoro/status/2124451245704261749>)\nThe outer post.');
+  assert.equal(quote.content, '> Quoting **Pokgai** @pokgaii [Post](<https://x.com/pokgaii/status/2124369266476790267>)\n' +
     '> The translated quote.\n> -# Translated from Chinese');
   assert.deepEqual(gallery, { type: ComponentType.MediaGallery, items: [
     { media: { url: VIDEO }, description: 'Video from the post.' }, { media: { url: PHOTO }, description: 'Photo from the post.' }] });
@@ -104,7 +104,7 @@ test('the block escapes author Markdown, omits off-host avatars and has no lead 
   assert.equal(block.length, 1);
   const [first] = block[0].components!;
   assert.equal(first.type, ComponentType.TextDisplay, 'an avatar outside pbs.twimg.com is not shown');
-  assert.equal(first.content!.split('\n')[0], `**A \\*bold\\* \\[name\\]** [@a\\_b](<${SOURCE}>)`);
+  assert.equal(first.content!.split('\n')[0], `**A \\*bold\\* \\[name\\]** @a\\_b [Post](<${SOURCE}>)`);
 });
 
 test('the block abstains when its text exceeds the 4000-character component limit', () => {

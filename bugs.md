@@ -156,7 +156,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** VERIFICATION.md
 
 ### [BUG-1795648784] Bluesky post handle masked label keeps markdown escapes
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/BlueskyPanel.ts:53
 - **Observation:** heading inserts escapeMarkdown(handle) into a masked-link label. Discord does not honor backslash escapes inside masked-link labels (driver live evidence, 2026-11-25).
@@ -165,10 +165,13 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (independent renderer)
 - **Repro / Notes:** Use elric-mtl.bsky.social: the escaped hyphen remains visible inside the label. Found by F9 sibling sweep; outside reply pages, not fixed in this PR.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Render arbitrary text outside masked links; use literal fixed link labels where needed.
+- **Docs:** README.md, docs/media-blocks.md
 
 ### [BUG-1795648785] Bluesky facet link labels interpret provider markdown
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/BlueskyPost.ts:88
 - **Observation:** blueskyText puts arbitrary provider facet text into a masked-link label, escaping only brackets and backslashes. Discord does not honor backslash escapes inside masked-link labels (driver live evidence, 2026-11-25).
@@ -177,10 +180,13 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (independent renderer)
 - **Repro / Notes:** Facet text _abc_ becomes italic; square brackets produce visible escape characters. Found by F9 sibling sweep; outside reply pages, not fixed in this PR.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Render arbitrary text outside masked links; use literal fixed link labels where needed.
+- **Docs:** docs/media-blocks.md
 
 ### [BUG-1795648786] Instagram username masked label keeps markdown escapes
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/InstagramPresentation.ts:25
 - **Observation:** instagramPanelComponents inserts escapeMarkdown(username) into a masked-link label. Discord does not honor backslash escapes inside masked-link labels (driver live evidence, 2026-11-25).
@@ -189,10 +195,13 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (independent renderer)
 - **Repro / Notes:** Username a_b produces a literal backslash inside the profile label. Found by F9 sibling sweep; outside reply pages, not fixed in this PR.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Render arbitrary text outside masked links; use literal fixed link labels where needed.
+- **Docs:** docs/media-blocks.md, docs/instagram-media.md
 
 ### [BUG-1795648787] Post prose URL masked labels interpret member or provider path markdown
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/TweetTranslation.ts:69
 - **Observation:** formatProse derives a masked-link label from host and pathname and only escapes brackets and backslashes. Discord does not honor backslash escapes inside masked-link labels (driver live evidence, 2026-11-25).
@@ -201,10 +210,13 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (independent renderer)
 - **Repro / Notes:** URL https://example.com/_abc_ has formatting interpreted in the displayed path; this helper is also reused by Bluesky prose. Found by F9 sibling sweep; outside reply pages, not fixed in this PR.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Render arbitrary text outside masked links; use literal fixed link labels where needed.
+- **Docs:** docs/media-blocks.md
 
 ### [BUG-1795648788] Article video author masked labels keep markdown escapes
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/ArticlePosts.ts:125
 - **Observation:** articleVideoComponents inserts inert(author), with markdown escapes, into a masked-link label. Discord does not honor backslash escapes inside masked-link labels (driver live evidence, 2026-11-25).
@@ -213,10 +225,13 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (independent renderer)
 - **Repro / Notes:** Author a_b with an author URL produces a literal backslash in the byline. Found by F9 sibling sweep; outside reply pages, not fixed in this PR.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Render arbitrary text outside masked links; use literal fixed link labels where needed.
+- **Docs:** docs/media-blocks.md, docs/article-previews.md
 
 ### [BUG-1795648789] Article video title masked labels interpret provider markdown
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/ArticlePosts.ts:126
 - **Observation:** articleVideoComponents inserts card.title into a masked-link label; upstream title literals contain escaped markdown. Discord does not honor backslash escapes inside masked-link labels (driver live evidence, 2026-11-25).
@@ -225,7 +240,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (independent renderer)
 - **Repro / Notes:** Provider title _abc_ or a_b retains escapes or formats text in a masked heading link. Found by F9 sibling sweep; outside reply pages, not fixed in this PR.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Render arbitrary text outside masked links; use literal fixed link labels where needed.
+- **Docs:** docs/media-blocks.md, docs/article-previews.md
 
 ### [BUG-1795685854] YouTube comment lookup requests commenters' channel URLs that Linky never uses
 - [x] **Severity:** low
@@ -305,6 +323,79 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Bump:** patch
 - **Status:** open
 - **Cross-ref:** FEAT-1796076300
+
+### [BUG-1796094962] X block heading masked labels keep Markdown escapes
+- [x] **Severity:** low
+- **Area:** previews
+- **File(s):** src/services/TweetPanel.ts:62
+- **Observation:** X block headings insert escaped handles or bold author names into masked labels, where Discord ignores backslash escapes.
+- **Expected:** Author text displays literally beside a fixed Post link to the unchanged post target.
+- **Req:** none (sibling sweep for BUG-1795648784)
+- **Depends on:** none (independent renderer)
+- **Repro / Notes:** Offline payload: a_b yields [@a\_b](<post URL>); missing handle wraps the bold name in the masked label. Apply the driver-approved ordinary-text heading rule.
+- **Found by:** panel-security
+- **Class:** Markdown literal rendering
+- **Bump:** patch
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Render escaped author and handle text beside fixed Post links, retaining post destinations and absent-URL behavior.
+- **Docs:** docs/media-blocks.md
+
+### [BUG-1796094963] Unsafe Bluesky facet URL text may become an additional automatic link
+- [ ] **Severity:** low
+- **Area:** previews
+- **File(s):** src/services/MaskedLink.ts:2, src/services/BlueskyPost.ts:89
+- **Observation:** Inferred and unprobed: moving unsafe facet label text such as http://other.example/a_b outside a masked label may let Discord autolink that literal URL beside the fixed Link destination.
+- **Expected:** Confirm actual Discord behavior before deciding whether URL-looking facet labels need additional rendering policy.
+- **Req:** none (panel-security observation during masked-link batch)
+- **Depends on:** none (live repro needed)
+- **Repro / Notes:** Live-check batch: compare a Bluesky facet whose displayed text is http://other.example/a_b and HTTPS target differs; also test URL-looking article video author names and X author names when the handle is absent. The escaped fallback keeps a backslash (for example https://other.example/a\_b [Link](<https://target.example/>)), and Discord's autolink pattern accepts backslashes, so the visible autolink may carry it and point at a different host than the Link target; if confirmed, render scheme-bearing text as a code span or strip the scheme before escaping (independent review of PR 143, 2026-12-01). Inferred and unprobed: no live check performed and no spoofing, request, mention or preview bypass established. Driver approved deferral without changing ordinary-text semantics.
+- **Found by:** panel-security
+- **Class:** Markdown literal rendering
+- **Bump:** patch
+- **Status:** open
+
+### [BUG-1796096548] Author names can still render custom-emoji italics and mention or timestamp pills
+- [ ] **Severity:** low
+- **Area:** previews
+- **File(s):** src/services/BlueskyPanel.ts:48, src/services/TweetPanel.ts:55
+- **Observation:** Author names pass through escapeMarkdown from @discordjs/formatters 0.6.2. Its italic escape skips every underscore after `<:` or `<a:`, so a Bluesky display name `<:x _evil_ y_` rendered italics in a local probe. `<@id>` and `<t:...>` in a name also stay active and render as pills; they cannot ping because allowed_mentions stays disabled.
+- **Expected:** Author names render as inert literal text, as ArticlePosts `inert` already does (escapePlainText plus a zero-width space after `@`).
+- **Req:** none (masked-link review follow-up)
+- **Depends on:** none
+- **Repro / Notes:** Unit-level: format a Bluesky or X panel heading with author name `<:x _evil_ y_` and with `<@123>`; the output keeps active italics and the mention token. Mostly pre-existing; found by the independent review of PR 143 (2026-12-01). No ping, request or preview bypass established.
+- **Found by:** panel-review
+- **Class:** Markdown literal rendering
+- **Bump:** patch
+- **Status:** open
+
+### [BUG-1796096549] Multi-line LinkedIn video title breaks the panel heading
+- [ ] **Severity:** low
+- **Area:** previews
+- **File(s):** src/services/ArticlePosts.ts:127
+- **Observation:** LinkedIn video titles keep their line breaks (LinkedIn.ts `literal`). The single-video panel heading puts only the first title line in the `###` heading and appends the **Post** link after the last line.
+- **Expected:** The heading collapses whitespace in the title so the whole title and its **Post** link stay on one heading line.
+- **Req:** none (masked-link review follow-up)
+- **Depends on:** none
+- **Repro / Notes:** Unit-level: build the article video panel for a LinkedIn card whose title contains `\n`; the heading spans several lines and only the first is a heading. Pre-existing; found by the independent review of PR 143 (2026-12-01).
+- **Found by:** panel-review
+- **Class:** Markdown literal rendering
+- **Bump:** patch
+- **Status:** open
+
+### [BUG-1796096550] Bluesky facet text truncation can split an emoji
+- [ ] **Severity:** low
+- **Area:** previews
+- **File(s):** src/services/BlueskyPost.ts:88
+- **Observation:** Long facet text is cut with `shown.slice(0, 59)`, which counts UTF-16 code units, so a surrogate pair at the cut leaves a broken character before the truncation mark.
+- **Expected:** Truncation counts code points (for example `Array.from(shown).slice(0, 59).join('')`) and never leaves a lone surrogate.
+- **Req:** none (masked-link review follow-up)
+- **Depends on:** none
+- **Repro / Notes:** Unit-level: blueskyText with an HTTPS facet whose visible text is 58 ASCII characters followed by an emoji and more text; the result contains a lone surrogate. Pre-existing; found by the independent review of PR 143 (2026-12-01).
+- **Found by:** panel-review
+- **Class:** Text truncation
+- **Bump:** patch
+- **Status:** open
 
 ### [BUG-1796095440] Hosted roadmap omits supported Facebook and post-card platforms
 - [x] **Severity:** low

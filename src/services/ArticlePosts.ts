@@ -2,6 +2,7 @@ import { AttachmentBuilder, ComponentType, type APIEmbed, type APIMessageTopLeve
 import { findArticleLinks, formatArticlePreview, parseArticleUrl, type ArticleLookup } from './ArticlePreview';
 import type { RewritePlatform } from './LinkConfiguration';
 import { mapLinks, visibleLink } from './LinkTokens';
+import { escapePlainText } from './MaskedLink';
 import type { ReplyPage } from './ReplyThreads';
 import type { TruthSocialFile } from './TruthSocial';
 import { messageHasUploadedMedia } from './UploadedMedia';
@@ -99,7 +100,7 @@ export async function prepareArticlePosts(sources: readonly string[], lookup?: A
 /** Markdown-inert text for a component's text display; author names are plain in embeds but rendered here. */
 function inert(value: string, limit: number): string {
   const clean = value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f]/g, ' ').replace(/\s+/g, ' ').trim();
-  const escaped = clean.replace(/[\\`*_{}\[\]()<>~|#+\-]/g, '\\$&').replace(/@/g, '@\u200b');
+  const escaped = escapePlainText(clean).replace(/@/g, '@\u200b');
   return escaped.length <= limit ? escaped : escaped.slice(0, limit - 1).replace(/\\$/, '').trimEnd() + '…';
 }
 
@@ -122,8 +123,8 @@ export function articleVideoComponents(posts: readonly PreparedArticle[], conten
   if (files.some(file => file !== videos[0] && card.author?.icon_url !== `attachment://${file.name}`)) return null;
   if (!card.url || !card.title || card.image || !card.footer?.text) return null;
   const author = card.author?.name ? inert(card.author.name, 200) : '';
-  const byline = author ? `-# ${card.author!.url ? `[${author}](${card.author!.url})` : author}\n` : '';
-  const heading = `${byline}### [${card.title}](${card.url})${card.description ? `\n${card.description}` : ''}`;
+  const byline = author ? `-# ${card.author!.url ? `${author} [Profile](<${card.author!.url}>)` : author}\n` : '';
+  const heading = `${byline}### ${card.title} [Post](<${card.url}>)${card.description ? `\n${card.description}` : ''}`;
   const time = card.timestamp && Number.isFinite(Date.parse(card.timestamp)) ? ` · <t:${Math.floor(Date.parse(card.timestamp) / 1000)}:f>` : '';
   const footer = `-# ${card.footer.text}${time}`;
   if (content.length + heading.length + footer.length > MAX_COMPONENT_TEXT) return null;
