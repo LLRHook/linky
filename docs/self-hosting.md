@@ -57,6 +57,8 @@ Linky registers its commands automatically at startup. Open `/setup` to enable y
 | `EROME_MEDIA_BASE_URL` | Public HTTPS media origin, without a path, query or credentials |
 | `EROME_MEDIA_PATH`, `EROME_MEDIA_PORT` | Persistent media directory and listener port; `.env.example` uses `data/media` and `8092` |
 | `CATCH_UP_ENABLED` | `true` fixes links posted while the bot was offline after a restart; default `false` |
+| `RARE_DELETE_PANEL_PORT` | Optional prank panel port (1024–65535; use `8093` with Docker Compose); unset keeps the prank off. See [Prank panel](#prank-panel) |
+| `RARE_DELETE_PANEL_BIND` | Panel listen address, `127.0.0.1` (default) or `0.0.0.0`; Compose sets `0.0.0.0` inside the container |
 | `LOG_LEVEL` | Logging level; default `info` |
 | `PROMPT_ENABLED` | Explicitly enables the optional coding integration after worker setup; default `false` |
 | `PROMPT_GUILD_IDS` | Separate operator list of servers whose Administrators may request code changes |
@@ -98,6 +100,22 @@ The container runs Node.js 26 as a non-root user on Debian 13, with a read-only 
 When the container stops, Linky stops taking new messages and lets running deliveries finish for up to 20 seconds, then cancels the rest. Commands and buttons used meanwhile get a private "restarting" reply. Keep Compose's `stop_grace_period` (30 seconds) above that limit. `data/service-checkpoint.json` records when the bot stopped, so the next startup logs `Back online after N s offline`; nothing is logged after a crash. With `CATCH_UP_ENABLED=true` it also keeps the IDs of the 20 enabled channels where a link was posted most recently, plus a time refreshed every 30 seconds. After a restart or crash, Linky reads up to 50 messages per channel posted since then and at most two minutes ago, four channels at a time, and handles them like new messages. It skips messages it already reposted. Messages in other channels, older ones, and channels without **Read Message History** stay unchanged. After a crash, a link whose repost was sent but not yet recorded can be reposted again. The file never contains message text.
 
 This version reads both legacy `{ "serverId": true }` settings and records with optional enablement and preferences. Once preferences are saved, older images cannot read those records. Keep a compatible settings backup before upgrading; a rollback to an older image also needs its compatible settings file. Restoring an image alone does not migrate the data volume.
+
+### Prank panel
+
+An optional joke for your own instance. Set `RARE_DELETE_PANEL_PORT` (for example `8093`) and restart. Once the bot is ready, the log prints `Prank panel: http://127.0.0.1:8093/?token=...`; open that link on the same computer. The token changes at every start.
+
+In the panel, pick a server, choose a person from the members who have posted since Linky started (or paste their member ID), and set a chance from 1 to 100 percent. Each of that person's messages in that server is then deleted with that chance, without a reply or preview. Other people and other servers are never affected. Targets can be paused or removed, and the panel lists the latest deletions with any that failed. Deleting needs **Manage Messages** in the channel.
+
+The panel accepts only `127.0.0.1` or `localhost` Host headers and needs the token on every API call, so other web pages cannot change targets. `data/rare-delete.json` keeps only server IDs, member IDs, chances and on/off flags. The list of recent posters and the deletion log stay in memory.
+
+Outside Docker the panel listens on 127.0.0.1. With Docker Compose, use port `8093`: Compose sets `RARE_DELETE_PANEL_BIND=0.0.0.0` inside the container and publishes it only at the host's `127.0.0.1:8093`. On a remote host:
+
+1. Add `RARE_DELETE_PANEL_PORT=8093` to the server's `.env` and recreate the container (`docker compose up -d`; a deployment also does this).
+2. Read the link: `docker compose logs linky | grep "Prank panel"`.
+3. From your computer, open a tunnel with `ssh -L 8093:127.0.0.1:8093 <user>@<host>` and open the link.
+
+Remove the variable and recreate the container to turn the prank off; saved targets stay in the data volume until you delete `data/rare-delete.json`.
 
 ## Checks and deployment
 

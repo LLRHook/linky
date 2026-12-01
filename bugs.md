@@ -464,3 +464,19 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Class:** Text truncation
 - **Bump:** patch
 - **Status:** open
+
+### [BUG-1796157255] Locked ws 8.21.3 fails the dependency audit (GHSA-37g9-w4hg-h9qr)
+- [x] **Severity:** high
+- **Area:** dependencies, security
+- **File(s):** package-lock.json
+- **Observation:** `npm audit --audit-level=low` on main (e18d65c) reports one high-severity advisory: ws 8.0.0-8.22.2, memory exhaustion through unbounded automatic pong responses (GHSA-37g9-w4hg-h9qr). The lockfile pins ws 8.21.3 through discord.js 14.28.1 and @discordjs/ws 1.2.3, so the CI Dependency audit job fails on new commits.
+- **Expected:** The lockfile resolves ws to a patched release and `npm audit --audit-level=low` reports 0 vulnerabilities.
+- **Req:** none (dependency hygiene)
+- **Depends on:** none
+- **Repro / Notes:** Local `npm run validate` on 2026-12-01 failed only the audit step. The advisory was published after the e18d65c CI run, which passed. `npm audit fix` moves ws to 8.23.1 within @discordjs/ws's range and changes only package-lock.json.
+- **Found by:** build
+- **Class:** Dependency vulnerability
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** npm audit fix moved the locked ws from 8.21.3 to 8.23.1 (package-lock.json only); npm audit --audit-level=low reports 0 vulnerabilities.
+- **Docs:** none

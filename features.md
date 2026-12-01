@@ -251,3 +251,28 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Bump:** patch
 - **Status:** open
 - **Cross-ref:** BUG-1796076300
+
+### [FEAT-1796157207] Optional local prank panel that silently deletes a chosen share of selected members' messages
+- [x] **Priority:** low
+- **Area:** core, config
+- **File(s):** src/services/RareDelete.ts, src/services/RareDeletePanel.ts, src/services/RareDeletePanelPage.ts, src/config.ts, src/bot.ts, docker-compose.yml, .env.example, docs/self-hosting.md
+- **Req:** none (owner request)
+- **Depends on:** none
+- **UI:** Local web page on 127.0.0.1 (prank panel)
+- **Why:** Victor asked on 2026-12-01 for a for-fun patch where Linky silently removes about 1% of a chosen person's messages, then for a local page to control which person it happens to, built out until it can be tested fully.
+- **Approach:** RARE_DELETE_PANEL_PORT turns the prank on and starts a panel on 127.0.0.1 after the bot is ready; its link with a per-start token is logged. The panel lists the bot's servers and the people who posted since start, adds a person by member ID (checked with a single member fetch, no privileged intent) with a whole-number chance from 1 to 100 percent, pauses or removes targets, and shows the latest deletions. Targets persist in data/rare-delete.json (IDs, chance, on/off only); recent posters and the deletion log stay in memory. MessageCreate deletes a selected message without reply or preview and skips further handling. Local Host header and token header are required on every API call.
+- **Library / dependency notes:** No new dependencies.
+- **Acceptance criteria:**
+  - With RARE_DELETE_PANEL_PORT unset, Linky behaves exactly as before: no file is read, no panel starts and no message is rolled.
+  - An invalid port stops startup with an error naming RARE_DELETE_PANEL_PORT.
+  - Only enabled targets' messages in their own server are rolled; a roll under the chance deletes, others do not; other members and servers are never rolled.
+  - The panel refuses requests without a 127.0.0.1 or localhost Host header and API calls without the token header.
+  - The panel adds, changes, pauses and removes targets, refuses a person who is not in the server, and lists deletions with failures.
+  - In a live test server, a target at 100 percent has each message removed, and the panel shows the deletion.
+- **Test plan:** tests/rare-delete.test.ts (store persistence, validation, limit, selection with injected random, activity caps), tests/rare-delete-panel.test.ts (HTTP: Host and token checks, add/change/remove, refusals, failed save), tests/config.test.ts (port parsing); live check with a separate test bot in the test server.
+- **Out of scope:** Exposing the panel beyond 127.0.0.1, enabling it on the hosted bot, listing every server member (needs the privileged Server Members intent), persisting the deletion log.
+- **Bump:** minor
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** RARE_DELETE_PANEL_PORT turns the prank on and starts a panel after the bot is ready (127.0.0.1 locally; 0.0.0.0 inside the container, published only at host 127.0.0.1:8093 for an SSH tunnel). The panel picks a server and a recent poster or member ID, sets a 1-100 percent chance, pauses or removes targets, and lists recent deletions. Targets persist in data/rare-delete.json; recent posters and the log stay in memory. Local Host header and per-start token header are required. UI checked in a browser against a demo server with fake guilds; live Discord check pending.
+- **Docs:** .env.example, docs/self-hosting.md, docker-compose.yml, docs/DATA_CONTRACTS.md (ENT-015), docs/discord-verification.md
