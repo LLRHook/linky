@@ -167,7 +167,7 @@ test('link facets become masked links by UTF-8 byte offset; malformed facets lea
   ]) assert.equal(blueskyText(plain, facets), 'é see example.com/a/lo... now', JSON.stringify(facets));
   assert.equal(blueskyText('ab cd', [link(0, 2, 'https://one.example/'), link(1, 5, 'https://two.example/')]),
     '[ab](<https://one.example/>) cd', 'an overlapping facet is ignored');
-  assert.equal(blueskyText('[x](y)', [link(0, 6, 'https://e.example/')]), '[\\[x\\](y)](<https://e.example/>)', 'labels cannot close the link');
+  assert.equal(blueskyText('[x](y)', [link(0, 6, 'https://e.example/')]), '\\[x\\]\\(y\\) [Link](<https://e.example/>)', 'labels cannot close the link');
 });
 
 test('a post lookup reads at most 256 KiB and treats an HTTP error or a refused request as no post', async () => {

@@ -174,7 +174,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Assignee:** Victor Ivanov
 - **Status:** fixed-pending-migration
 - **Fix:** Render arbitrary text outside masked links; use literal fixed link labels where needed.
-- **Docs:** none (presentation rule; README and docs reviewed)
+- **Docs:** README.md, docs/media-blocks.md
 
 ### [BUG-1795648785] Bluesky facet link labels interpret provider markdown
 - [x] **Severity:** low
@@ -189,7 +189,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Assignee:** Victor Ivanov
 - **Status:** fixed-pending-migration
 - **Fix:** Render arbitrary text outside masked links; use literal fixed link labels where needed.
-- **Docs:** none (presentation rule; README and docs reviewed)
+- **Docs:** docs/media-blocks.md
 
 ### [BUG-1795648786] Instagram username masked label keeps markdown escapes
 - [x] **Severity:** low
@@ -204,7 +204,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Assignee:** Victor Ivanov
 - **Status:** fixed-pending-migration
 - **Fix:** Render arbitrary text outside masked links; use literal fixed link labels where needed.
-- **Docs:** none (presentation rule; README and docs reviewed)
+- **Docs:** docs/media-blocks.md
 
 ### [BUG-1795648787] Post prose URL masked labels interpret member or provider path markdown
 - [x] **Severity:** low
@@ -219,7 +219,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Assignee:** Victor Ivanov
 - **Status:** fixed-pending-migration
 - **Fix:** Render arbitrary text outside masked links; use literal fixed link labels where needed.
-- **Docs:** none (presentation rule; README and docs reviewed)
+- **Docs:** docs/media-blocks.md
 
 ### [BUG-1795648788] Article video author masked labels keep markdown escapes
 - [x] **Severity:** low
@@ -234,7 +234,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Assignee:** Victor Ivanov
 - **Status:** fixed-pending-migration
 - **Fix:** Render arbitrary text outside masked links; use literal fixed link labels where needed.
-- **Docs:** none (presentation rule; README and docs reviewed)
+- **Docs:** docs/media-blocks.md
 
 ### [BUG-1795648789] Article video title masked labels interpret provider markdown
 - [x] **Severity:** low
@@ -249,7 +249,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Assignee:** Victor Ivanov
 - **Status:** fixed-pending-migration
 - **Fix:** Render arbitrary text outside masked links; use literal fixed link labels where needed.
-- **Docs:** none (presentation rule; README and docs reviewed)
+- **Docs:** docs/media-blocks.md
 
 ### [BUG-1795685854] YouTube comment lookup requests commenters' channel URLs that Linky never uses
 - [ ] **Severity:** low
