@@ -1,6 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { DISCORD_ID } from './LinkConfiguration';
 import type { RareDeleteActivity, RareDeleteTargets } from './RareDelete';
 import { RARE_DELETE_PAGE } from './RareDeletePanelPage';
@@ -42,9 +41,9 @@ async function readJson(request: IncomingMessage): Promise<Record<string, unknow
 }
 
 /**
- * Local control page for the prank. Listen on 127.0.0.1 only. Every request must use a 127.0.0.1 or
- * localhost Host header (no DNS rebinding), and every API call must carry the per-start token in a header,
- * so other web pages cannot read or change targets.
+ * Local control page for the prank. Listen on 127.0.0.1, or inside the container on 0.0.0.0 published only to
+ * host loopback. Every request must use a 127.0.0.1 or localhost Host header (no DNS rebinding), and every API
+ * call must carry the per-start token in a header, so other web pages cannot read or change targets.
  */
 export function createRareDeletePanel(deps: RareDeletePanelDependencies) {
   const token = deps.token ?? randomBytes(24).toString('base64url');
@@ -91,11 +90,9 @@ export function createRareDeletePanel(deps: RareDeletePanelDependencies) {
   };
 
   const handle = async (request: IncomingMessage, response: ServerResponse) => {
-    const port = (server.address() as AddressInfo | null)?.port;
-    const host = request.headers.host;
-    if (!port || host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) {
-      return send(response, 403, { error: 'Open the panel at 127.0.0.1.' });
-    }
+    // Any port, since an SSH tunnel may use another local port; a non-local name means DNS rebinding.
+    const hostname = /^(127\.0\.0\.1|localhost)(?::\d{1,5})?$/.exec(request.headers.host ?? '')?.[1];
+    if (!hostname) return send(response, 403, { error: 'Open the panel at 127.0.0.1.' });
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
     if (url.pathname === '/') {
       if (request.method !== 'GET') return send(response, 405, { error: 'Use GET.' });

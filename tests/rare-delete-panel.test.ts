@@ -65,6 +65,11 @@ test('the page needs the start token and a local Host header', async () => {
     assert.equal(rebound.status, 403);
     const localhost = await panel.call('GET', `/?token=${TOKEN}`, { headers: { host: `localhost:${panel.port}` } });
     assert.equal(localhost.status, 200);
+    const tunnel = await panel.call('GET', `/?token=${TOKEN}`, { headers: { host: '127.0.0.1:18093' } });
+    assert.equal(tunnel.status, 200, 'an SSH tunnel may use another local port');
+    for (const host of ['127.0.0.1.attacker.example', 'localhost.attacker.example:8093', 'attacker.example']) {
+      assert.equal((await panel.call('GET', `/?token=${TOKEN}`, { headers: { host } })).status, 403, host);
+    }
   } finally { await panel.close(); }
 });
 

@@ -253,9 +253,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Cross-ref:** BUG-1796076300
 
 ### [FEAT-1796157207] Optional local prank panel that silently deletes a chosen share of selected members' messages
-- [ ] **Priority:** low
+- [x] **Priority:** low
 - **Area:** core, config
-- **File(s):** src/services/RareDelete.ts, src/services/RareDeletePanel.ts, src/services/RareDeletePanelPage.ts, src/config.ts, src/bot.ts, .env.example, docs/self-hosting.md
+- **File(s):** src/services/RareDelete.ts, src/services/RareDeletePanel.ts, src/services/RareDeletePanelPage.ts, src/config.ts, src/bot.ts, docker-compose.yml, .env.example, docs/self-hosting.md
 - **Req:** none (owner request)
 - **Depends on:** none
 - **UI:** Local web page on 127.0.0.1 (prank panel)
@@ -273,6 +273,6 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Out of scope:** Exposing the panel beyond 127.0.0.1, enabling it on the hosted bot, listing every server member (needs the privileged Server Members intent), persisting the deletion log.
 - **Bump:** minor
 - **Assignee:** Victor Ivanov
-- **Status:** in-progress
-- **Implementation:** RARE_DELETE_GUILD_ID and RARE_DELETE_USER_ID (both or neither) select one member in one server; MessageCreate deletes about 1% of their messages (Math.random() < 0.01) with no reply, log or preview and skips further handling. Off by default; partial or malformed pairs stop startup.
-- **Docs:** .env.example, docs/self-hosting.md
+- **Status:** shipped-pending-migration
+- **Implementation:** RARE_DELETE_PANEL_PORT turns the prank on and starts a panel after the bot is ready (127.0.0.1 locally; 0.0.0.0 inside the container, published only at host 127.0.0.1:8093 for an SSH tunnel). The panel picks a server and a recent poster or member ID, sets a 1-100 percent chance, pauses or removes targets, and lists recent deletions. Targets persist in data/rare-delete.json; recent posters and the log stay in memory. Local Host header and per-start token header are required. UI checked in a browser against a demo server with fake guilds; live Discord check pending.
+- **Docs:** .env.example, docs/self-hosting.md, docker-compose.yml

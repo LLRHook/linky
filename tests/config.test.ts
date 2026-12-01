@@ -26,6 +26,7 @@ function readChannels(overrides: NodeJS.ProcessEnv, field = 'channelIds') {
   delete env['DELIVERY_LOG_RETENTION_DAYS'];
   delete env['CATCH_UP_ENABLED'];
   delete env['RARE_DELETE_PANEL_PORT'];
+  delete env['RARE_DELETE_PANEL_BIND'];
   const result = spawnSync(process.execPath, [
     '--require', require.resolve('tsx/cjs'), '-e',
     'process.stdout.write(JSON.stringify(require(process.argv[1]).config[process.argv[2]] ?? null))',
@@ -71,6 +72,15 @@ test('the prank panel is off by default and accepts only an unprivileged port', 
   for (const value of ['80', '1023', '65536', '08093', 'abc', '8093.5']) {
     const result = readChannels({ RARE_DELETE_PANEL_PORT: value }, 'rareDeletePanelPort');
     assert.notEqual(result.status, 0, value); assert.equal(result.stdout, ''); assert.match(result.stderr, /RARE_DELETE_PANEL_PORT/);
+  }
+});
+
+test('the prank panel listens on loopback unless the container asks for its own interface', () => {
+  assert.equal(JSON.parse(readChannels({}, 'rareDeletePanelBind').stdout), '127.0.0.1');
+  assert.equal(JSON.parse(readChannels({ RARE_DELETE_PANEL_BIND: '0.0.0.0' }, 'rareDeletePanelBind').stdout), '0.0.0.0');
+  for (const value of ['::', '192.168.1.5', 'localhost']) {
+    const result = readChannels({ RARE_DELETE_PANEL_BIND: value }, 'rareDeletePanelBind');
+    assert.notEqual(result.status, 0, value); assert.match(result.stderr, /RARE_DELETE_PANEL_BIND/);
   }
 });
 

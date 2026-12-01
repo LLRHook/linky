@@ -61,7 +61,15 @@ td input[type=number]{width:80px}
 <script>
 const token = new URLSearchParams(location.search).get('token') || '';
 const $ = id => document.getElementById(id);
-let state = { guilds: [], targets: [], recent: {}, log: [] }, guildKey = '';
+let state = { guilds: [], targets: [], recent: {}, log: [] };
+// Rebuild a section only when its data changed, so the five-second refresh never swaps a button mid-click.
+const rendered = {};
+function changed(name, value) {
+  const key = JSON.stringify(value);
+  if (rendered[name] === key) return false;
+  rendered[name] = key;
+  return true;
+}
 
 async function api(method, path, body) {
   const headers = { 'x-panel-token': token };
@@ -82,15 +90,14 @@ function row(...cells) { const tr = document.createElement('tr'); tr.append(...c
 function empty(span, text) { const td = cell(text, 'muted'); td.colSpan = span; return row(td); }
 
 function renderGuilds() {
-  const key = JSON.stringify(state.guilds);
-  if (key === guildKey) return;
-  guildKey = key;
+  if (!changed('guilds', state.guilds)) return;
   const select = $('guild'), chosen = select.value;
   select.replaceChildren(...state.guilds.map(guild => new Option(guild.name, guild.id)));
   if (state.guilds.some(guild => guild.id === chosen)) select.value = chosen;
 }
 function renderRecent() {
   const people = state.recent[$('guild').value] || [];
+  if (!changed('recent', [people, $('user').value])) return;
   if (!people.length) {
     const none = document.createElement('span');
     none.className = 'muted'; none.textContent = 'Nobody yet. Ask them to send a message, or paste their ID.';
@@ -107,7 +114,7 @@ function renderRecent() {
 function targetRow(target) {
   const percent = document.createElement('input');
   percent.type = 'number'; percent.min = '1'; percent.max = '100'; percent.value = String(target.percent);
-  percent.onchange = () => save({ ...target, percent: Number(percent.value) });
+  percent.onchange = () => { percent.blur(); save({ ...target, percent: Number(percent.value) }); };
   const on = document.createElement('input');
   on.type = 'checkbox'; on.checked = target.enabled;
   on.onchange = () => save({ ...target, enabled: on.checked });
@@ -123,10 +130,12 @@ function targetRow(target) {
 function render() {
   renderGuilds();
   renderRecent();
-  if (!$('targets').contains(document.activeElement)) {
+  // Hold the table only while a chance field is being typed in.
+  const typing = document.activeElement && document.activeElement.type === 'number' && $('targets').contains(document.activeElement);
+  if (!typing && changed('targets', state.targets)) {
     $('targets').replaceChildren(...(state.targets.length ? state.targets.map(targetRow) : [empty(5, 'Nobody yet.')]));
   }
-  $('log').replaceChildren(...(state.log.length ? state.log.map(event => row(cell(new Date(event.at).toLocaleTimeString()),
+  if (changed('log', state.log)) $('log').replaceChildren(...(state.log.length ? state.log.map(event => row(cell(new Date(event.at).toLocaleTimeString()),
     cell(event.guildName), cell(event.userName), cell(event.result, event.result === 'deleted' ? 'ok' : 'bad'))) : [empty(4, 'No deletions yet.')]));
 }
 async function refresh() {
@@ -138,10 +147,16 @@ async function save(target) {
   try {
     const saved = await api('PUT', '/api/targets', { guildId, userId, percent, enabled });
     say('Saved ' + saved.name + ' at ' + percent + '%' + (enabled ? '.' : ', paused.'));
-  } catch (error) { say(error.message, true); }
+  } catch (error) {
+    say(error.message, true);
+    // Show the saved values again instead of the refused edit.
+    delete rendered.targets;
+    if ($('targets').contains(document.activeElement)) document.activeElement.blur();
+  }
   await refresh();
 }
 $('guild').onchange = renderRecent;
+$('user').oninput = renderRecent;
 $('add').onclick = () => save({ guildId: $('guild').value, userId: $('user').value.trim(), percent: Number($('percent').value), enabled: true });
 refresh();
 setInterval(refresh, 5000);
