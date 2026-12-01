@@ -288,7 +288,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** in-progress
 
 ### [BUG-1795723286] Roadmap implementation summary retains retired Instagram choices
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** docs
 - **File(s):** docs/product-roadmap.md
 - **Observation:** September 18 implementation describes three Instagram presentation choices as current release work. ServerSettings explicitly retires instagramPresentation and translateInstagram; settings and setup expose only caption-free author/media rendering.
@@ -300,7 +300,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Class:** docs
 - **Bump:** patch
 - **Assignee:** Victor Ivanov
-- **Status:** in-progress
+- **Status:** fixed-pending-migration
+- **Fix:** Qualify the September implementation summary as historical
+- **Docs:** docs/product-roadmap.md
 
 ### [BUG-1796076300] Privacy policy omits the permission-failure file, /prompt jobs and the Erome channel setting
 - [ ] **Severity:** med
