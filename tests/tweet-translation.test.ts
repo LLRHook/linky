@@ -98,7 +98,7 @@ test('limits URL labels and keeps unsupported HTTP links from creating previews'
     translation: { text: `${url} http://example.com/a`, source_lang: 'ja', target_lang: 'en' },
   })));
   assert.ok(result?.text.includes(`](<${url}>)`));
-  assert.equal(result?.text.match(/^\[(.*?)\]/)?.[1].length, 60);
+  assert.equal(result?.text.split(' [Link]')[0].length, 60);
   assert.ok(result?.text.endsWith('`http://example.com/a`'));
 });
 

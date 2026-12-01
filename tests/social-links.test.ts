@@ -2040,7 +2040,7 @@ test('a LinkedIn video publishes as one block: shared-by text, then the post car
   assert.equal(block.type, ComponentType.Container);
   assert.equal((block as { accent_color?: number }).accent_color, 0x0a66c2);
   const inner = JSON.stringify(block.components);
-  assert(inner.includes('### [LinkedIn video](https://www.linkedin.com/posts/rtx_'));
+  assert(inner.includes('### LinkedIn video [Post](<https://www.linkedin.com/posts/rtx_'));
   assert.match(inner, /Ready to build/);
   // The video sits inside the block, below the text and above the footer.
   const kinds = (block.components as { type: number }[]).map(component => component.type);

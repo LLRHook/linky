@@ -205,7 +205,7 @@ test('a LinkedIn video becomes one block: author, linked title and text, the vid
   assert.equal(section.accessory!.media.url, 'https://media.licdn.com/a.jpg');
   // Author names are plain in embeds; here they render, so markdown and mentions are made inert.
   assert.equal(section.components![0].content,
-    `-# [R\\*T\\*X @​everyone](https://www.linkedin.com/company/rtx)\n### [Turn ideas \\*into\\* hardware](${permalink})\nReady to build?`);
+    `-# R\\*T\\*X @​everyone [Profile](<https://www.linkedin.com/company/rtx>)\n### Turn ideas \\*into\\* hardware [Post](<${permalink}>)\nReady to build?`);
   assert.deepEqual(gallery.items!.map(item => item.media.url), [`attachment://${video.name}`]);
   assert.equal(footer.content, '-# LinkedIn · 12 reactions · <t:1794312000:f>');
 
