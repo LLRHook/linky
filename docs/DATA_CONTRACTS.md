@@ -607,6 +607,8 @@ Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://www.googleapis.
 
 Auth: Operator X-Goog-Api-Key, credentials omit. Request: Validated video ids; snippet/statistics/relevance comments.
 
+The reply-page comments mask requests only `snippet.videoId`, `snippet.topLevelComment.id` and `snippet.topLevelComment.snippet` fields `textDisplay`, `authorDisplayName`, `authorProfileImageUrl`, `likeCount` and `publishedAt`. Thread IDs and commenter channel URLs are not requested.
+
 Response: Counts/public comments; missing fields omitted. Timeout / redirects / byte caps / failure behavior: Default5 seconds; redirect error;128,000 bytes default; reply-page call supplies256 KiB cap;30 requests/minute; quota backoff; native fallback. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
 
 ### API-042 — YouTube community page (v1.0.0)

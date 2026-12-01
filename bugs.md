@@ -5,7 +5,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 ## Open
 
 ### [BUG-1790270871] Deploy workflow intermittently fails with an SSH connect timeout to the bot host
-- [ ] **Severity:** med
+- [x] **Severity:** med
 - **Area:** ops, ci
 - **File(s):** .github/workflows/deploy.yml, docs/self-hosting.md
 - **Observation:** Deploy runs for 94e34b2 (2026-09-18) and 8859ab5 (2026-09-24 17:30Z) both ended with `ssh: connect to host *** port 22: Connection timed out` and exit code 255, despite `ConnectTimeout=20` and `ConnectionAttempts=3`. The next push (d4d6e32) deployed successfully, so the host was only stale until another commit landed.
@@ -14,7 +14,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (source: OPS-FR-014)
 - **Repro / Notes:** `gh run list --branch main --workflow Deploy` and `gh run view <id> --log-failed`. Connection retry is safe because the remote `deploy` command is idempotent per SHA and refuses superseded revisions (`ops/deploy.sh`). Options: raise `ConnectionAttempts`, add a job-level retry of the SSH step only, or check whether the Hostinger firewall rate-limits GitHub runner ranges.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Lengthen connection establishment to six 30-second attempts (about three minutes), without retry after a session starts; a longer host outage still fails the run.
+- **Docs:** docs/self-hosting.md
 
 ### [BUG-1791991450] README counts seven social platforms after Facebook was added
 - [x] **Severity:** low
@@ -91,7 +94,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
   - 2026-11-16 Evidence: 2026-11-16 driver live fixture: fxtwitch returned a components embed with no video at 2.5 s (one Twitch clip; evidence/driver/unfurl-timing-others.out). This is a selected render observation, not a provider success-rate estimate.
 
 ### [BUG-1794873497] Ignore a leading UTF-8 byte-order mark in PR evidence bodies
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** tooling, ci
 - **File(s):** ops/pr-evidence-check.mjs; tests/pr-evidence-check.test.mjs
 - **Observation:** On PRs 108 and 109 on 2026-11-16, a PowerShell-written body with a leading UTF-8 mark failed the evidence gate with Section ## Tickets is missing or empty despite containing that section. The checker startsWith heading parser treats the mark as part of the heading.
@@ -100,7 +103,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (driver-requested follow-up)
 - **Repro / Notes:** File only per L6 round 1 driver decision; do not build here. In a regression call missingEvidence with a complete template body prefixed with U+FEFF and expect an empty missing list. Control: the same unmarked body passes; removing Tickets still fails. No token, message content or Discord identity is needed.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Strip exactly one leading BOM; preserve missing and empty evidence failures.
+- **Docs:** none
 
 ### [BUG-1795460094] VERIFICATION 1.5 host grep reports accepted provider hosts as findings
 - [x] **Severity:** low
@@ -222,7 +228,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** open
 
 ### [BUG-1795685854] YouTube comment lookup requests commenters' channel URLs that Linky never uses
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** privacy, youtube
 - **File(s):** src/services/YouTubeComments.ts
 - **Observation:** src/services/YouTubeComments.ts:36 asks the YouTube Data API commentThreads endpoint for snippet.authorChannelUrl in its fields mask. The parser never reads it (grep: only the fields string and two test fixtures, tests/bot.test.ts:1230 and tests/youtube-comments.test.ts), and the hosted privacy notice says Linky does not copy commenters' channel links.
@@ -231,7 +237,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none
 - **Repro / Notes:** Read the fields string at src/services/YouTubeComments.ts:36 and grep src for authorChannelUrl. Found by: driver review of linky-web PR #67. The value stays in memory only and is discarded by the parser; no disk write or display.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Request only parsed comment fields; omit channel URLs and unused thread IDs with identical parser output.
+- **Docs:** docs/DATA_CONTRACTS.md
 
 ### [BUG-1795689487] Product roadmap still advertises retired Instagram presentation choices
 - [x] **Severity:** low
@@ -296,3 +305,20 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Bump:** patch
 - **Status:** open
 - **Cross-ref:** FEAT-1796076300
+
+### [BUG-1796095440] Hosted roadmap omits supported Facebook and post-card platforms
+- [x] **Severity:** low
+- **Area:** docs
+- **File(s):** docs/product-roadmap.md
+- **Observation:** The hosted platform list omits Facebook Reels and LinkedIn/Truth Social post cards documented in README.
+- **Expected:** The hosted roadmap lists Facebook Reels and LinkedIn/Truth Social post cards with the other supported platforms.
+- **Req:** none (README supported links)
+- **Depends on:** none
+- **Repro / Notes:** Compare docs/product-roadmap.md opening scope with README supported links.
+- **Found by:** build
+- **Class:** docs drift
+- **Bump:** patch
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Include Facebook Reels and LinkedIn/Truth Social post cards in hosted roadmap scope.
+- **Docs:** docs/product-roadmap.md

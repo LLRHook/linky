@@ -33,7 +33,7 @@ export function createYouTubeComments(key: string,
         if (pending.size >= 8) return null;
         flight = (async () => {
           const body = await request({ part: 'snippet', videoId, order: 'relevance', maxResults: '25', textFormat: 'plainText',
-            fields: 'items(id,snippet(videoId,topLevelComment(id,snippet(textDisplay,authorDisplayName,authorChannelUrl,authorProfileImageUrl,likeCount,publishedAt))))' }, true, 256 * 1024);
+            fields: 'items(snippet(videoId,topLevelComment(id,snippet(textDisplay,authorDisplayName,authorProfileImageUrl,likeCount,publishedAt))))' }, true, 256 * 1024);
           const parsed = parseYouTubeComments(body, videoId);
           if (cache.size >= 100) cache.delete(cache.keys().next().value!);
           cache.set(videoId, { until: now() + (parsed ? 300_000 : 30_000), page: parsed });
