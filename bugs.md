@@ -424,7 +424,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** docs/product-roadmap.md
 
 ### [BUG-1796097978] Author name truncation can leave a lone surrogate
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/TweetPanel.ts:57, src/services/BlueskyPost.ts:102
 - **Observation:** X panel headings cut author names with `part.author.name.slice(0, 100)` and Bluesky parsing cuts display names with `.slice(0, 100)`. Both count UTF-16 code units, so an emoji at position 100 leaves a lone high surrogate in the heading.
@@ -435,7 +435,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** panel-review
 - **Class:** Text truncation
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Cut X and Bluesky author names by code points before escaping
+- **Docs:** none
 
 ### [BUG-1796097979] Escaped publisher and channel names show backslashes in embed author fields
 - [ ] **Severity:** low
@@ -449,6 +452,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** panel-review
 - **Class:** Markdown literal rendering
 - **Bump:** patch
+- **Assignee:** Victor Ivanov
 - **Status:** open
 
 ### [BUG-1796097980] Truncated literal text can leave a lone backslash before the ellipsis
@@ -463,6 +467,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** panel-review
 - **Class:** Text truncation
 - **Bump:** patch
+- **Assignee:** Victor Ivanov
 - **Status:** open
 
 ### [BUG-1796157255] Locked ws 8.21.3 fails the dependency audit (GHSA-37g9-w4hg-h9qr)
