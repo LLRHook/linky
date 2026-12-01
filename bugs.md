@@ -307,7 +307,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Cross-ref:** FEAT-1796076300
 
 ### [BUG-1796095440] Hosted roadmap omits supported Facebook and post-card platforms
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** docs
 - **File(s):** docs/product-roadmap.md
 - **Observation:** The hosted platform list omits Facebook Reels and LinkedIn/Truth Social post cards documented in README.
@@ -319,4 +319,6 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Class:** docs drift
 - **Bump:** patch
 - **Assignee:** Victor Ivanov
-- **Status:** in-progress
+- **Status:** fixed-pending-migration
+- **Fix:** Include Facebook Reels and LinkedIn/Truth Social post cards in hosted roadmap scope.
+- **Docs:** docs/product-roadmap.md
