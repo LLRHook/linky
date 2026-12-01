@@ -273,7 +273,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** docs/product-roadmap.md
 
 ### [BUG-1795723268] Historical security baseline describes obsolete Retry authorization
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** docs
 - **File(s):** SECURITY_AUDIT.md
 - **Observation:** Application boundaries reviewed says Retry requires author/current-moderator checks. RepostRegistry.handle now uses canRetry and bot.ts checks current channel view/send access and timeout for any member.
@@ -285,7 +285,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Class:** docs
 - **Bump:** patch
 - **Assignee:** Victor Ivanov
-- **Status:** in-progress
+- **Status:** fixed-pending-migration
+- **Fix:** Qualify historical Retry authorization with current permission checks
+- **Docs:** SECURITY_AUDIT.md
 
 ### [BUG-1795723286] Roadmap implementation summary retains retired Instagram choices
 - [x] **Severity:** low
