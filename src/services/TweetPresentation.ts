@@ -1,7 +1,8 @@
-import { AttachmentBuilder, escapeMarkdown, type APIEmbed } from 'discord.js';
+import { AttachmentBuilder, type APIEmbed } from 'discord.js';
 import type { TweetLookup, TweetMedia, TweetTranslation } from './TweetTranslation';
 import { tweetPanelMedia } from './TweetPanel';
 import type { RewritePlatform } from './LinkConfiguration';
+import { escapeAuthorText } from './MaskedLink';
 import { mapLinks, visibleLink } from './LinkTokens';
 import { parseSocialUrl, rewriteSocialLinks } from './SocialProviders';
 
@@ -16,7 +17,7 @@ function languageLabel(tweet: TweetTranslation): string {
 function translationCaption(tweet: TweetTranslation): string {
   return tweetParts(tweet).map((part, index) => {
     if (!part.text) return '';
-    const author = index ? `**Quoted post by ${escapeMarkdown(part.author.name)}**\n` : '';
+    const author = index ? `**Quoted post by ${escapeAuthorText(part.author.name)}**\n` : '';
     const label = languageLabel(part);
     return `${author}${part.text}${label ? `\n-# ${label}` : ''}`;
   }).filter(Boolean).join('\n\n');

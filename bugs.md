@@ -356,7 +356,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** open
 
 ### [BUG-1796096548] Author names can still render custom-emoji italics and mention or timestamp pills
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/BlueskyPanel.ts:48, src/services/TweetPanel.ts:55
 - **Observation:** Author names pass through escapeMarkdown from @discordjs/formatters 0.6.2. Its italic escape skips every underscore after `<:` or `<a:`, so a Bluesky display name `<:x _evil_ y_` rendered italics in a local probe. `<@id>` and `<t:...>` in a name also stay active and render as pills; they cannot ping because allowed_mentions stays disabled.
@@ -367,7 +367,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** panel-review
 - **Class:** Markdown literal rendering
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Use shared inert author escaping in Bluesky and X headings and quoted captions; reuse for Instagram and article authors.
+- **Docs:** none
 
 ### [BUG-1796096549] Multi-line LinkedIn video title breaks the panel heading
 - [ ] **Severity:** low
@@ -381,7 +384,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** panel-review
 - **Class:** Markdown literal rendering
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** in-progress
 
 ### [BUG-1796096550] Bluesky facet text truncation can split an emoji
 - [ ] **Severity:** low
@@ -395,7 +399,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** panel-review
 - **Class:** Text truncation
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** in-progress
 
 ### [BUG-1796095440] Hosted roadmap omits supported Facebook and post-card platforms
 - [x] **Severity:** low
