@@ -16,18 +16,6 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Bump:** patch
 - **Status:** open
 
-### [BUG-1791990872] Self-hosting guide says the container runs Node.js 24
-- [ ] **Severity:** low
-- **Area:** docs
-- **File(s):** docs/self-hosting.md
-- **Observation:** `docs/self-hosting.md:94` says "The container runs Node.js 24"; both `Dockerfile` stages use `node:26-trixie-slim` (PR #52 moved the runtime to Node 26).
-- **Expected:** The guide names the runtime the `Dockerfile` actually builds.
-- **Req:** OPS-CON-001
-- **Depends on:** none (documentation correction)
-- **Repro / Notes:** `grep -n FROM Dockerfile`; found during FEAT-1791990467 recon (pre-existing, not caused by that change).
-- **Bump:** patch
-- **Status:** open
-
 ### [BUG-1791991450] README counts seven social platforms after Facebook was added
 - [x] **Severity:** low
 - **Area:** docs
@@ -101,18 +89,6 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** open
 - **Log:**
   - 2026-11-16 Evidence: 2026-11-16 driver live fixture: fxtwitch returned a components embed with no video at 2.5 s (one Twitch clip; evidence/driver/unfurl-timing-others.out). This is a selected render observation, not a provider success-rate estimate.
-
-### [BUG-1794873496] Refresh stale automated test counts in VERIFICATION.md
-- [ ] **Severity:** low
-- **Area:** docs, tests
-- **File(s):** VERIFICATION.md:91; VERIFICATION.md:102
-- **Observation:** L8 measured 1418 TypeScript tests and 85 Node ESM tests at PR 109 head 1d8ff1b; VERIFICATION.md still states 1190 and 62. This drift predates L6 changes and round 1 adds further regression tests.
-- **Expected:** Update the current baseline and procedure expectations using exact runner-reported counts at the commit actually tested; keep passed, failed and host-skipped counts separate.
-- **Req:** none (gap: verification baseline accuracy is cycle procedure, not product behaviour)
-- **Depends on:** none (driver-requested follow-up)
-- **Repro / Notes:** File only per L6 round 1 driver decision; do not build here. Run npm test once on the target commit and compare each runner summary with the Stage 2 table and 2.1 prose. Unit: test cases per runner at one named commit; baseline documented 1190 TS / 62 ESM versus observed 1418 TS / 85 ESM at 1d8ff1b; minimum one complete run; noise floor zero unexplained count mismatches; abstain if any runner did not complete. Refresh from the final target, not the historical L8 count.
-- **Bump:** patch
-- **Status:** open
 
 ### [BUG-1794873497] Ignore a leading UTF-8 byte-order mark in PR evidence bodies
 - [ ] **Severity:** low
