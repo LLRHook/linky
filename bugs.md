@@ -342,7 +342,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** docs/media-blocks.md
 
 ### [BUG-1796094963] Unsafe Bluesky facet URL text may become an additional automatic link
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/MaskedLink.ts:2, src/services/BlueskyPost.ts:89, src/services/BlueskyPanel.ts:51, src/services/TweetPanel.ts:57
 - **Observation:** Inferred and unprobed: moving unsafe facet label text such as http://other.example/a_b outside a masked label may let Discord autolink that literal URL beside the fixed Link destination.
@@ -353,7 +353,13 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** panel-security
 - **Class:** Markdown literal rendering
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Render URL-looking words outside masked labels in closed code spans; source backticks stay escaped outside spans
+- **Docs:** docs/media-blocks.md
+- **Log:**
+  - 2026-12-01: Driver live Discord check 2026-12-01: URL text https://example.com/a\_b beside masked Link autolinked as https://example.com/a/_b; evidence driver/live-BUG-1796094963.txt. Driver authorized literal code spans for URL-looking labels and author names.
+  - 2026-12-01: Independent review R7 (PR 150) found a scheme followed directly by a backtick skipped the code span; driver live probe 4 confirmed Discord autolinked https://\`@evil.example/path to host evil.example. Fixed: URL match after the scheme is now zero-or-more characters; test added. Span-closure assertion added for truncated author headings.
 
 ### [BUG-1796096548] Author names can still render custom-emoji italics and mention or timestamp pills
 - [x] **Severity:** low
@@ -424,7 +430,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** docs/product-roadmap.md
 
 ### [BUG-1796097978] Author name truncation can leave a lone surrogate
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/TweetPanel.ts:57, src/services/BlueskyPost.ts:102
 - **Observation:** X panel headings cut author names with `part.author.name.slice(0, 100)` and Bluesky parsing cuts display names with `.slice(0, 100)`. Both count UTF-16 code units, so an emoji at position 100 leaves a lone high surrogate in the heading.
@@ -435,10 +441,13 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** panel-review
 - **Class:** Text truncation
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Cut X and Bluesky author names by code points before escaping
+- **Docs:** none
 
 ### [BUG-1796097979] Escaped publisher and channel names show backslashes in embed author fields
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/ArticlePreview.ts:790, src/services/ArticlePreview.ts:813, src/services/YouTubeCommunity.ts:293
 - **Observation:** Article cards put `literal(article.publisher, 180)` into the embed `author.name` (`Publisher: ...`), and YouTube community cards put `literalText(post.author.name, 200)` there. Discord shows embed author names as plain text without Markdown, so the escape backslashes are likely visible, for example `Publisher: Foo\-Bar`.
@@ -449,10 +458,13 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** panel-review
 - **Class:** Markdown literal rendering
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Use cleaned unescaped names in article and community embed author fields
+- **Docs:** none
 
 ### [BUG-1796097980] Truncated literal text can leave a lone backslash before the ellipsis
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/ArticlePosts.ts:104, src/services/ArticlePreview.ts:780, src/services/LinkedIn.ts:136, src/services/TruthSocial.ts:224, src/services/YouTubeCommunity.ts:284
 - **Observation:** `inert()` and the `literal()` helpers cut escaped text and then strip one trailing backslash with `.replace(/\\$/, '')`. When the cut lands just after an escaped backslash pair, one backslash remains before the `…`, so Discord can treat it as an escape and the visible backslash from the source text disappears.
@@ -463,7 +475,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** panel-review
 - **Class:** Text truncation
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Bound escaped text using whole escape pairs and code points in all five helpers
+- **Docs:** none
 
 ### [BUG-1796157255] Locked ws 8.21.3 fails the dependency audit (GHSA-37g9-w4hg-h9qr)
 - [x] **Severity:** high
@@ -480,3 +495,17 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** fixed-pending-migration
 - **Fix:** npm audit fix moved the locked ws from 8.21.3 to 8.23.1 (package-lock.json only); npm audit --audit-level=low reports 0 vulnerabilities.
 - **Docs:** none
+
+### [BUG-1796162995] Scheme-bearing Bluesky facet labels render as raw Markdown
+- [ ] **Severity:** low
+- **Area:** previews
+- **File(s):** src/services/MaskedLink.ts:25, src/services/BlueskyPost.ts:89
+- **Observation:** inlineLink's conservative-label pattern allows ':' and '/', so a facet label such as https://other.example/ab is emitted as [https://other.example/ab](<https://target.example/>). Discord refuses a masked link whose label carries a URL scheme and shows the raw Markdown (driver live probe 2, 2026-12-01, user-message rendering; bot-message rendering of the same shape not probed). The card shows broken Markdown and the raw label may autolink on its own (unverified).
+- **Expected:** Labels that start with a URL scheme go to the code-span plus fixed [Link] branch; scheme-less labels such as www.example.com/ab and example.com/ab stay masked (driver probe 3 shows they render).
+- **Req:** none (independent review R7 of PR 150)
+- **Depends on:** none
+- **Repro / Notes:** Pre-existing, not made worse by PR 150. Official Bluesky app strips the scheme from link labels; third-party clients and crafted facets can keep it. X labels from formatProse are scheme-less. Live-check the raw fallback from a bot message before and after the fix. Evidence: driver run bugs-verify evidence/R7/R7.md F3 and evidence/driver/live-BUG-1796094963.txt probe 2.
+- **Found by:** panel-review
+- **Class:** Markdown literal rendering
+- **Bump:** patch
+- **Status:** open
