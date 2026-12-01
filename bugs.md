@@ -441,7 +441,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** none
 
 ### [BUG-1796097979] Escaped publisher and channel names show backslashes in embed author fields
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/ArticlePreview.ts:790, src/services/ArticlePreview.ts:813, src/services/YouTubeCommunity.ts:293
 - **Observation:** Article cards put `literal(article.publisher, 180)` into the embed `author.name` (`Publisher: ...`), and YouTube community cards put `literalText(post.author.name, 200)` there. Discord shows embed author names as plain text without Markdown, so the escape backslashes are likely visible, for example `Publisher: Foo\-Bar`.
@@ -453,7 +453,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Class:** Markdown literal rendering
 - **Bump:** patch
 - **Assignee:** Victor Ivanov
-- **Status:** open
+- **Status:** fixed-pending-migration
+- **Fix:** Use cleaned unescaped names in article and community embed author fields
+- **Docs:** none
 
 ### [BUG-1796097980] Truncated literal text can leave a lone backslash before the ellipsis
 - [ ] **Severity:** low

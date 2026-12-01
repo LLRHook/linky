@@ -123,7 +123,7 @@ test('presentation escapes Discord markup, bounds text and suppresses mentions a
   post.author.name = '@everyone **Creator**';
   post.text = '> header\n-# heading <@123> ||spoiler|| [link](https://evil.test) discord.gg/invite\n' + '*'.repeat(5000);
   const card = formatYouTubeCommunityPost(post)[0];
-  assert(!card.author?.name.includes('@everyone'));
+  assert.equal(card.author?.name, '@everyone **Creator**', 'embed authors are plain text');
   assert(!card.description?.includes('<@123>'));
   assert(!card.description?.includes('https://evil.test'));
   assert(!card.description?.includes('discord.gg/'));
