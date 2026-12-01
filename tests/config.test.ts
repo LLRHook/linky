@@ -25,6 +25,7 @@ function readChannels(overrides: NodeJS.ProcessEnv, field = 'channelIds') {
   delete env['EROME_GUILD_IDS'];
   delete env['DELIVERY_LOG_RETENTION_DAYS'];
   delete env['CATCH_UP_ENABLED'];
+  delete env['RARE_DELETE_PANEL_PORT'];
   const result = spawnSync(process.execPath, [
     '--require', require.resolve('tsx/cjs'), '-e',
     'process.stdout.write(JSON.stringify(require(process.argv[1]).config[process.argv[2]] ?? null))',
@@ -58,6 +59,18 @@ test('missed-message catch-up is off unless CATCH_UP_ENABLED is true', () => {
   for (const [value, expected] of [['true', true], ['TRUE', true], ['false', false], ['1', false], ['', false]] as const) {
     const result = readChannels({ CATCH_UP_ENABLED: value }, 'catchUp');
     assert.equal(result.status, 0, result.stderr); assert.equal(JSON.parse(result.stdout), expected, value);
+  }
+});
+
+test('the prank panel is off by default and accepts only an unprivileged port', () => {
+  assert.equal(JSON.parse(readChannels({}, 'rareDeletePanelPort').stdout), null);
+  assert.equal(JSON.parse(readChannels({ RARE_DELETE_PANEL_PORT: '' }, 'rareDeletePanelPort').stdout), null);
+  const set = readChannels({ RARE_DELETE_PANEL_PORT: ' 8093 ' }, 'rareDeletePanelPort');
+  assert.equal(set.status, 0, set.stderr);
+  assert.equal(JSON.parse(set.stdout), 8093);
+  for (const value of ['80', '1023', '65536', '08093', 'abc', '8093.5']) {
+    const result = readChannels({ RARE_DELETE_PANEL_PORT: value }, 'rareDeletePanelPort');
+    assert.notEqual(result.status, 0, value); assert.equal(result.stdout, ''); assert.match(result.stderr, /RARE_DELETE_PANEL_PORT/);
   }
 });
 

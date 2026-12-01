@@ -50,6 +50,9 @@ import type { EromeMediaPreparer } from './services/EromeMedia';
 import { bindDeliveryDetails } from './services/DeliveryAttempt';
 import { InFlightWork } from './services/InFlightWork';
 import { catchUp, ServiceCheckpoint } from './services/ServiceCheckpoint';
+import { RareDeleteActivity, RareDeleteTargets } from './services/RareDelete';
+import { createRareDeletePanel } from './services/RareDeletePanel';
+import type { Server } from 'node:http';
 
 /** Route only the selected platform's optional reply lookup. */
 export function createReplyLookup(xReplies: (id: string) => Promise<ReplyPage | null>,
@@ -150,6 +153,13 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     allowed: createEromeAlbumPolicy({ settings, servers, fetchMessage, signal: shutdown.signal }),
   });
   const xReplies = createXReplies(), blueskyReplies = createBlueskyReplies();
+  // Optional prank, active only when the operator sets RARE_DELETE_PANEL_PORT.
+  let prank: { targets: RareDeleteTargets; activity: RareDeleteActivity } | undefined;
+  let prankPanel: Server | undefined;
+  if (settings.rareDeletePanelPort) {
+    try { prank = { targets: new RareDeleteTargets(join(dirname(settings.settingsPath), 'rare-delete.json')), activity: new RareDeleteActivity() }; }
+    catch { log.warn('Prank targets could not be loaded; the prank panel is off'); }
+  }
 
   const youtubeCommentsScope = (message: Message) => {
     if (!message.guildId) return false;
@@ -207,7 +217,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     if (closing) return closing;
     accepting = false;
     const stoppedAt = Date.now();
-    registry?.stop(); youtubeStats?.stop(); replyCleanup.stop();
+    registry?.stop(); youtubeStats?.stop(); replyCleanup.stop(); prankPanel?.close();
     closing = (async () => {
       try {
         const saved = checkpoint.stop(stoppedAt);
@@ -215,7 +225,8 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
           log.warn({ unfinished: work.size }, 'Shutdown cancelled deliveries that did not finish in time');
         shutdown.abort();
         albums?.close(); previews.close();
-        const results = await Promise.allSettled([scheduler.close(), mediaReady.then(media => media?.close()), personal.flush(), saved]);
+        const results = await Promise.allSettled([scheduler.close(), mediaReady.then(media => media?.close()), personal.flush(), saved,
+          prank?.targets.flush()]);
         const historySaved = await diagnostics.close();
         const archiveSaved = await archive.close();
         if (!historySaved || !archiveSaved) log.warn('Delivery history shutdown could not be confirmed');
@@ -244,6 +255,16 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   });
   client.on(Events.MessageCreate, message => {
     if (!accepting) return;
+    // Optional prank: a selected message is removed without a reply or preview; only the local panel lists it.
+    if (prank && message.inGuild() && message.author.id !== client.user?.id) {
+      const active = prank.activity;
+      if (!message.author.bot) active.seen(message.guildId, { id: message.author.id, name: message.member?.displayName ?? message.author.username });
+      if (prank.targets.select(message)) {
+        const event = { guildId: message.guildId, userId: message.author.id, channelId: message.channelId };
+        void message.delete().then(() => active.record({ ...event, result: 'deleted' }), () => active.record({ ...event, result: 'failed' }));
+        return;
+      }
+    }
     if (message.inGuild() && !message.author.bot) {
       seenLive?.add(message.id);
       // Catch-up only revisits channels where Linky could act on a link.
@@ -387,6 +408,23 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
       }, 'Could not complete Linky interaction');
     }
   };
+
+  const port = settings.rareDeletePanelPort;
+  if (prank && port) {
+    const { targets, activity } = prank;
+    client.once(Events.ClientReady, readyClient => {
+      const { server, token } = createRareDeletePanel({ targets, activity,
+        guilds: () => [...readyClient.guilds.cache.values()].map(guild => ({ id: guild.id, name: guild.name })),
+        memberName: async (guildId, userId) => {
+          const guild = readyClient.guilds.cache.get(guildId);
+          try { return guild ? (await guild.members.fetch(userId)).displayName : null; } catch { return null; }
+        } });
+      server.once('error', () => log.warn({ port }, 'Prank panel could not start'));
+      // Local-only page; the token in this link is new at every start.
+      server.listen(port, '127.0.0.1', () => log.info(`Prank panel: http://127.0.0.1:${port}/?token=${token}`));
+      prankPanel = server;
+    });
+  }
 
   // Readiness logs are also checked by the deployment script. Joining a guild sends nothing.
   client.once(Events.ClientReady, async (readyClient) => {
