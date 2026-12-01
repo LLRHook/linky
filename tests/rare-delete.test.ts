@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { MAX_TARGETS, RareDeleteActivity, RareDeleteTargets } from '../src/services/RareDelete';
+import { MAX_TARGETS, RareDeleteActivity, RareDeleteTargets, takePrankMessage, type PrankMessage } from '../src/services/RareDelete';
 
 const GUILD = '111111111111111111', USER = '222222222222222222', OTHER = '333333333333333333';
 const directory = mkdtempSync(path.join(tmpdir(), 'linky-rare-delete-'));
@@ -69,6 +69,39 @@ test('a corrupt or tampered target file stops loading', () => {
     writeFileSync(where, content);
     assert.throws(() => new RareDeleteTargets(where), /prank target/, content);
   }
+});
+
+test('a selected deletable message is taken and its deletion logged; others keep normal handling', async () => {
+  const BOT = '999999999999999999';
+  const targets = new RareDeleteTargets(file(), async () => {});
+  await targets.set({ guildId: GUILD, userId: USER, percent: 100, enabled: true });
+  const activity = new RareDeleteActivity();
+  const prank = { targets, activity };
+  let deletes = 0;
+  const post = (overrides: Partial<PrankMessage> & { authorId?: string; bot?: boolean } = {}): PrankMessage => ({
+    guildId: GUILD, channelId: OTHER, deletable: true, member: { displayName: 'Sam' },
+    author: { id: overrides.authorId ?? USER, bot: overrides.bot ?? false, username: 'sam' },
+    delete: async () => { deletes++; }, ...overrides,
+  });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(takePrankMessage(prank, post(), BOT), true);
+  await settle();
+  assert.equal(deletes, 1);
+  assert.deepEqual(activity.log().map(({ result, userId }) => ({ result, userId })), [{ result: 'deleted', userId: USER }]);
+  assert.deepEqual(activity.recent(GUILD), [{ id: USER, name: 'Sam' }]);
+
+  assert.equal(takePrankMessage(prank, post({ deletable: false }), BOT), false, 'no permission: keep the link fix');
+  assert.equal(takePrankMessage(prank, post({ authorId: OTHER }), BOT), false);
+  assert.equal(takePrankMessage(prank, post({ authorId: BOT, bot: true }), BOT), false);
+  assert.equal(takePrankMessage(prank, post({ authorId: '888888888888888888', bot: true }), BOT), false);
+  await settle();
+  assert.equal(deletes, 1);
+  assert.deepEqual(activity.recent(GUILD).map(author => author.id), [OTHER, USER], 'bots are not offered as targets');
+
+  assert.equal(takePrankMessage(prank, post({ delete: async () => { throw Error('Missing Permissions'); } }), BOT), true);
+  await settle();
+  assert.equal(activity.log()[0]!.result, 'failed');
 });
 
 test('activity keeps the most recent distinct authors per server and the latest deletions', () => {

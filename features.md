@@ -275,4 +275,4 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Assignee:** Victor Ivanov
 - **Status:** shipped-pending-migration
 - **Implementation:** RARE_DELETE_PANEL_PORT turns the prank on and starts a panel after the bot is ready (127.0.0.1 locally; 0.0.0.0 inside the container, published only at host 127.0.0.1:8093 for an SSH tunnel). The panel picks a server and a recent poster or member ID, sets a 1-100 percent chance, pauses or removes targets, and lists recent deletions. Targets persist in data/rare-delete.json; recent posters and the log stay in memory. Local Host header and per-start token header are required. UI checked in a browser against a demo server with fake guilds; live Discord check pending.
-- **Docs:** .env.example, docs/self-hosting.md, docker-compose.yml
+- **Docs:** .env.example, docs/self-hosting.md, docker-compose.yml, docs/DATA_CONTRACTS.md (ENT-015), docs/discord-verification.md

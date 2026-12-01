@@ -96,7 +96,8 @@ function renderGuilds() {
   if (state.guilds.some(guild => guild.id === chosen)) select.value = chosen;
 }
 function renderRecent() {
-  const people = state.recent[$('guild').value] || [];
+  // Alphabetical, so new posts do not reorder the buttons under the pointer.
+  const people = [...(state.recent[$('guild').value] || [])].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   if (!changed('recent', [people, $('user').value])) return;
   if (!people.length) {
     const none = document.createElement('span');

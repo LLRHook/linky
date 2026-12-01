@@ -78,6 +78,9 @@ test('API calls need the token header; the query token alone is not enough', asy
   try {
     assert.equal((await panel.call('GET', `/api/state?token=${TOKEN}`)).status, 401);
     assert.equal((await panel.call('GET', '/api/state', { headers: { 'x-panel-token': 'wrong' } })).status, 401);
+    // Same character count, more bytes: still a plain refusal, not a server error.
+    const wide = 'é'.repeat(TOKEN.length);
+    assert.equal((await panel.call('GET', `/?token=${encodeURIComponent(wide)}`)).status, 401);
     const state = await panel.api('GET', '/api/state');
     assert.equal(state.status, 200);
     const body = JSON.parse(state.body);

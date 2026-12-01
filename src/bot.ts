@@ -50,7 +50,7 @@ import type { EromeMediaPreparer } from './services/EromeMedia';
 import { bindDeliveryDetails } from './services/DeliveryAttempt';
 import { InFlightWork } from './services/InFlightWork';
 import { catchUp, ServiceCheckpoint } from './services/ServiceCheckpoint';
-import { RareDeleteActivity, RareDeleteTargets } from './services/RareDelete';
+import { RareDeleteActivity, RareDeleteTargets, takePrankMessage } from './services/RareDelete';
 import { createRareDeletePanel } from './services/RareDeletePanel';
 import type { Server } from 'node:http';
 
@@ -156,6 +156,8 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   // Optional prank, active only when the operator sets RARE_DELETE_PANEL_PORT.
   let prank: { targets: RareDeleteTargets; activity: RareDeleteActivity } | undefined;
   let prankPanel: Server | undefined;
+  // Deletions run only while the panel is listening, so a target can always be paused.
+  let prankLive = false;
   if (settings.rareDeletePanelPort) {
     try { prank = { targets: new RareDeleteTargets(join(dirname(settings.settingsPath), 'rare-delete.json')), activity: new RareDeleteActivity() }; }
     catch { log.warn('Prank targets could not be loaded; the prank panel is off'); }
@@ -255,16 +257,8 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   });
   client.on(Events.MessageCreate, message => {
     if (!accepting) return;
-    // Optional prank: a selected message is removed without a reply or preview; only the local panel lists it.
-    if (prank && message.inGuild() && message.author.id !== client.user?.id) {
-      const active = prank.activity;
-      if (!message.author.bot) active.seen(message.guildId, { id: message.author.id, name: message.member?.displayName ?? message.author.username });
-      if (prank.targets.select(message)) {
-        const event = { guildId: message.guildId, userId: message.author.id, channelId: message.channelId };
-        void message.delete().then(() => active.record({ ...event, result: 'deleted' }), () => active.record({ ...event, result: 'failed' }));
-        return;
-      }
-    }
+    // Optional prank: a selected message is removed without a reply or preview; only the panel lists it.
+    if (prank && prankLive && message.inGuild() && takePrankMessage(prank, message, client.user?.id)) return;
     if (message.inGuild() && !message.author.bot) {
       seenLive?.add(message.id);
       // Catch-up only revisits channels where Linky could act on a link.
@@ -419,9 +413,16 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
           const guild = readyClient.guilds.cache.get(guildId);
           try { return guild ? (await guild.members.fetch(userId)).displayName : null; } catch { return null; }
         } });
-      server.once('error', () => log.warn({ port }, 'Prank panel could not start'));
+      server.on('error', () => {
+        prankLive = false;
+        log.warn({ port }, 'Prank panel could not start; the prank is off');
+      });
+      server.on('close', () => { prankLive = false; });
       // Local-only page; the token in this link is new at every start.
-      server.listen(port, settings.rareDeletePanelBind ?? '127.0.0.1', () => log.info(`Prank panel: http://127.0.0.1:${port}/?token=${token}`));
+      server.listen(port, settings.rareDeletePanelBind ?? '127.0.0.1', () => {
+        prankLive = true;
+        log.info(`Prank panel: http://127.0.0.1:${port}/?token=${token}`);
+      });
       prankPanel = server;
     });
   }

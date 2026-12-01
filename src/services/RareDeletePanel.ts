@@ -22,8 +22,11 @@ class PanelError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
 
-const matches = (given: unknown, token: string) =>
-  typeof given === 'string' && given.length === token.length && timingSafeEqual(Buffer.from(given), Buffer.from(token));
+const matches = (given: unknown, token: string) => {
+  if (typeof given !== 'string') return false;
+  const actual = Buffer.from(given), expected = Buffer.from(token);
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+};
 
 async function readJson(request: IncomingMessage): Promise<Record<string, unknown>> {
   if (!/^application\/json\b/i.test(request.headers['content-type'] ?? '')) throw new PanelError(415, 'Send JSON.');
