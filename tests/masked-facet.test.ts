@@ -19,3 +19,13 @@ test('BUG-1795648785: unsafe facet labels are literal text with fixed links; saf
   }
   assert.equal(blueskyText('_abc_', []), '\\_abc\\_', 'no facet stays ordinary text');
 });
+
+test('long facet labels preserve safe shortened flow and retain unsafe literal fallback', () => {
+  const target = 'https://example.com/full';
+  for (const [raw, shown, safe] of [['a'.repeat(80), 'a'.repeat(59) + '…', true],
+    ['_'.repeat(80), '\\_'.repeat(59) + '…', false]] as const) {
+    const facet = [{ index: { byteStart: 0, byteEnd: Buffer.byteLength(raw) },
+      features: [{ $type: 'app.bsky.richtext.facet#link', uri: target }] }];
+    assert.equal(blueskyText(raw, facet), safe ? `[${shown}](<${target}>)` : `${shown} [Link](<${target}>)`);
+  }
+});
