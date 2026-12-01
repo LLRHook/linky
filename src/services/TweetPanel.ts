@@ -52,14 +52,15 @@ export function panelLead(content: string): string {
     .split('\n').map(line => line.trimEnd()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-/** A label that cannot open or close the surrounding Markdown link. */
+/** Escape author text for ordinary Markdown, outside link labels. */
 const label = (text: string): string => escapeMarkdown(text).replace(/[\[\]]/g, '\\$&');
 
 function heading(part: TweetTranslation, quoted: boolean): string {
   const name = `**${label(part.author.name.slice(0, 100))}**`;
   const target = part.url ? `(<${part.url}>)` : '';
   const handle = part.author.handle ? `@${part.author.handle}` : '';
-  const linked = target ? handle ? `${name} [${label(handle)}]${target}` : `[${name}]${target}` : `${name}${handle ? ` ${label(handle)}` : ''}`;
+  const author = `${name}${handle ? ` ${label(handle)}` : ''}`;
+  const linked = target ? `${author} [Post]${target}` : author;
   return quoted ? `Quoting ${linked}` : linked;
 }
 

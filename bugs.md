@@ -319,7 +319,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Cross-ref:** FEAT-1796076300
 
 ### [BUG-1796094962] X block heading masked labels keep Markdown escapes
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/TweetPanel.ts:62
 - **Observation:** X block headings insert escaped handles or bold author names into masked labels, where Discord ignores backslash escapes.
@@ -330,7 +330,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** panel-security
 - **Class:** Markdown literal rendering
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Render escaped author and handle text beside fixed Post links, retaining post destinations and absent-URL behavior.
+- **Docs:** docs/media-blocks.md
 
 ### [BUG-1796094963] Unsafe Bluesky facet URL text may become an additional automatic link
 - [ ] **Severity:** low
