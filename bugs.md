@@ -342,7 +342,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** docs/media-blocks.md
 
 ### [BUG-1796094963] Unsafe Bluesky facet URL text may become an additional automatic link
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/MaskedLink.ts:2, src/services/BlueskyPost.ts:89, src/services/BlueskyPanel.ts:51, src/services/TweetPanel.ts:57
 - **Observation:** Inferred and unprobed: moving unsafe facet label text such as http://other.example/a_b outside a masked label may let Discord autolink that literal URL beside the fixed Link destination.
@@ -353,7 +353,12 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** panel-security
 - **Class:** Markdown literal rendering
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Render URL-looking words outside masked labels in closed code spans; source backticks stay escaped outside spans
+- **Docs:** docs/media-blocks.md
+- **Log:**
+  - 2026-12-01: Driver live Discord check 2026-12-01: URL text https://example.com/a\_b beside masked Link autolinked as https://example.com/a/_b; evidence driver/live-BUG-1796094963.txt. Driver authorized literal code spans for URL-looking labels and author names.
 
 ### [BUG-1796096548] Author names can still render custom-emoji italics and mention or timestamp pills
 - [x] **Severity:** low
