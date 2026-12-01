@@ -317,3 +317,31 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Bump:** patch
 - **Status:** open
 - **Cross-ref:** FEAT-1796076300
+
+### [BUG-1796094962] X block heading masked labels keep Markdown escapes
+- [ ] **Severity:** low
+- **Area:** previews
+- **File(s):** src/services/TweetPanel.ts:62
+- **Observation:** X block headings insert escaped handles or bold author names into masked labels, where Discord ignores backslash escapes.
+- **Expected:** Author text displays literally beside a fixed Post link to the unchanged post target.
+- **Req:** none (sibling sweep for BUG-1795648784)
+- **Depends on:** none (independent renderer)
+- **Repro / Notes:** Offline payload: a_b yields [@a\_b](<post URL>); missing handle wraps the bold name in the masked label. Apply the driver-approved ordinary-text heading rule.
+- **Found by:** panel-security
+- **Class:** Markdown literal rendering
+- **Bump:** patch
+- **Status:** open
+
+### [BUG-1796094963] Unsafe Bluesky facet URL text may become an additional automatic link
+- [ ] **Severity:** low
+- **Area:** previews
+- **File(s):** src/services/MaskedLink.ts:2, src/services/BlueskyPost.ts:89
+- **Observation:** Inferred and unprobed: moving unsafe facet label text such as http://other.example/a_b outside a masked label may let Discord autolink that literal URL beside the fixed Link destination.
+- **Expected:** Confirm actual Discord behavior before deciding whether URL-looking facet labels need additional rendering policy.
+- **Req:** none (panel-security observation during masked-link batch)
+- **Depends on:** none (live repro needed)
+- **Repro / Notes:** Live-check batch: compare a facet whose displayed text is http://other.example/a_b and HTTPS target differs. No live probe performed; no spoofing, request, mention or preview bypass established. Driver approved deferral without changing ordinary-text semantics.
+- **Found by:** panel-security
+- **Class:** Markdown literal rendering
+- **Bump:** patch
+- **Status:** open
