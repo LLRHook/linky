@@ -15,7 +15,7 @@ function texts(value: unknown): string {
 }
 
 test('BUG-1795648784: Bluesky handles are ordinary literal text beside fixed profile and post links', () => {
-  for (const [handle, escaped] of [...cases, ['elric-mtl.bsky.social', 'elric-mtl.bsky.social']]) {
+  for (const [handle, escaped] of [...cases, ['elric-mtl.bsky.social', 'elric\\-mtl.bsky.social']]) {
     const image = { type: 'photo' as const, url: 'https://cdn.bsky.app/photo', alt: '' };
     const part = { url: 'https://bsky.app/profile/person/post/123', author: { did: 'did:plc:test', handle, name: '' }, text: '', images: [image] };
     const output = texts(blueskyPanelComponents({ post: { ...part, quote: part }, media: [image], source: part.url }, ''));

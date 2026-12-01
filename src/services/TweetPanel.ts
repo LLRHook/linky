@@ -1,5 +1,6 @@
-import { ComponentType, escapeMarkdown, type APIMessageTopLevelComponent } from 'discord.js';
+import { ComponentType, type APIMessageTopLevelComponent } from 'discord.js';
 import { galleryItems, type MediaMessage } from './MediaWatch';
+import { escapeAuthorText } from './MaskedLink';
 import { mapLinks } from './LinkTokens';
 import type { TweetMedia, TweetTranslation } from './TweetTranslation';
 
@@ -52,14 +53,11 @@ export function panelLead(content: string): string {
     .split('\n').map(line => line.trimEnd()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-/** Escape author text for ordinary Markdown, outside link labels. */
-const escapeAuthorText = (text: string): string => escapeMarkdown(text).replace(/[\[\]]/g, '\\$&');
-
 function heading(part: TweetTranslation, quoted: boolean): string {
   const name = `**${escapeAuthorText(part.author.name.slice(0, 100))}**`;
   const target = part.url ? `(<${part.url}>)` : '';
-  const handle = part.author.handle ? `@${part.author.handle}` : '';
-  const author = `${name}${handle ? ` ${escapeAuthorText(handle)}` : ''}`;
+  const handle = part.author.handle ? `@${escapeAuthorText(part.author.handle)}` : '';
+  const author = `${name}${handle ? ` ${handle}` : ''}`;
   const linked = target ? `${author} [Post]${target}` : author;
   return quoted ? `Quoting ${linked}` : linked;
 }

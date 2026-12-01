@@ -1,6 +1,7 @@
-import { ComponentType, escapeMarkdown, type APIMessageTopLevelComponent } from 'discord.js';
+import { ComponentType, type APIMessageTopLevelComponent } from 'discord.js';
 import type { BlueskyImage, BlueskyLookup, BlueskyPart, BlueskyPost } from './BlueskyPost';
 import type { RewritePlatform } from './LinkConfiguration';
+import { escapeAuthorText } from './MaskedLink';
 import { mapLinks, visibleLink } from './LinkTokens';
 import { parseSocialUrl, rewriteSocialLinks } from './SocialProviders';
 import { MAX_COMPONENT_TEXT, MAX_GALLERY_ITEMS } from './TweetPanel';
@@ -43,9 +44,6 @@ export async function blueskyPostPanel(original: string, platforms: readonly Rew
   const media = post && blueskyPanelMedia(post);
   return post && media ? { post, media, source: source.fixed } : undefined;
 }
-
-/** Escape author text for ordinary Markdown, outside link labels. */
-const escapeAuthorText = (text: string): string => escapeMarkdown(text).replace(/[\[\]]/g, '\\$&');
 
 /** Literal author text beside a fixed profile link (or the quoted post link). */
 function heading(part: BlueskyPart, quoted: boolean): string {
