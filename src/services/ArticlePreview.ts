@@ -1,4 +1,5 @@
 import { linkedInPermalink } from './LinkedIn';
+import { boundedPlainText } from './BoundedText';
 import { parseLinkedInComments } from './LinkedInComments';
 import type { ReplyPage } from './ReplyThreads';
 import { lookup as lookupDns } from 'node:dns/promises';
@@ -787,7 +788,8 @@ export function formatArticlePreview(article: ArticlePreview): APIEmbed[] {
   // A Truth Social permalink renders only from its verified status; its placeholder page metadata never does.
   if (parseTruthSocialUrl(source)) return article.truthSocial?.url === url ? formatTruthSocialPost(article.truthSocial) : [];
   if (article.linkedIn) return article.linkedIn.url === url ? formatLinkedInPost(article.linkedIn) : [];
-  const title = literal(article.title, 256), publisher = literal(article.publisher, 180);
+  const title = literal(article.title, 256), publisher = boundedPlainText(metadataText(article.publisher)
+    .replace(/(?:https?:\/\/|www\.|\bdiscord\.gg\/)\S+/gi, '[link]'), 180);
   if (!title || !publisher) return [];
   const host = new URL(url).hostname;
   if (article.pdf) {

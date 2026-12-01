@@ -619,7 +619,7 @@ test('formatted metadata is literal, mentions cannot ping, and descriptions stay
   const [embed] = formatArticlePreview({ source, url: source, title: '**hello** @everyone', publisher: 'A [publisher](https://evil.com)',
     description: '<b>Title</b> @here ' + 'A'.repeat(600) });
   assert.equal(embed.title, '\\*\\*hello\\*\\* @\u200beveryone');
-  assert.ok(embed.author?.name.includes('\\[')); assert.ok(!embed.author?.name.includes('https://evil.com'));
+  assert.equal(embed.author?.name, 'Publisher: A [publisher]([link]');
   assert.ok(embed.description!.length <= 300); assert.ok(embed.description?.endsWith('…'));
   assert.ok(embed.description?.includes('@\u200bhere')); assert.ok(!embed.description?.includes('<b>'));
   assert.deepEqual(formatArticlePreview({ source: 'https://x.com/a', url: source, title: 'Title', publisher: 'Publisher' }), []);
