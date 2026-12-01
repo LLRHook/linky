@@ -69,7 +69,7 @@ test('a lone visible Bluesky post with images offers a block; other messages kee
 test('the block shows the display name, the @handle linked to the profile, the text, the quote and every image', () => {
   const block = blueskyPanelComponents({ post: POST, media: POST.images, source: FIXED }, '> **Shared by <@1>**')!;
   assert.equal(block.length, 2);
-  assert.deepEqual(texts(block), ['> **Shared by <@1>**', `**Linky \\*Test\\*** [@${HANDLE}](<https://bsky.app/profile/${HANDLE}>)\nHello from Bluesky`]);
+  assert.deepEqual(texts(block), ['> **Shared by <@1>**', `**Linky \\*Test\\*** @${HANDLE} [Profile](<https://bsky.app/profile/${HANDLE}>)\nHello from Bluesky`]);
   const container = block[1] as Component;
   assert.equal(container.type, ComponentType.Container);
   assert.equal(container.accent_color, 0x1185fe);
@@ -78,11 +78,11 @@ test('the block shows the display name, the @handle linked to the profile, the t
     items: [{ media: { url: IMAGE }, description: 'A test photo' }] }, 'alt text describes the image');
   const quoted = blueskyPanelComponents({ post: QUOTED, media: blueskyPanelMedia(QUOTED)!, source: FIXED }, '')!;
   assert.equal(quoted.length, 1, 'no lead without one');
-  assert.deepEqual(texts(quoted).slice(1), ['> Quoting **[@quoted.bsky.social](<https://bsky.app/profile/quoted.bsky.social/post/3mquotedpost2>)**\n> The quoted words']);
+  assert.deepEqual(texts(quoted).slice(1), ['> Quoting **@quoted.bsky.social** [Post](<https://bsky.app/profile/quoted.bsky.social/post/3mquotedpost2>)\n> The quoted words']);
   const { avatar: _avatar, ...plainAuthor } = POST.author;
   const noAvatar = blueskyPanelComponents({ post: { ...POST, author: plainAuthor }, media: POST.images, source: FIXED }, '')!;
   assert.equal((noAvatar[0] as Component).components![0].type, ComponentType.TextDisplay, 'no avatar section without an avatar');
-  assert.equal(texts(noAvatar)[0], `**Linky \\*Test\\*** [@${HANDLE}](<https://bsky.app/profile/${HANDLE}>)\nHello from Bluesky`);
+  assert.equal(texts(noAvatar)[0], `**Linky \\*Test\\*** @${HANDLE} [Profile](<https://bsky.app/profile/${HANDLE}>)\nHello from Bluesky`);
   assert.equal(((quoted[0] as Component).components!.at(-1)!.items![0]).description, 'Photo from the post.');
   assert.equal(blueskyPanelComponents({ post: { ...POST, text: 'a'.repeat(4000) }, media: POST.images, source: FIXED }, ''), null,
     'text over 4000 characters keeps the card');
@@ -169,7 +169,7 @@ test('automatic repost of a Bluesky image post sends one confirmed block and kee
   assert.equal(sent.content, undefined);
   assert.equal(sent.embeds, undefined);
   assert.deepEqual(texts(published(sent)), [`> **Shared by <@${SHARER}>**\nLook`,
-    `**Linky \\*Test\\*** [@${HANDLE}](<https://bsky.app/profile/${HANDLE}>)\nHello from Bluesky`], 'the post text appears once');
+    `**Linky \\*Test\\*** @${HANDLE} [Profile](<https://bsky.app/profile/${HANDLE}>)\nHello from Bluesky`], 'the post text appears once');
   assert.doesNotMatch(JSON.stringify(published(sent)), /bskx|fxbsky/);
   assert.match(JSON.stringify(published(sent)), new RegExp(`"url":"${SOURCE.replaceAll('.', '\\.')}"`), 'Original post button');
   assert.match(JSON.stringify(f.edits.at(-1)), /linky:remove/);

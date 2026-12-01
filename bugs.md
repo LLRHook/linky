@@ -162,7 +162,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** open
 
 ### [BUG-1795648784] Bluesky post handle masked label keeps markdown escapes
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/BlueskyPanel.ts:53
 - **Observation:** heading inserts escapeMarkdown(handle) into a masked-link label. Discord does not honor backslash escapes inside masked-link labels (driver live evidence, 2026-11-25).
@@ -172,7 +172,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Repro / Notes:** Use elric-mtl.bsky.social: the escaped hyphen remains visible inside the label. Found by F9 sibling sweep; outside reply pages, not fixed in this PR.
 - **Bump:** patch
 - **Assignee:** Victor Ivanov
-- **Status:** in-progress
+- **Status:** fixed-pending-migration
+- **Fix:** Render arbitrary text outside masked links; use literal fixed link labels where needed.
+- **Docs:** none (presentation rule; README and docs reviewed)
 
 ### [BUG-1795648785] Bluesky facet link labels interpret provider markdown
 - [ ] **Severity:** low
