@@ -127,7 +127,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** open
 
 ### [BUG-1795460094] VERIFICATION 1.5 host grep reports accepted provider hosts as findings
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** docs
 - **File(s):** VERIFICATION.md
 - **Observation:** On main bd86577 the Stage 1.5 command `git grep -nE "https://" src/services | grep -vE "SocialProviders|ArticlePreview|TweetTranslation|YouTube|PromptService|Erome|Regional|MobileShareLinks|Instagram|logger"` prints hits the step does not list as accepted: LinkedIn.ts (canonical permalinks built from LINKEDIN_HOST), TruthSocial.ts (canonical URLs from TRUTH_SOCIAL_HOST and a relay-URL error message), PreviewRecovery.ts (a documentation link in a comment) and TweetPresentation.ts:158 (the g.fixupx.com rewrite, which the step names). The step says any other hit is a finding, so every run reports these as findings.
@@ -137,7 +137,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Repro / Notes:** Found while adding BlueskyPost/BlueskyPanel (FEAT-1795457637), which added `Bluesky` to the exclusion list for its own AppView and profile URLs. Decide per hit whether it is a catalogued host (exclude the module) or a real finding; do not change the code to satisfy the grep.
 - **Bump:** patch
 - **Assignee:** Victor Ivanov
-- **Status:** in-progress
+- **Status:** fixed-pending-migration
+- **Fix:** Include current provider catalogue modules in host review
+- **Docs:** VERIFICATION.md
 
 ### [BUG-1795540134] VERIFICATION.md 1.5 host grep does not exclude the LinkedIn and Truth Social post modules
 - [ ] **Severity:** low
