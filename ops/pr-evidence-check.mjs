@@ -14,7 +14,7 @@ const normalize = title => title.trim().toLowerCase().replace(/\s+/g, ' ');
 function sections(body) {
   const found = new Map();
   let current;
-  for (const line of String(body ?? '').replace(/<!--[\s\S]*?(?:-->|$)/g, '').split(/\r\n|\r|\n/)) {
+  for (const line of String(body ?? '').replace(/^\uFEFF/, '').replace(/<!--[\s\S]*?(?:-->|$)/g, '').split(/\r\n|\r|\n/)) {
     // String operations, not a backtracking regex: the body is untrusted and up to 65,536 characters.
     if (line.startsWith('## ')) {
       current = normalize(line.slice(3).trim().replace(/#+$/, ''));

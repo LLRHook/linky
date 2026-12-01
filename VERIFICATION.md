@@ -86,7 +86,10 @@ server is available.
 - [ ] 1.2 Regional worker type-check: `npm run check:workers` exits 0 (CI: Check regional video workers).
 - [ ] 1.3 Dependency audit: `npm audit --audit-level=low` prints `found 0 vulnerabilities` (CI: Dependency audit).
 - [ ] 1.4 Secrets: CI job "Secret scan" runs Gitleaks 8.30.1 over all history with a pinned checksum. Locally, confirm no new `.env`, token or key file is tracked: `git ls-files | grep -iE '\.env$|token|secret|\.pem$' | grep -vE '^(src|tests)/.*\.(ts|mjs)$'` prints nothing (BUG-1790322966) (local-only).
-- [ ] 1.5 Provider abstraction intact: `git grep -nE "https://" src/services | grep -vE "SocialProviders|ArticlePreview|TweetTranslation|YouTube|PromptService|Erome|Regional|MobileShareLinks|Instagram|Bluesky|logger" ` shows no new hard-coded provider host outside the catalogue modules. Known accepted hits: `SetupPreviewTest.ts` corpus source URLs and the `g.fixupx.com` gallery host in `TweetPresentation.ts` (catalogued in `SocialProviders.ts`). Any other hit is a finding (local-only).
+- [ ] 1.5 Provider abstraction intact: run the following in Git Bash or a Linux shell. It prints only candidate new hard-coded provider hosts; no output (grep exit 1) is expected. Review catalogue-module changes separately: excluding a module is not a host allowlist. Catalogue modules include the LinkedIn and Truth Social post adapters and X replies (fixed FxTwitter conversation API). The `Instagram`, `Erome`, `YouTube`, `Regional`, `Bluesky`, `LinkedIn` and `TruthSocial` patterns exclude every file whose name starts with those words, so a new file with one of those prefixes is a catalogue module and needs the same separate review. Accepted non-catalogue lines are the setup corpus, Discord documentation comment, canonical X/Bluesky profile prefixes in `ReplyThreads.ts`, and FxTwitter gallery rewrites in `TweetPresentation.ts`. Literal exceptions match complete source lines after removing line numbers and normalizing CRLF; changes to an accepted line are reported for review (local-only).
+  ```bash
+  git grep -nE 'https://' -- src/services | tr -d '\r' | grep -vE '^src/services/(SocialProviders|ArticlePreview|TweetTranslation|YouTube[^/]*|PromptService|Erome[^/]*|Regional[^/]*|MobileShareLinks|Instagram[^/]*|Bluesky[^/]*|LinkedIn[^/]*|TruthSocial[^/]*|XReplies)\.ts:' | sed -E 's/^([^:]+):[0-9]+:/\1:/' | grep -vFx -e 'src/services/PreviewRecovery.ts: * only once Discord has fetched it. https://docs.discord.com/developers/link-previews/component-embeds' -e 'src/services/ReplyThreads.ts:  const prefix = source === '"'"'X'"'"' ? '"'"'https://x.com/'"'"' : source === '"'"'Bluesky'"'"' ? '"'"'https://bsky.app/profile/'"'"' : '"'"''"'"';' -e 'src/services/TweetPresentation.ts:        galleries.add(quote.url.replace(/^https:\/\/(?:x|twitter)\.com\//, '"'"'https://g.fixupx.com/'"'"'));' -e 'src/services/TweetPresentation.ts:    return translation.hasMedia || carried ? rewritten.replace('"'"'https://fixupx.com/'"'"', '"'"'https://g.fixupx.com/'"'"') : `<${rewritten}>`;' -e 'src/services/SetupPreviewTest.ts:// https://sealevel.nasa.gov/resources/71/video-nasas-earth-minute-scale-in-the-sky/' -e 'src/services/SetupPreviewTest.ts:  { platform: '"'"'x'"'"', name: '"'"'X text post'"'"', source: '"'"'https://x.com/jack/status/20'"'"' },' -e 'src/services/SetupPreviewTest.ts:  { platform: '"'"'youtube'"'"', name: '"'"'NASA/JPL Earth Minute video'"'"', source: '"'"'https://www.youtube.com/watch?v=ecBgUrGlKps'"'"' },'
+  ```
 - [ ] 1.6 Bounded network I/O: every outbound fetch has a timeout, redirect policy and byte cap (`BoundedJson.ts`, `ArticlePreview.ts`, `MobileShareLinks.ts`, `RegionalHttp.ts`). New fetch sites must reuse those helpers (local-only).
 - [ ] 1.7 Performance anti-pattern scan of the message hot path (`src/bot.ts` message handler → `SocialLinkService`): no per-message disk read in the loop, no unbounded regex on message bodies, no await per link before detection completes. Record any finding as a `BUG` (area `perf`) (local-only).
 - [ ] 1.8 No lint or formatter is wired in this repo (no ESLint/Prettier config); do not invent one here.
@@ -225,7 +228,26 @@ All state is JSON under the data directory (`LINK_SETTINGS_PATH` directory, defa
 docker exec linky ls -la /app/data
 ```
 
-Files: `reply-creation-history.json` (bounded replies/comments creation IDs; see docs/self-hosting.md), `servers.json` (server settings), `reposts.json` (ownership), `reposts-permission.json` (expendable permission-failure clocks), `youtube-stats.json`, `delivery-diagnostics.json`, `delivery-logs/` (daily files), `media/` (Erome assets, self-hosted only). Never copy these off the host with user data intact; the archive is the sanitized view.
+Runtime state inventory (default paths relative to the settings directory; `LINK_SETTINGS_PATH` can relocate `servers.json`, and `EROME_MEDIA_PATH` can relocate media). Compare `src/bot.ts` wiring with [Data Contracts ENT-001 through ENT-014](docs/DATA_CONTRACTS.md):
+
+| File | Purpose |
+| --- | --- |
+| `servers.json` | Server enablement, channel scope and preferences (ENT-001) |
+| `personal-preferences.json` | Per-server personal automatic-fixing opt-outs (ENT-002) |
+| `service-checkpoint.json` | Latest liveness/clean-stop timestamps and recent channels for restart recovery (ENT-003) |
+| `reposts.json` | Repost ownership and durable removal/refresh intents (ENT-004) |
+| `reposts-permission.json` | Expendable consecutive permission-failure clocks for ownership sweeps (ENT-005) |
+| `reply-creation-history.json` | Bounded parent IDs reserved for replies/comments thread creation (ENT-006) |
+| `reply-cleanup.json` | Durable replies/comments thread cleanup intents (ENT-007) |
+| `youtube-stats.json` | YouTube controls/card expiry and pending cleanup (ENT-008) |
+| `delivery-diagnostics.json` | Private bounded attempt details and access bindings (ENT-009) |
+| `delivery-logs/YYYY-MM-DD.jsonl` | Sanitized daily operator attempt archive (ENT-010) |
+| `delivery-logs/health.json` | Archive coverage, capacity and loss counters (ENT-011) |
+| `media/<asset>.json` and media bytes | Erome hosted-asset metadata, bindings and deletion intent; self-hosted only (ENT-012) |
+| `erome-reuse/index.json` | Validated media reuse descriptors and private HMAC salt; sibling of media directory, self-hosted only (ENT-013) |
+| `prompt-jobs.json` | Optional coding-job status history, without request text; only when enabled (ENT-014) |
+
+Never copy these off the host with user data intact; the daily archive is the sanitized view.
 
 ## Appendix B — Reusable command recipes
 

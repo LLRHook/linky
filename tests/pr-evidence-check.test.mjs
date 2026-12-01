@@ -23,6 +23,17 @@ test('a complete PR body passes', () => {
   assert.deepEqual(missingEvidence(complete.replace(/\n/g, '\r\n')), []);
 });
 
+test('exactly one leading BOM is ignored without supplying absent or empty evidence', () => {
+  for (const newline of ['\n', '\r\n', '\r']) {
+    const body = complete.replace(/\n/g, newline);
+    assert.deepEqual(missingEvidence('\uFEFF' + body), []);
+    assert.deepEqual(missingEvidence('\uFEFF' + body.replace('## Tickets', '## Other')), ['Tickets']);
+    assert.deepEqual(missingEvidence('\uFEFF' + body.replace('FEAT-1', '')), ['Tickets']);
+    assert.deepEqual(missingEvidence('\uFEFF\uFEFF' + body), ['Tickets']);
+  }
+  assert.deepEqual(missingEvidence('\uFEFF'), REQUIRED_SECTIONS);
+});
+
 test('the unedited template fails every section, including its commented example table', () => {
   assert.deepEqual(missingEvidence(template), REQUIRED_SECTIONS);
   for (const title of REQUIRED_SECTIONS) assert.ok(template.split(/\r\n|\r|\n/).includes(`## ${title}`), `template has "## ${title}"`);

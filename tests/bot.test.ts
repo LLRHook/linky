@@ -1227,7 +1227,7 @@ async function youtubeCommentsBot(t: TestContext, options: { replies?: boolean; 
     const url = new URL(String(input)); assert.equal(url.origin, 'https://www.googleapis.com');
     lookups++; lookupEntered?.(); await lookupGate;
     return new Response(JSON.stringify({ items: [{ id: 'thread', snippet: { videoId: 'dQw4w9WgXcQ', topLevelComment: { id: 'comment', snippet: {
-      textDisplay: 'Comment text', authorDisplayName: 'Viewer', authorChannelUrl: 'https://www.youtube.com/channel/test', likeCount: 1, publishedAt: '2026-11-24T00:00:00Z' } } } }] }));
+      textDisplay: 'Comment text', authorDisplayName: 'Viewer', likeCount: 1, publishedAt: '2026-11-24T00:00:00Z' } } } }] }));
   });
   const f = fixture({ settingsPath, channelIds: [], serverIds: [], rewritePlatforms: ['youtube'], youtubeApiKey: options.key === false ? undefined : 'synthetic-key' }, servers);
   t.mock.method(f.client.channels, 'fetch', async (id: string) => {
