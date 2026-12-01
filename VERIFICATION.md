@@ -228,7 +228,26 @@ All state is JSON under the data directory (`LINK_SETTINGS_PATH` directory, defa
 docker exec linky ls -la /app/data
 ```
 
-Files: `reply-creation-history.json` (bounded replies/comments creation IDs; see docs/self-hosting.md), `servers.json` (server settings), `reposts.json` (ownership), `reposts-permission.json` (expendable permission-failure clocks), `youtube-stats.json`, `delivery-diagnostics.json`, `delivery-logs/` (daily files), `media/` (Erome assets, self-hosted only). Never copy these off the host with user data intact; the archive is the sanitized view.
+Runtime state inventory (default paths relative to the settings directory; `LINK_SETTINGS_PATH` can relocate `servers.json`, and `EROME_MEDIA_PATH` can relocate media). Compare `src/bot.ts` wiring with [Data Contracts ENT-001 through ENT-014](docs/DATA_CONTRACTS.md):
+
+| File | Purpose |
+| --- | --- |
+| `servers.json` | Server enablement, channel scope and preferences (ENT-001) |
+| `personal-preferences.json` | Per-server personal automatic-fixing opt-outs (ENT-002) |
+| `service-checkpoint.json` | Latest liveness/clean-stop timestamps and recent channels for restart recovery (ENT-003) |
+| `reposts.json` | Repost ownership and durable removal/refresh intents (ENT-004) |
+| `reposts-permission.json` | Expendable consecutive permission-failure clocks for ownership sweeps (ENT-005) |
+| `reply-creation-history.json` | Bounded parent IDs reserved for replies/comments thread creation (ENT-006) |
+| `reply-cleanup.json` | Durable replies/comments thread cleanup intents (ENT-007) |
+| `youtube-stats.json` | YouTube controls/card expiry and pending cleanup (ENT-008) |
+| `delivery-diagnostics.json` | Private bounded attempt details and access bindings (ENT-009) |
+| `delivery-logs/YYYY-MM-DD.jsonl` | Sanitized daily operator attempt archive (ENT-010) |
+| `delivery-logs/health.json` | Archive coverage, capacity and loss counters (ENT-011) |
+| `media/<asset>.json` and media bytes | Erome hosted-asset metadata, bindings and deletion intent; self-hosted only (ENT-012) |
+| `erome-reuse/index.json` | Validated media reuse descriptors and private HMAC salt; sibling of media directory, self-hosted only (ENT-013) |
+| `prompt-jobs.json` | Optional coding-job status history, without request text; only when enabled (ENT-014) |
+
+Never copy these off the host with user data intact; the daily archive is the sanitized view.
 
 ## Appendix B — Reusable command recipes
 
