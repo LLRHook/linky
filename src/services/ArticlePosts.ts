@@ -122,7 +122,7 @@ export function articleVideoComponents(posts: readonly PreparedArticle[], conten
   if (files.some(file => file !== videos[0] && card.author?.icon_url !== `attachment://${file.name}`)) return null;
   if (!card.url || !card.title || card.image || !card.footer?.text) return null;
   const author = card.author?.name ? inert(card.author.name, 200) : '';
-  const byline = author ? `-# ${card.author!.url ? `[${author}](${card.author!.url})` : author}\n` : '';
+  const byline = author ? `-# ${card.author!.url ? `${author} [Profile](<${card.author!.url}>)` : author}\n` : '';
   const heading = `${byline}### [${card.title}](${card.url})${card.description ? `\n${card.description}` : ''}`;
   const time = card.timestamp && Number.isFinite(Date.parse(card.timestamp)) ? ` · <t:${Math.floor(Date.parse(card.timestamp) / 1000)}:f>` : '';
   const footer = `-# ${card.footer.text}${time}`;
