@@ -421,7 +421,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
         } });
       server.once('error', () => log.warn({ port }, 'Prank panel could not start'));
       // Local-only page; the token in this link is new at every start.
-      server.listen(port, '127.0.0.1', () => log.info(`Prank panel: http://127.0.0.1:${port}/?token=${token}`));
+      server.listen(port, settings.rareDeletePanelBind ?? '127.0.0.1', () => log.info(`Prank panel: http://127.0.0.1:${port}/?token=${token}`));
       prankPanel = server;
     });
   }

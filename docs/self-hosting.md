@@ -57,7 +57,8 @@ Linky registers its commands automatically at startup. Open `/setup` to enable y
 | `EROME_MEDIA_BASE_URL` | Public HTTPS media origin, without a path, query or credentials |
 | `EROME_MEDIA_PATH`, `EROME_MEDIA_PORT` | Persistent media directory and listener port; `.env.example` uses `data/media` and `8092` |
 | `CATCH_UP_ENABLED` | `true` fixes links posted while the bot was offline after a restart; default `false` |
-| `RARE_DELETE_PANEL_PORT` | Optional prank panel port (1024–65535); unset keeps the prank off. See [Prank panel](#prank-panel) |
+| `RARE_DELETE_PANEL_PORT` | Optional prank panel port (1024–65535; use `8093` with Docker Compose); unset keeps the prank off. See [Prank panel](#prank-panel) |
+| `RARE_DELETE_PANEL_BIND` | Panel listen address, `127.0.0.1` (default) or `0.0.0.0`; Compose sets `0.0.0.0` inside the container |
 | `LOG_LEVEL` | Logging level; default `info` |
 | `PROMPT_ENABLED` | Explicitly enables the optional coding integration after worker setup; default `false` |
 | `PROMPT_GUILD_IDS` | Separate operator list of servers whose Administrators may request code changes |
@@ -106,7 +107,15 @@ An optional joke for your own instance. Set `RARE_DELETE_PANEL_PORT` (for exampl
 
 In the panel, pick a server, choose a person from the members who have posted since Linky started (or paste their member ID), and set a chance from 1 to 100 percent. Each of that person's messages in that server is then deleted with that chance, without a reply or preview. Other people and other servers are never affected. Targets can be paused or removed, and the panel lists the latest deletions with any that failed. Deleting needs **Manage Messages** in the channel.
 
-The panel listens on 127.0.0.1 only, accepts only `127.0.0.1` or `localhost` Host headers and needs the token on every API call, so other web pages cannot change targets. `data/rare-delete.json` keeps only server IDs, member IDs, chances and on/off flags. The list of recent posters and the deletion log stay in memory. Inside Docker the panel is not reachable from the host, so use it with `npm run dev` or `npm start`. The hosted bot does not set this variable.
+The panel accepts only `127.0.0.1` or `localhost` Host headers and needs the token on every API call, so other web pages cannot change targets. `data/rare-delete.json` keeps only server IDs, member IDs, chances and on/off flags. The list of recent posters and the deletion log stay in memory.
+
+Outside Docker the panel listens on 127.0.0.1. With Docker Compose, use port `8093`: Compose sets `RARE_DELETE_PANEL_BIND=0.0.0.0` inside the container and publishes it only at the host's `127.0.0.1:8093`. On a remote host:
+
+1. Add `RARE_DELETE_PANEL_PORT=8093` to the server's `.env` and recreate the container (`docker compose up -d`; a deployment also does this).
+2. Read the link: `docker compose logs linky | grep "Prank panel"`.
+3. From your computer, open a tunnel with `ssh -L 8093:127.0.0.1:8093 <user>@<host>` and open the link.
+
+Remove the variable and recreate the container to turn the prank off; saved targets stay in the data volume until you delete `data/rare-delete.json`.
 
 ## Checks and deployment
 
