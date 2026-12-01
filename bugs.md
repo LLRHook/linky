@@ -171,7 +171,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (independent renderer)
 - **Repro / Notes:** Use elric-mtl.bsky.social: the escaped hyphen remains visible inside the label. Found by F9 sibling sweep; outside reply pages, not fixed in this PR.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** in-progress
 
 ### [BUG-1795648785] Bluesky facet link labels interpret provider markdown
 - [ ] **Severity:** low
@@ -183,7 +184,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (independent renderer)
 - **Repro / Notes:** Facet text _abc_ becomes italic; square brackets produce visible escape characters. Found by F9 sibling sweep; outside reply pages, not fixed in this PR.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** in-progress
 
 ### [BUG-1795648786] Instagram username masked label keeps markdown escapes
 - [ ] **Severity:** low
@@ -195,7 +197,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (independent renderer)
 - **Repro / Notes:** Username a_b produces a literal backslash inside the profile label. Found by F9 sibling sweep; outside reply pages, not fixed in this PR.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** in-progress
 
 ### [BUG-1795648787] Post prose URL masked labels interpret member or provider path markdown
 - [ ] **Severity:** low
@@ -207,7 +210,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (independent renderer)
 - **Repro / Notes:** URL https://example.com/_abc_ has formatting interpreted in the displayed path; this helper is also reused by Bluesky prose. Found by F9 sibling sweep; outside reply pages, not fixed in this PR.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** in-progress
 
 ### [BUG-1795648788] Article video author masked labels keep markdown escapes
 - [ ] **Severity:** low
@@ -219,7 +223,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (independent renderer)
 - **Repro / Notes:** Author a_b with an author URL produces a literal backslash in the byline. Found by F9 sibling sweep; outside reply pages, not fixed in this PR.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** in-progress
 
 ### [BUG-1795648789] Article video title masked labels interpret provider markdown
 - [ ] **Severity:** low
@@ -231,7 +236,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (independent renderer)
 - **Repro / Notes:** Provider title _abc_ or a_b retains escapes or formats text in a masked heading link. Found by F9 sibling sweep; outside reply pages, not fixed in this PR.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** in-progress
 
 ### [BUG-1795685854] YouTube comment lookup requests commenters' channel URLs that Linky never uses
 - [ ] **Severity:** low
