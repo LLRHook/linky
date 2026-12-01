@@ -204,7 +204,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Assignee:** Victor Ivanov
 - **Status:** fixed-pending-migration
 - **Fix:** Render arbitrary text outside masked links; use literal fixed link labels where needed.
-- **Docs:** docs/media-blocks.md
+- **Docs:** docs/media-blocks.md, docs/instagram-media.md
 
 ### [BUG-1795648787] Post prose URL masked labels interpret member or provider path markdown
 - [x] **Severity:** low
