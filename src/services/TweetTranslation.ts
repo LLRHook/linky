@@ -1,5 +1,6 @@
 import { parseSocialUrl } from './SocialProviders';
 import { readBoundedJson } from './BoundedJson';
+import { escapePlainText, inlineLink } from './MaskedLink';
 
 /** One validated photo, video or GIF address with the dimensions the provider reported. */
 export interface TweetMedia { type: 'photo' | 'video' | 'gif'; url: string; width?: number; height?: number }
@@ -47,8 +48,6 @@ function httpsUrl(value: unknown): string | undefined {
   }
 }
 
-const escapeText = (text: string): string => text.replace(/[\\`*_{}\[\]()<>~|#+\-]/g, '\\$&');
-
 /** Keep post prose literal and shorten displayed URLs without changing their targets. */
 export function formatProse(text: string): string {
   let result = '';
@@ -60,21 +59,21 @@ export function formatProse(text: string): string {
         candidate = candidate.slice(0, -1);
       }
     }
-    result += escapeText(text.slice(cursor, match.index));
+    result += escapePlainText(text.slice(cursor, match.index));
     const target = httpsUrl(candidate);
     if (target) {
       const url = new URL(target);
       const label = url.hostname + (url.pathname === '/' ? '' : url.pathname);
       const shortLabel = label.length > 60 ? `${label.slice(0, 59)}…` : label;
-      result += `[${shortLabel.replace(/[\\\[\]]/g, '\\$&')}](<${target}>)`;
+      result += inlineLink(shortLabel, target);
     } else {
       // An unsupported or malformed URL remains readable without creating a preview.
       result += `\`${candidate}\``;
     }
-    result += escapeText(match[0].slice(candidate.length));
+    result += escapePlainText(match[0].slice(candidate.length));
     cursor = match.index + match[0].length;
   }
-  return result + escapeText(text.slice(cursor));
+  return result + escapePlainText(text.slice(cursor));
 }
 
 /** Keep media links tied to a source status, never an arbitrary fixer authority. */

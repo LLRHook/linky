@@ -76,20 +76,20 @@ test('escapes translated prose and shortens URL labels without losing query targ
   })));
   assert.equal(result?.text, '\\*\\*News\\*\\* @everyone \\<@123\\>\n' +
     '[nintendo.com/news/direct](<https://nintendo.com/news/direct?utm_source=x&item=1>)\n' +
-    '\\([example.com/one_(two)](<https://example.com/one_(two)>)\\).');
+    '\\(example.com/one\\_\\(two\\) [Link](<https://example.com/one_(two)>)\\).');
   assert.ok(!result?.text.includes('Original Japanese text'));
 });
 
-test('keeps underscores readable inside masked link labels and escapes only link delimiters', async () => {
+test('keeps significant URL label characters literal outside masked links', async () => {
   const result = await fetchTweetTranslation('20', jsonFetch(payload({
     translation: {
       text: 'https://nintendo.com/nintendo_direct https://example.com/a[b]',
       source_lang: 'ja', target_lang: 'en',
     },
   })));
-  assert.equal(result?.text, '[nintendo.com/nintendo_direct](<https://nintendo.com/nintendo_direct>) ' +
-    '[example.com/a\\[b\\]](<https://example.com/a[b]>)');
-  assert.ok(!result?.text.includes('\\_'));
+  assert.equal(result?.text, 'nintendo.com/nintendo\\_direct [Link](<https://nintendo.com/nintendo_direct>) ' +
+    'example.com/a\\[b\\] [Link](<https://example.com/a[b]>)');
+  assert.ok(result?.text.includes('\\_'));
 });
 
 test('limits URL labels and keeps unsupported HTTP links from creating previews', async () => {
