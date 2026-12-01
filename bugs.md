@@ -192,7 +192,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** none (presentation rule; README and docs reviewed)
 
 ### [BUG-1795648786] Instagram username masked label keeps markdown escapes
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/InstagramPresentation.ts:25
 - **Observation:** instagramPanelComponents inserts escapeMarkdown(username) into a masked-link label. Discord does not honor backslash escapes inside masked-link labels (driver live evidence, 2026-11-25).
@@ -202,7 +202,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Repro / Notes:** Username a_b produces a literal backslash inside the profile label. Found by F9 sibling sweep; outside reply pages, not fixed in this PR.
 - **Bump:** patch
 - **Assignee:** Victor Ivanov
-- **Status:** in-progress
+- **Status:** fixed-pending-migration
+- **Fix:** Render arbitrary text outside masked links; use literal fixed link labels where needed.
+- **Docs:** none (presentation rule; README and docs reviewed)
 
 ### [BUG-1795648787] Post prose URL masked labels interpret member or provider path markdown
 - [ ] **Severity:** low
