@@ -64,8 +64,9 @@ function httpsTarget(value: unknown): string | undefined {
 const boundary = (bytes: Buffer, index: number): boolean => index === bytes.length || (bytes[index] & 0xc0) !== 0x80;
 
 /**
- * The post text kept literal, with each well-formed HTTPS link facet as a masked link to its full address. Facets
- * use UTF-8 byte offsets; a malformed, overlapping or non-HTTPS facet leaves its text as written.
+ * The post text kept literal, with each well-formed HTTPS link facet linked to its full address: a safe visible text
+ * stays the masked label, any other text appears escaped beside a fixed **Link** (see `inlineLink`). Facets use
+ * UTF-8 byte offsets; a malformed, overlapping or non-HTTPS facet leaves its text as written.
  */
 export function blueskyText(text: string, facets: unknown): string {
   const bytes = Buffer.from(text, 'utf8');
