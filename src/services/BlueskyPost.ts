@@ -2,6 +2,7 @@ import { record, labelled } from './JsonFields';
 import { readBoundedJson } from './BoundedJson';
 import { blueskyActor } from './SocialProviders';
 import { formatProse } from './TweetTranslation';
+import { inlineLink } from './MaskedLink';
 
 /** One full-size image of a post on Bluesky's own image CDN, with its alt text. */
 export interface BlueskyImage { type: 'photo'; url: string; alt: string }
@@ -85,7 +86,7 @@ export function blueskyText(text: string, facets: unknown): string {
     result += formatProse(bytes.subarray(cursor, link.start).toString('utf8'));
     const shown = bytes.subarray(link.start, link.end).toString('utf8').replace(/\s+/g, ' ').trim() || new URL(link.uri).hostname;
     const label = shown.length > 60 ? `${shown.slice(0, 59)}…` : shown;
-    result += `[${label.replace(/[\\\[\]]/g, '\\$&')}](<${link.uri}>)`;
+    result += inlineLink(label, link.uri);
     cursor = link.end;
   }
   return result + formatProse(bytes.subarray(cursor).toString('utf8'));
