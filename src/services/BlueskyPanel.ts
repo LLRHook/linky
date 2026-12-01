@@ -51,9 +51,9 @@ const label = (text: string): string => escapeMarkdown(text).replace(/[\[\]]/g, 
 function heading(part: BlueskyPart, quoted: boolean): string {
   const target = quoted ? part.url : `https://bsky.app/profile/${part.author.handle}`;
   const handle = `@${label(part.author.handle)}`;
-  const linked = part.author.name ? `**${label(part.author.name)}** ${handle}` : `**${handle}**`;
-  const heading = `${linked} [${quoted ? 'Post' : 'Profile'}](<${target}>)`;
-  return quoted ? `Quoting ${heading}` : heading;
+  const authorText = part.author.name ? `**${label(part.author.name)}** ${handle}` : `**${handle}**`;
+  const line = `${authorText} [${quoted ? 'Post' : 'Profile'}](<${target}>)`;
+  return quoted ? `Quoting ${line}` : line;
 }
 
 function partText(part: BlueskyPart, quoted: boolean): string {

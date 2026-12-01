@@ -343,7 +343,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Expected:** Confirm actual Discord behavior before deciding whether URL-looking facet labels need additional rendering policy.
 - **Req:** none (panel-security observation during masked-link batch)
 - **Depends on:** none (live repro needed)
-- **Repro / Notes:** Live-check batch: compare a facet whose displayed text is http://other.example/a_b and HTTPS target differs. No live probe performed; no spoofing, request, mention or preview bypass established. Driver approved deferral without changing ordinary-text semantics.
+- **Repro / Notes:** Live-check batch: compare a Bluesky facet whose displayed text is http://other.example/a_b and HTTPS target differs; also test a URL-looking article video author name. Inferred and unprobed: no live check performed and no spoofing, request, mention or preview bypass established. Driver approved deferral without changing ordinary-text semantics.
 - **Found by:** panel-security
 - **Class:** Markdown literal rendering
 - **Bump:** patch

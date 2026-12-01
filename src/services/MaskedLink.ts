@@ -1,9 +1,12 @@
 /** Escape arbitrary text only outside masked labels: Discord does not interpret escapes inside them. */
-export const escapeLinkText = (text: string): string => text.replace(/[\\`*_{}\[\]()<>~|#+\-]/g, '\\$&');
+export const escapePlainText = (text: string): string => text.replace(/[\\`*_{}\[\]()<>~|#+\-]/g, '\\$&');
 
-/** Preserve readable inline labels only when every character is conservatively Markdown-inert. */
+/**
+ * Keep conservative labels masked; other text is escaped beside a fixed Link label.
+ * The caller supplies a checked HTTPS target without literal angle brackets.
+ */
 export function inlineLink(text: string, target: string): string {
-  return /^[\p{L}\p{N} .,:/?=&%+@#'!\-]+$/u.test(text)
+  return /^[\p{L}\p{N} .,:/?=&%+@#'!…\-]+$/u.test(text)
     ? `[${text}](<${target}>)`
-    : `${escapeLinkText(text)} [Link](<${target}>)`;
+    : `${escapePlainText(text)} [Link](<${target}>)`;
 }
