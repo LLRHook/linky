@@ -390,7 +390,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** docs/media-blocks.md
 
 ### [BUG-1796096550] Bluesky facet text truncation can split an emoji
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/BlueskyPost.ts:88
 - **Observation:** Long facet text is cut with `shown.slice(0, 59)`, which counts UTF-16 code units, so a surrogate pair at the cut leaves a broken character before the truncation mark.
@@ -402,7 +402,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Class:** Text truncation
 - **Bump:** patch
 - **Assignee:** Victor Ivanov
-- **Status:** in-progress
+- **Status:** fixed-pending-migration
+- **Fix:** Count facet labels by Unicode code points before truncating to 59 plus ellipsis; preserve 60 point labels and original targets.
+- **Docs:** docs/media-blocks.md
 
 ### [BUG-1796095440] Hosted roadmap omits supported Facebook and post-card platforms
 - [x] **Severity:** low
