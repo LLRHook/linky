@@ -21,7 +21,7 @@ const PHOTO = `https://oginstagram.com/offload/${CODE}/2?v=2&kid=vultr1&exp=1798
 const POST: InstagramPost = { sourceUrl: SOURCE, shortcode: CODE, username: 'clip.fun0007', mediaTypes: ['GraphVideo'],
   media: [{ type: 'video', url: VIDEO, width: 720, height: 1280 }] };
 const PANEL: InstagramPanel = { post: POST, media: POST.media! };
-const HEADING = '**[@clip.fun0007](<https://www.instagram.com/clip.fun0007/>)**';
+const HEADING = '**@clip.fun0007** [Profile](<https://www.instagram.com/clip.fun0007/>)';
 
 const forbidden = createForbidden();
 afterEach(() => forbidden.assertNone());
@@ -62,7 +62,7 @@ test('a post becomes one block with its author and media, and no caption', () =>
 test('the block escapes the username and abstains when the text or the gallery cannot fit', () => {
   const block = instagramPanelComponents({ ...PANEL, post: { ...POST, username: 'a_b_c' } }, '');
   assert.equal(block!.length, 1, 'no lead without one');
-  assert.deepEqual(texts(block!), ['**[@a\\_b\\_c](<https://www.instagram.com/a_b_c/>)**']);
+  assert.deepEqual(texts(block!), ['**@a\\_b\\_c** [Profile](<https://www.instagram.com/a_b_c/>)']);
   assert.equal(instagramPanelComponents({ ...PANEL, media: [] }, ''), null);
   assert.equal(instagramPanelComponents({ ...PANEL, media: Array.from({ length: 11 }, () => PANEL.media[0]) }, ''), null);
   assert.equal(instagramPanelComponents(PANEL, 'y'.repeat(4000)), null);

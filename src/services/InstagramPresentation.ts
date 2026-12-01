@@ -22,7 +22,7 @@ export interface InstagramPanel { post: InstagramPost; media: InstagramMedia[] }
  */
 export function instagramPanelComponents(panel: InstagramPanel, lead: string): APIMessageTopLevelComponent[] | null {
   const { username } = panel.post;
-  const heading = `**[@${escapeMarkdown(username)}](<https://www.instagram.com/${username}/>)**`;
+  const heading = `**@${escapeMarkdown(username)}** [Profile](<https://www.instagram.com/${username}/>)`;
   if (lead.length + heading.length > MAX_COMPONENT_TEXT || !panel.media.length || panel.media.length > MAX_GALLERY_ITEMS) return null;
   return [
     ...(lead ? [{ type: ComponentType.TextDisplay as const, content: lead }] : []),
