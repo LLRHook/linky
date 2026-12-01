@@ -29,7 +29,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** open
 
 ### [BUG-1791991450] README counts seven social platforms after Facebook was added
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** docs
 - **File(s):** README.md
 - **Observation:** README "Self-hosting and development" says the hosted bot is free "for the seven social platforms above"; the platform table lists eight (X/Twitter, Instagram, TikTok, YouTube, Bluesky, Reddit, Twitch clips, Facebook) since FEAT-1791951567.
@@ -39,7 +39,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Repro / Notes:** Found during FEAT-1791990470 docs update (pre-existing, not caused by that change).
 - **Bump:** patch
 - **Assignee:** Victor Ivanov
-- **Status:** in-progress
+- **Status:** fixed-pending-migration
+- **Fix:** Avoid a stale hosted-platform count
+- **Docs:** README.md
 
 ### [BUG-1791837720] Confirmed social previews lose Remove and Details controls in live Discord
 - [ ] **Severity:** med
