@@ -44,7 +44,7 @@ export async function blueskyPostPanel(original: string, platforms: readonly Rew
   return post && media ? { post, media, source: source.fixed } : undefined;
 }
 
-/** A label that cannot open or close the surrounding Markdown link. */
+/** Escape author text for ordinary Markdown, outside link labels. */
 const label = (text: string): string => escapeMarkdown(text).replace(/[\[\]]/g, '\\$&');
 
 /** Literal author text beside a fixed profile link (or the quoted post link). */
