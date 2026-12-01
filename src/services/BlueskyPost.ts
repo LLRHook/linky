@@ -86,7 +86,8 @@ export function blueskyText(text: string, facets: unknown): string {
     if (link.start < cursor) continue;
     result += formatProse(bytes.subarray(cursor, link.start).toString('utf8'));
     const shown = bytes.subarray(link.start, link.end).toString('utf8').replace(/\s+/g, ' ').trim() || new URL(link.uri).hostname;
-    const label = shown.length > 60 ? `${shown.slice(0, 59)}…` : shown;
+    const points = Array.from(shown);
+    const label = points.length > 60 ? `${points.slice(0, 59).join('')}…` : shown;
     result += inlineLink(label, link.uri);
     cursor = link.end;
   }

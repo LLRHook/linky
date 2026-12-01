@@ -344,7 +344,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 ### [BUG-1796094963] Unsafe Bluesky facet URL text may become an additional automatic link
 - [ ] **Severity:** low
 - **Area:** previews
-- **File(s):** src/services/MaskedLink.ts:2, src/services/BlueskyPost.ts:89
+- **File(s):** src/services/MaskedLink.ts:2, src/services/BlueskyPost.ts:89, src/services/BlueskyPanel.ts:51, src/services/TweetPanel.ts:57
 - **Observation:** Inferred and unprobed: moving unsafe facet label text such as http://other.example/a_b outside a masked label may let Discord autolink that literal URL beside the fixed Link destination.
 - **Expected:** Confirm actual Discord behavior before deciding whether URL-looking facet labels need additional rendering policy.
 - **Req:** none (panel-security observation during masked-link batch)
@@ -356,7 +356,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** open
 
 ### [BUG-1796096548] Author names can still render custom-emoji italics and mention or timestamp pills
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/BlueskyPanel.ts:48, src/services/TweetPanel.ts:55
 - **Observation:** Author names pass through escapeMarkdown from @discordjs/formatters 0.6.2. Its italic escape skips every underscore after `<:` or `<a:`, so a Bluesky display name `<:x _evil_ y_` rendered italics in a local probe. `<@id>` and `<t:...>` in a name also stay active and render as pills; they cannot ping because allowed_mentions stays disabled.
@@ -367,10 +367,13 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** panel-review
 - **Class:** Markdown literal rendering
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Use shared inert author escaping in Bluesky and X headings and quoted captions; reuse for Instagram and article authors.
+- **Docs:** none
 
 ### [BUG-1796096549] Multi-line LinkedIn video title breaks the panel heading
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/ArticlePosts.ts:127
 - **Observation:** LinkedIn video titles keep their line breaks (LinkedIn.ts `literal`). The single-video panel heading puts only the first title line in the `###` heading and appends the **Post** link after the last line.
@@ -381,10 +384,13 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** panel-review
 - **Class:** Markdown literal rendering
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Collapse title whitespace in the video heading while preserving descriptions and Post targets.
+- **Docs:** docs/media-blocks.md
 
 ### [BUG-1796096550] Bluesky facet text truncation can split an emoji
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/BlueskyPost.ts:88
 - **Observation:** Long facet text is cut with `shown.slice(0, 59)`, which counts UTF-16 code units, so a surrogate pair at the cut leaves a broken character before the truncation mark.
@@ -395,7 +401,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** panel-review
 - **Class:** Text truncation
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Count facet labels by Unicode code points before truncating to 59 plus ellipsis; preserve 60 point labels and original targets.
+- **Docs:** docs/media-blocks.md
 
 ### [BUG-1796095440] Hosted roadmap omits supported Facebook and post-card platforms
 - [x] **Severity:** low
@@ -413,3 +422,45 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** fixed-pending-migration
 - **Fix:** Include Facebook Reels and LinkedIn/Truth Social post cards in hosted roadmap scope.
 - **Docs:** docs/product-roadmap.md
+
+### [BUG-1796097978] Author name truncation can leave a lone surrogate
+- [ ] **Severity:** low
+- **Area:** previews
+- **File(s):** src/services/TweetPanel.ts:57, src/services/BlueskyPost.ts:102
+- **Observation:** X panel headings cut author names with `part.author.name.slice(0, 100)` and Bluesky parsing cuts display names with `.slice(0, 100)`. Both count UTF-16 code units, so an emoji at position 100 leaves a lone high surrogate in the heading.
+- **Expected:** Author names are cut by code points and never contain a lone surrogate, as BUG-1796096550 does for facet labels.
+- **Req:** none (review follow-up)
+- **Depends on:** none
+- **Repro / Notes:** Unit-level: an X author name of 99 `a` characters followed by an emoji produces a heading containing a lone `\ud83d` (independent review of PR 146, 2026-12-01, local probe). Pre-existing.
+- **Found by:** panel-review
+- **Class:** Text truncation
+- **Bump:** patch
+- **Status:** open
+
+### [BUG-1796097979] Escaped publisher and channel names show backslashes in embed author fields
+- [ ] **Severity:** low
+- **Area:** previews
+- **File(s):** src/services/ArticlePreview.ts:790, src/services/ArticlePreview.ts:813, src/services/YouTubeCommunity.ts:293
+- **Observation:** Article cards put `literal(article.publisher, 180)` into the embed `author.name` (`Publisher: ...`), and YouTube community cards put `literalText(post.author.name, 200)` there. Discord shows embed author names as plain text without Markdown, so the escape backslashes are likely visible, for example `Publisher: Foo\-Bar`.
+- **Expected:** Embed author names use the cleaned but unescaped text; Markdown escaping applies only to fields Discord renders as Markdown.
+- **Req:** none (review follow-up)
+- **Depends on:** none
+- **Repro / Notes:** Unit-level: format an article whose publisher is `Foo-Bar`; the embed author name is `Publisher: Foo\-Bar`. Inferred from code and Discord's embed field rendering; not confirmed in a live client (independent review of PR 146, 2026-12-01). Pre-existing. Live-check batch candidate.
+- **Found by:** panel-review
+- **Class:** Markdown literal rendering
+- **Bump:** patch
+- **Status:** open
+
+### [BUG-1796097980] Truncated literal text can leave a lone backslash before the ellipsis
+- [ ] **Severity:** low
+- **Area:** previews
+- **File(s):** src/services/ArticlePosts.ts:104, src/services/ArticlePreview.ts:780, src/services/LinkedIn.ts:136, src/services/TruthSocial.ts:224, src/services/YouTubeCommunity.ts:284
+- **Observation:** `inert()` and the `literal()` helpers cut escaped text and then strip one trailing backslash with `.replace(/\\$/, '')`. When the cut lands just after an escaped backslash pair, one backslash remains before the `…`, so Discord can treat it as an escape and the visible backslash from the source text disappears.
+- **Expected:** Truncation never splits or strips part of an escape sequence: cut the unescaped text, then escape, or drop whole escape pairs.
+- **Req:** none (review follow-up)
+- **Depends on:** none
+- **Repro / Notes:** Unit-level: a title whose escaped form places `\\` exactly at the cut boundary yields `...\…`. Cosmetic; pre-existing (independent review of PR 146, 2026-12-01).
+- **Found by:** panel-review
+- **Class:** Text truncation
+- **Bump:** patch
+- **Status:** open
