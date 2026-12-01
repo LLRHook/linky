@@ -142,7 +142,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** VERIFICATION.md
 
 ### [BUG-1795540134] VERIFICATION.md 1.5 host grep does not exclude the LinkedIn and Truth Social post modules
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** docs
 - **File(s):** VERIFICATION.md
 - **Observation:** Stage 1.5's `git grep -nE "https://" src/services | grep -vE ...` exclusion list predates the LinkedIn (FEAT-1794395496) and Truth Social (FEAT-1793013312) post modules. At b5f281f it reports src/services/LinkedIn.ts (www.linkedin.com permalinks) and src/services/TruthSocial.ts (truthsocial.com), which hold their own host constants the same way the excluded Instagram and Bluesky modules do. It also reports a Discord developer-docs link in a src/services/PreviewRecovery.ts comment. The accepted-hit list names neither.
@@ -152,7 +152,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Repro / Notes:** Run the 1.5 command at b5f281f. Truth Social's network reads go through ArticlePreview.ts's bounded helpers (statusJson and fetchText). LinkedIn.ts makes no fetch itself.
 - **Bump:** patch
 - **Assignee:** Victor Ivanov
-- **Status:** in-progress
+- **Status:** fixed-pending-migration
+- **Fix:** Document precise accepted host hits for the review command
+- **Docs:** VERIFICATION.md
 - **Log:**
   - 2026-11-24 protocol: Found by: protocol (Stage 1.5). Class: stale verification step, not a product defect.
 
