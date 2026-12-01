@@ -1,5 +1,5 @@
 import { lookup as lookupDns } from 'node:dns/promises';
-import { boundedPlainText } from './BoundedText';
+import { boundedEscapedText, boundedPlainText } from './BoundedText';
 import type { RequestOptions } from 'node:https';
 import type { APIEmbed } from 'discord.js';
 import { mapLinks, strictHttpsUrl, visibleLink } from './LinkTokens';
@@ -282,7 +282,7 @@ function literalText(value: string, limit: number): string {
     .replace(/(?:https?:\/\/|www\.|\bdiscord\.gg\/|\bdiscord(?:app)?\.com\/invite\/)\S+/gi, '[link]')
     .replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
   const escaped = clean.replace(/[\\`*_{}\[\]()<>~|#+\-]/g, '\\$&').replace(/@/g, '@\u200b');
-  return escaped.length <= limit ? escaped : escaped.slice(0, limit - 2).replace(/\\$/, '') + '…';
+  return boundedEscapedText(escaped, limit, false, 2);
 }
 
 /** Full-width images in source order; shared URL groups gallery embeds on Discord. */

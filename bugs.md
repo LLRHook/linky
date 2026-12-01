@@ -458,7 +458,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** none
 
 ### [BUG-1796097980] Truncated literal text can leave a lone backslash before the ellipsis
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/ArticlePosts.ts:104, src/services/ArticlePreview.ts:780, src/services/LinkedIn.ts:136, src/services/TruthSocial.ts:224, src/services/YouTubeCommunity.ts:284
 - **Observation:** `inert()` and the `literal()` helpers cut escaped text and then strip one trailing backslash with `.replace(/\\$/, '')`. When the cut lands just after an escaped backslash pair, one backslash remains before the `…`, so Discord can treat it as an escape and the visible backslash from the source text disappears.
@@ -470,7 +470,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Class:** Text truncation
 - **Bump:** patch
 - **Assignee:** Victor Ivanov
-- **Status:** open
+- **Status:** fixed-pending-migration
+- **Fix:** Bound escaped text using whole escape pairs and code points in all five helpers
+- **Docs:** none
 
 ### [BUG-1796157255] Locked ws 8.21.3 fails the dependency audit (GHSA-37g9-w4hg-h9qr)
 - [x] **Severity:** high
