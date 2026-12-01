@@ -53,13 +53,13 @@ export function panelLead(content: string): string {
 }
 
 /** Escape author text for ordinary Markdown, outside link labels. */
-const label = (text: string): string => escapeMarkdown(text).replace(/[\[\]]/g, '\\$&');
+const escapeAuthorText = (text: string): string => escapeMarkdown(text).replace(/[\[\]]/g, '\\$&');
 
 function heading(part: TweetTranslation, quoted: boolean): string {
-  const name = `**${label(part.author.name.slice(0, 100))}**`;
+  const name = `**${escapeAuthorText(part.author.name.slice(0, 100))}**`;
   const target = part.url ? `(<${part.url}>)` : '';
   const handle = part.author.handle ? `@${part.author.handle}` : '';
-  const author = `${name}${handle ? ` ${label(handle)}` : ''}`;
+  const author = `${name}${handle ? ` ${escapeAuthorText(handle)}` : ''}`;
   const linked = target ? `${author} [Post]${target}` : author;
   return quoted ? `Quoting ${linked}` : linked;
 }
