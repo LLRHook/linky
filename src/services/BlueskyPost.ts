@@ -99,7 +99,7 @@ export function parseBlueskyAuthor(value: unknown): BlueskyPart['author'] | null
   const did = typeof author.did === 'string' && author.did.startsWith('did:') && blueskyActor(author.did) === author.did ? author.did : '';
   const handle = typeof author.handle === 'string' && !author.handle.startsWith('did:') ? blueskyActor(author.handle) : null;
   if (!did || !handle || handle === 'handle.invalid' || labelled(author.labels)) return null;
-  const name = typeof author.displayName === 'string' ? author.displayName.replace(/\s+/g, ' ').trim().slice(0, 100) : '';
+  const name = typeof author.displayName === 'string' ? Array.from(author.displayName.replace(/\s+/g, ' ').trim()).slice(0, 100).join('') : '';
   const avatar = cdnUrl(author.avatar, 'avatar', did);
   return { did, handle, name, ...(avatar ? { avatar } : {}) };
 }

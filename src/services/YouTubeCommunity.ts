@@ -1,4 +1,5 @@
 import { lookup as lookupDns } from 'node:dns/promises';
+import { boundedEscapedText, boundedPlainText } from './BoundedText';
 import type { RequestOptions } from 'node:https';
 import type { APIEmbed } from 'discord.js';
 import { mapLinks, strictHttpsUrl, visibleLink } from './LinkTokens';
@@ -281,7 +282,7 @@ function literalText(value: string, limit: number): string {
     .replace(/(?:https?:\/\/|www\.|\bdiscord\.gg\/|\bdiscord(?:app)?\.com\/invite\/)\S+/gi, '[link]')
     .replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
   const escaped = clean.replace(/[\\`*_{}\[\]()<>~|#+\-]/g, '\\$&').replace(/@/g, '@\u200b');
-  return escaped.length <= limit ? escaped : escaped.slice(0, limit - 2).replace(/\\$/, '') + '…';
+  return boundedEscapedText(escaped, limit, false, 2);
 }
 
 /** Full-width images in source order; shared URL groups gallery embeds on Discord. */
@@ -290,7 +291,9 @@ export function formatYouTubeCommunityPost(post: YouTubeCommunityPost): APIEmbed
   const authorId = /^https:\/\/www\.youtube\.com\/channel\/(UC[A-Za-z0-9_-]{22})$/.exec(post.author?.url ?? '');
   if (!link || link.id !== post.id || !authorId || typeof post.author.name !== 'string' || typeof post.text !== 'string' ||
       !Array.isArray(post.images) || post.images.length > MAX_IMAGES || post.images.some(url => imageUrl(url) !== url)) return [];
-  const name = literalText(post.author.name, 200), description = literalText(post.text, 3500);
+  const name = boundedPlainText(post.author.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f]/g, ' ')
+    .replace(/(?:https?:\/\/|www\.|\bdiscord\.gg\/|\bdiscord(?:app)?\.com\/invite\/)\S+/gi, '[link]')
+    .replace(/\s+/g, ' ').trim(), 200), description = literalText(post.text, 3500);
   if (!name || (!description && !post.images.length)) return [];
   const first: APIEmbed = { title: 'YouTube community post', url: link.url, color: 0xff0000,
     author: { name, url: post.author.url }, ...(description ? { description } : {}),

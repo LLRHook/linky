@@ -1,3 +1,4 @@
+import { boundedEscapedText } from './BoundedText';
 import type { APIEmbed } from 'discord.js';
 
 export interface TruthSocialLink { id: string; handle: string; url: string }
@@ -221,7 +222,7 @@ function literal(value: string, limit: number): string {
     .replace(/(?:https?:\/\/|www\.|\bdiscord\.gg\/|\bdiscord(?:app)?\.com\/invite\/)\S+/gi, '[link]')
     .replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   const escaped = clean.replace(/[\\`*_{}\[\]()<>~|#+\-]/g, '\\$&').replace(/@/g, '@\u200b');
-  return escaped.length <= limit ? escaped : escaped.slice(0, limit - 1).replace(/\\$/, '').trimEnd() + '…';
+  return boundedEscapedText(escaped, limit, true, 1);
 }
 
 /** Embed author names do not render markdown; only remove controls and bound the length. */
