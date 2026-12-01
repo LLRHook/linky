@@ -102,7 +102,15 @@ export async function prepareArticlePosts(sources: readonly string[], lookup?: A
 function inert(value: string, limit: number): string {
   const clean = value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f]/g, ' ').replace(/\s+/g, ' ').trim();
   const escaped = escapeAuthorText(clean);
-  return boundedEscapedText(escaped, limit, true, 1);
+  if (!escaped.includes('`')) return boundedEscapedText(escaped, limit, true, 1);
+  if (escaped.length <= limit) return escaped;
+  // Re-render the bounded source so truncation cannot leave an open code span.
+  let prefix = '';
+  for (const point of clean) {
+    if (escapeAuthorText(prefix + point).length > limit - 1) break;
+    prefix += point;
+  }
+  return escapeAuthorText(prefix.trimEnd()) + '…';
 }
 
 // Discord's limit for all text displays in one Components V2 message.
