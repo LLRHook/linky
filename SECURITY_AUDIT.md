@@ -52,6 +52,10 @@ The runtime comparison used unchanged production application files to isolate li
 - The error serializer excludes arbitrary messages, stacks, URLs, request bodies and attachment bytes. Operational Discord IDs can still be logged. Older logs and backups require separate retention handling.
 - The optional coding workflow has restricted files, a separate review stage, required checks and protected merge/deploy controls. Its credentials and GitHub responses are not shared with Discord. Disabled hosted configuration is verified without reading credential values.
 
+### Current Retry authorization qualification (2026-11-30)
+
+The author/current-moderator Retry observation above describes the September 15 audit baseline. Current `RepostRegistry.authorize` in `src/services/RepostRegistry.ts` delegates Retry to `canRetry`; the callback in `src/bot.ts` fetches the current member and channel, checks their server/channel identities, rejects a timed-out member, and requires View Channel plus Send Messages (Send Messages in Threads for threads). Any member meeting those checks can retry; authorship or moderator status alone does not grant Retry. Remove remains owner-only: the original author for automatic reposts and the requester for manual outputs. This qualification updates that boundary only; the dated audit measurements remain historical.
+
 ## CI and repository controls
 
 The public bot's `main` protection requires **Build (Node 22)**, **Build (Node 24)** and **Production container**, with up-to-date branches, admin enforcement, no force pushes and no branch deletion. Pull requests are used for maintenance and feature changes. The current approval count is zero; independent review is performed in the development workflow rather than claimed as a GitHub-required approval.
