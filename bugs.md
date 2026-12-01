@@ -16,20 +16,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Bump:** patch
 - **Status:** open
 
-### [BUG-1791990872] Self-hosting guide says the container runs Node.js 24
-- [ ] **Severity:** low
-- **Area:** docs
-- **File(s):** docs/self-hosting.md
-- **Observation:** `docs/self-hosting.md:94` says "The container runs Node.js 24"; both `Dockerfile` stages use `node:26-trixie-slim` (PR #52 moved the runtime to Node 26).
-- **Expected:** The guide names the runtime the `Dockerfile` actually builds.
-- **Req:** OPS-CON-001
-- **Depends on:** none (documentation correction)
-- **Repro / Notes:** `grep -n FROM Dockerfile`; found during FEAT-1791990467 recon (pre-existing, not caused by that change).
-- **Bump:** patch
-- **Status:** open
-
 ### [BUG-1791991450] README counts seven social platforms after Facebook was added
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** docs
 - **File(s):** README.md
 - **Observation:** README "Self-hosting and development" says the hosted bot is free "for the seven social platforms above"; the platform table lists eight (X/Twitter, Instagram, TikTok, YouTube, Bluesky, Reddit, Twitch clips, Facebook) since FEAT-1791951567.
@@ -38,7 +26,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (documentation correction)
 - **Repro / Notes:** Found during FEAT-1791990470 docs update (pre-existing, not caused by that change).
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Avoid a stale hosted-platform count
+- **Docs:** README.md
 
 ### [BUG-1791837720] Confirmed social previews lose Remove and Details controls in live Discord
 - [ ] **Severity:** med
@@ -99,18 +90,6 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Log:**
   - 2026-11-16 Evidence: 2026-11-16 driver live fixture: fxtwitch returned a components embed with no video at 2.5 s (one Twitch clip; evidence/driver/unfurl-timing-others.out). This is a selected render observation, not a provider success-rate estimate.
 
-### [BUG-1794873496] Refresh stale automated test counts in VERIFICATION.md
-- [ ] **Severity:** low
-- **Area:** docs, tests
-- **File(s):** VERIFICATION.md:91; VERIFICATION.md:102
-- **Observation:** L8 measured 1418 TypeScript tests and 85 Node ESM tests at PR 109 head 1d8ff1b; VERIFICATION.md still states 1190 and 62. This drift predates L6 changes and round 1 adds further regression tests.
-- **Expected:** Update the current baseline and procedure expectations using exact runner-reported counts at the commit actually tested; keep passed, failed and host-skipped counts separate.
-- **Req:** none (gap: verification baseline accuracy is cycle procedure, not product behaviour)
-- **Depends on:** none (driver-requested follow-up)
-- **Repro / Notes:** File only per L6 round 1 driver decision; do not build here. Run npm test once on the target commit and compare each runner summary with the Stage 2 table and 2.1 prose. Unit: test cases per runner at one named commit; baseline documented 1190 TS / 62 ESM versus observed 1418 TS / 85 ESM at 1d8ff1b; minimum one complete run; noise floor zero unexplained count mismatches; abstain if any runner did not complete. Refresh from the final target, not the historical L8 count.
-- **Bump:** patch
-- **Status:** open
-
 ### [BUG-1794873497] Ignore a leading UTF-8 byte-order mark in PR evidence bodies
 - [ ] **Severity:** low
 - **Area:** tooling, ci
@@ -124,7 +103,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** open
 
 ### [BUG-1795460094] VERIFICATION 1.5 host grep reports accepted provider hosts as findings
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** docs
 - **File(s):** VERIFICATION.md
 - **Observation:** On main bd86577 the Stage 1.5 command `git grep -nE "https://" src/services | grep -vE "SocialProviders|ArticlePreview|TweetTranslation|YouTube|PromptService|Erome|Regional|MobileShareLinks|Instagram|logger"` prints hits the step does not list as accepted: LinkedIn.ts (canonical permalinks built from LINKEDIN_HOST), TruthSocial.ts (canonical URLs from TRUTH_SOCIAL_HOST and a relay-URL error message), PreviewRecovery.ts (a documentation link in a comment) and TweetPresentation.ts:158 (the g.fixupx.com rewrite, which the step names). The step says any other hit is a finding, so every run reports these as findings.
@@ -133,10 +112,13 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (source: CORE-CON-001)
 - **Repro / Notes:** Found while adding BlueskyPost/BlueskyPanel (FEAT-1795457637), which added `Bluesky` to the exclusion list for its own AppView and profile URLs. Decide per hit whether it is a catalogued host (exclude the module) or a real finding; do not change the code to satisfy the grep.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Include current provider catalogue modules in host review
+- **Docs:** VERIFICATION.md
 
 ### [BUG-1795540134] VERIFICATION.md 1.5 host grep does not exclude the LinkedIn and Truth Social post modules
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** docs
 - **File(s):** VERIFICATION.md
 - **Observation:** Stage 1.5's `git grep -nE "https://" src/services | grep -vE ...` exclusion list predates the LinkedIn (FEAT-1794395496) and Truth Social (FEAT-1793013312) post modules. At b5f281f it reports src/services/LinkedIn.ts (www.linkedin.com permalinks) and src/services/TruthSocial.ts (truthsocial.com), which hold their own host constants the same way the excluded Instagram and Bluesky modules do. It also reports a Discord developer-docs link in a src/services/PreviewRecovery.ts comment. The accepted-hit list names neither.
@@ -145,12 +127,15 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none
 - **Repro / Notes:** Run the 1.5 command at b5f281f. Truth Social's network reads go through ArticlePreview.ts's bounded helpers (statusJson and fetchText). LinkedIn.ts makes no fetch itself.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Document precise accepted host hits for the review command
+- **Docs:** VERIFICATION.md
 - **Log:**
   - 2026-11-24 protocol: Found by: protocol (Stage 1.5). Class: stale verification step, not a product defect.
 
 ### [BUG-1795648504] Persistent-state inventory omits existing runtime JSON files
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** docs
 - **File(s):** VERIFICATION.md
 - **Observation:** R11 review found Appendix A at line 228 omits reply-cleanup.json, personal-preferences.json, service-checkpoint.json and prompt-jobs.json, all already wired by src/bot.ts before BUG-1795645210.
@@ -159,7 +144,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none
 - **Repro / Notes:** Compare VERIFICATION.md Appendix A against src/bot.ts constructors for ReplyCleanupJournal, PersonalPreferences, ServiceCheckpoint and PromptService. Found by: review (R11-11). Pre-existing drift, not fixed in this PR.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Inventory all runtime JSON stores and their purposes
+- **Docs:** VERIFICATION.md
 
 ### [BUG-1795648784] Bluesky post handle masked label keeps markdown escapes
 - [ ] **Severity:** low
@@ -246,7 +234,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** open
 
 ### [BUG-1795689487] Product roadmap still advertises retired Instagram presentation choices
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** docs
 - **File(s):** docs/product-roadmap.md:19
 - **Observation:** The living roadmap says current release work adds three Instagram presentation choices. The current caption-free implementation removed those choices; README and docs/instagram-media.md describe the replacement. Found by: protocol (V2 Stage 3.1 freshness audit). Class: pre-existing doc drift.
@@ -255,10 +243,13 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none
 - **Repro / Notes:** Compare docs/product-roadmap.md:19 with README Instagram section, src/services/ServerSettings.ts RETIRED_FIELDS, and docs/instagram-media.md. Detection only; historical research remains unchanged.
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Describe current caption-free Instagram presentation
+- **Docs:** docs/product-roadmap.md
 
 ### [BUG-1795723268] Historical security baseline describes obsolete Retry authorization
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** docs
 - **File(s):** SECURITY_AUDIT.md
 - **Observation:** Application boundaries reviewed says Retry requires author/current-moderator checks. RepostRegistry.handle now uses canRetry and bot.ts checks current channel view/send access and timeout for any member.
@@ -269,10 +260,13 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** build
 - **Class:** docs
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Qualify historical Retry authorization with current permission checks
+- **Docs:** SECURITY_AUDIT.md
 
 ### [BUG-1795723286] Roadmap implementation summary retains retired Instagram choices
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** docs
 - **File(s):** docs/product-roadmap.md
 - **Observation:** September 18 implementation describes three Instagram presentation choices as current release work. ServerSettings explicitly retires instagramPresentation and translateInstagram; settings and setup expose only caption-free author/media rendering.
@@ -283,7 +277,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** build
 - **Class:** docs
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Qualify the September implementation summary as historical
+- **Docs:** docs/product-roadmap.md
 
 ### [BUG-1796076300] Privacy policy omits the permission-failure file, /prompt jobs and the Erome channel setting
 - [ ] **Severity:** med
