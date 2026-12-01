@@ -54,7 +54,7 @@ export function panelLead(content: string): string {
 }
 
 function heading(part: TweetTranslation, quoted: boolean): string {
-  const name = `**${escapeAuthorText(part.author.name.slice(0, 100))}**`;
+  const name = `**${escapeAuthorText(Array.from(part.author.name).slice(0, 100).join(''))}**`;
   const target = part.url ? `(<${part.url}>)` : '';
   const handle = part.author.handle ? `@${escapeAuthorText(part.author.handle)}` : '';
   const author = `${name}${handle ? ` ${handle}` : ''}`;
