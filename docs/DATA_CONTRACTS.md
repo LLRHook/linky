@@ -272,23 +272,6 @@ Relationships: Independent store; logical joins use validated attempt/asset/reso
 
 Invariants: File presence does not grant current Discord access; only the owner validates/serializes this state.
 
-### ENT-015 — Prank targets (v1.0.0)
-System of record: [source](../src/services/RareDelete.ts). File: `rare-delete.json`, read only when `RARE_DELETE_PANEL_PORT` is set. Retention: Until removed in the panel or the file is deleted.
-
-| Field | Type | Required | Constraints | Classification | Description |
-|---|---|---|---|---|---|
-| guildId, userId | snowflake | yes | Unique pair; at most 100 targets | PII / internal | Server and targeted member |
-| percent | integer | yes | 1-100 | internal | Chance each of the member's messages is deleted |
-| enabled | boolean | yes | Paused when false | internal | On/off flag |
-
-Serialized shape: `{ targets: [{ guildId, userId, percent, enabled }] }`; no message text, names or deletion history.
-
-Recovery/quarantine: Invalid/unreadable leaves the prank off with a warning; no quarantine.
-
-Relationships: Independent store. Recent posters and the deletion log shown in the panel are memory-only.
-
-Invariants: Only the owner validates/serializes this state; messages are rolled only while the panel is listening and only when Linky can delete them.
-
 ### 3.15 Entity relationship overview
 ```mermaid
 erDiagram
@@ -301,7 +284,7 @@ erDiagram
   ENT011_HEALTH ||--o{ ENT010_ARCHIVE : accounts
   ENT013_REUSE }o--o| ENT012_MEDIA : validates
 ```
-ENT-003 checkpoint, ENT-014 prompt state and ENT-015 prank targets are independent. Diagram links are logical associations;§3 ids own definitions.
+ENT-003 checkpoint and ENT-014 prompt state are independent. Diagram links are logical associations;§3 ids own definitions.
 
 ## 4. Operations (APIs)
 Entries here are **exposed**;§7 separately identifies **consumed** integrations. Discord caller/message context comes from Discord, not embedded trusted user/channel ids. Allowed mentions are suppressed by delivery paths. Satisfies: subsequent area matrices in SRS §5.1 map requirements to these contracts; no requirement ids are allocated here.
@@ -780,7 +763,6 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | ENT-012 | confidential / PII | While references exist; unbound orphan15 minutes; durable deletion intent | Operator volume | Owner policy §3;backups separately managed |
 | ENT-013 | confidential / PII | 7 days since use; startup/activity/minute prune | Operator volume | Owner policy §3;backups separately managed |
 | ENT-014 | PII / internal | Completed14 days on next write; active/uncertain retained | Operator volume | Owner policy §3;backups separately managed |
-| ENT-015 | PII / internal | Until removed in the panel or the file is deleted | Operator volume | Owner policy §3;backups separately managed |
 
 ## 9. Migrations and deprecations
 | Contract | From → To | Change | Migration | Deprecated until |
