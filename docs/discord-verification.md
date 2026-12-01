@@ -52,6 +52,8 @@ The public policy matched the stored-data contracts in `docs/DATA_CONTRACTS.md` 
 - The optional `/prompt` coding-request integration (ENT-014, [Discord coding requests](discord-prompt.md)) is not mentioned. It is off by default and limited to operator-approved servers. If any server is approved on the hosted bot, the policy must say that the request text becomes public GitHub input processed by OpenAI, and that `prompt-jobs.json` keeps server and requester IDs for 14 days after completion.
 - The saved-settings list omits the Erome channel preference (`eromeChannels`).
 
+Added after that review: the optional prank panel (ENT-015, [self-hosting](self-hosting.md#prank-panel)) keeps `rare-delete.json` with server and member ID pairs while `RARE_DELETE_PANEL_PORT` is set, and silently deletes the chosen members' messages using **Manage Messages**. If it runs on the hosted bot, the stored-files statement above and the public policy no longer list everything Linky keeps, and deleting members' messages in servers whose admins were not told may conflict with how Manage Messages is described to Discord.
+
 ## After verification
 
 The App Directory listing is a separate, optional step. It needs Discovery Status, a Community support server, a current description and tags, and approved media. The private copy in linky-web `docs/content/discord-profile.md` dates from September and describes three platforms; refresh it from the current README before use. Enable Discovery only after the owner reviews the final preview.
