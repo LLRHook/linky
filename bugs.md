@@ -234,7 +234,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Assignee:** Victor Ivanov
 - **Status:** fixed-pending-migration
 - **Fix:** Render arbitrary text outside masked links; use literal fixed link labels where needed.
-- **Docs:** docs/media-blocks.md
+- **Docs:** docs/media-blocks.md, docs/article-previews.md
 
 ### [BUG-1795648789] Article video title masked labels interpret provider markdown
 - [x] **Severity:** low
@@ -249,7 +249,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Assignee:** Victor Ivanov
 - **Status:** fixed-pending-migration
 - **Fix:** Render arbitrary text outside masked links; use literal fixed link labels where needed.
-- **Docs:** docs/media-blocks.md
+- **Docs:** docs/media-blocks.md, docs/article-previews.md
 
 ### [BUG-1795685854] YouTube comment lookup requests commenters' channel URLs that Linky never uses
 - [ ] **Severity:** low
@@ -343,8 +343,50 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Expected:** Confirm actual Discord behavior before deciding whether URL-looking facet labels need additional rendering policy.
 - **Req:** none (panel-security observation during masked-link batch)
 - **Depends on:** none (live repro needed)
-- **Repro / Notes:** Live-check batch: compare a Bluesky facet whose displayed text is http://other.example/a_b and HTTPS target differs; also test URL-looking article video author names and X author names when the handle is absent. Inferred and unprobed: no live check performed and no spoofing, request, mention or preview bypass established. Driver approved deferral without changing ordinary-text semantics.
+- **Repro / Notes:** Live-check batch: compare a Bluesky facet whose displayed text is http://other.example/a_b and HTTPS target differs; also test URL-looking article video author names and X author names when the handle is absent. The escaped fallback keeps a backslash (for example https://other.example/a\_b [Link](<https://target.example/>)), and Discord's autolink pattern accepts backslashes, so the visible autolink may carry it and point at a different host than the Link target; if confirmed, render scheme-bearing text as a code span or strip the scheme before escaping (independent review of PR 143, 2026-12-01). Inferred and unprobed: no live check performed and no spoofing, request, mention or preview bypass established. Driver approved deferral without changing ordinary-text semantics.
 - **Found by:** panel-security
 - **Class:** Markdown literal rendering
+- **Bump:** patch
+- **Status:** open
+
+### [BUG-1796096548] Author names can still render custom-emoji italics and mention or timestamp pills
+- [ ] **Severity:** low
+- **Area:** previews
+- **File(s):** src/services/BlueskyPanel.ts:48, src/services/TweetPanel.ts:55
+- **Observation:** Author names pass through escapeMarkdown from @discordjs/formatters 0.6.2. Its italic escape skips every underscore after `<:` or `<a:`, so a Bluesky display name `<:x _evil_ y_` rendered italics in a local probe. `<@id>` and `<t:...>` in a name also stay active and render as pills; they cannot ping because allowed_mentions stays disabled.
+- **Expected:** Author names render as inert literal text, as ArticlePosts `inert` already does (escapePlainText plus a zero-width space after `@`).
+- **Req:** none (masked-link review follow-up)
+- **Depends on:** none
+- **Repro / Notes:** Unit-level: format a Bluesky or X panel heading with author name `<:x _evil_ y_` and with `<@123>`; the output keeps active italics and the mention token. Mostly pre-existing; found by the independent review of PR 143 (2026-12-01). No ping, request or preview bypass established.
+- **Found by:** panel-review
+- **Class:** Markdown literal rendering
+- **Bump:** patch
+- **Status:** open
+
+### [BUG-1796096549] Multi-line LinkedIn video title breaks the panel heading
+- [ ] **Severity:** low
+- **Area:** previews
+- **File(s):** src/services/ArticlePosts.ts:127
+- **Observation:** LinkedIn video titles keep their line breaks (LinkedIn.ts `literal`). The single-video panel heading puts only the first title line in the `###` heading and appends the **Post** link after the last line.
+- **Expected:** The heading collapses whitespace in the title so the whole title and its **Post** link stay on one heading line.
+- **Req:** none (masked-link review follow-up)
+- **Depends on:** none
+- **Repro / Notes:** Unit-level: build the article video panel for a LinkedIn card whose title contains `\n`; the heading spans several lines and only the first is a heading. Pre-existing; found by the independent review of PR 143 (2026-12-01).
+- **Found by:** panel-review
+- **Class:** Markdown literal rendering
+- **Bump:** patch
+- **Status:** open
+
+### [BUG-1796096550] Bluesky facet text truncation can split an emoji
+- [ ] **Severity:** low
+- **Area:** previews
+- **File(s):** src/services/BlueskyPost.ts:88
+- **Observation:** Long facet text is cut with `shown.slice(0, 59)`, which counts UTF-16 code units, so a surrogate pair at the cut leaves a broken character before the truncation mark.
+- **Expected:** Truncation counts code points (for example `Array.from(shown).slice(0, 59).join('')`) and never leaves a lone surrogate.
+- **Req:** none (masked-link review follow-up)
+- **Depends on:** none
+- **Repro / Notes:** Unit-level: blueskyText with an HTTPS facet whose visible text is 58 ASCII characters followed by an emoji and more text; the result contains a lone surrogate. Pre-existing; found by the independent review of PR 143 (2026-12-01).
+- **Found by:** panel-review
+- **Class:** Text truncation
 - **Bump:** patch
 - **Status:** open
