@@ -1,5 +1,6 @@
-import { ComponentType, escapeMarkdown, type AttachmentBuilder, type APIEmbed, type APIMessageTopLevelComponent } from 'discord.js';
+import { ComponentType, type AttachmentBuilder, type APIEmbed, type APIMessageTopLevelComponent } from 'discord.js';
 import { parseInstagramUrl, type InstagramMedia, type InstagramPost } from './InstagramPost';
+import { escapeAuthorText } from './MaskedLink';
 import { mapLinks, visibleLink } from './LinkTokens';
 import { INSTAGRAM_PROVIDER, parseProviderUrl } from './SocialProviders';
 import { MAX_COMPONENT_TEXT, MAX_GALLERY_ITEMS } from './TweetPanel';
@@ -22,7 +23,7 @@ export interface InstagramPanel { post: InstagramPost; media: InstagramMedia[] }
  */
 export function instagramPanelComponents(panel: InstagramPanel, lead: string): APIMessageTopLevelComponent[] | null {
   const { username } = panel.post;
-  const heading = `**@${escapeMarkdown(username)}** [Profile](<https://www.instagram.com/${username}/>)`;
+  const heading = `**@${escapeAuthorText(username)}** [Profile](<https://www.instagram.com/${username}/>)`;
   if (lead.length + heading.length > MAX_COMPONENT_TEXT || !panel.media.length || panel.media.length > MAX_GALLERY_ITEMS) return null;
   return [
     ...(lead ? [{ type: ComponentType.TextDisplay as const, content: lead }] : []),
