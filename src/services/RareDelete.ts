@@ -88,6 +88,29 @@ export class RareDeleteTargets {
   }
 }
 
+/** The parts of a guild message the prank reads. */
+export interface PrankMessage {
+  guildId: string; channelId: string; deletable: boolean;
+  author: { id: string; bot: boolean; username: string };
+  member?: { displayName: string } | null;
+  delete(): Promise<unknown>;
+}
+
+/**
+ * Note the poster for the panel, then roll. Returns true when deletion started, so normal handling stops.
+ * A message Linky cannot delete is never rolled and keeps its ordinary link handling.
+ */
+export function takePrankMessage(prank: { targets: Pick<RareDeleteTargets, 'select'>; activity: Pick<RareDeleteActivity, 'seen' | 'record'> },
+  message: PrankMessage, botUserId: string | undefined, random: () => number = Math.random): boolean {
+  if (message.author.id === botUserId) return false;
+  if (!message.author.bot) prank.activity.seen(message.guildId, { id: message.author.id, name: message.member?.displayName ?? message.author.username });
+  if (!message.deletable || !prank.targets.select(message, random)) return false;
+  const event = { guildId: message.guildId, userId: message.author.id, channelId: message.channelId };
+  void message.delete().then(() => prank.activity.record({ ...event, result: 'deleted' }),
+    () => prank.activity.record({ ...event, result: 'failed' }));
+  return true;
+}
+
 /** In-memory only: who posted recently in each server, for picking, and the latest deletions. Nothing is saved. */
 export class RareDeleteActivity {
   private readonly authors = new Map<string, PrankAuthor[]>();
