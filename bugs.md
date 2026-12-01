@@ -5,7 +5,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 ## Open
 
 ### [BUG-1790270871] Deploy workflow intermittently fails with an SSH connect timeout to the bot host
-- [ ] **Severity:** med
+- [x] **Severity:** med
 - **Area:** ops, ci
 - **File(s):** .github/workflows/deploy.yml, docs/self-hosting.md
 - **Observation:** Deploy runs for 94e34b2 (2026-09-18) and 8859ab5 (2026-09-24 17:30Z) both ended with `ssh: connect to host *** port 22: Connection timed out` and exit code 255, despite `ConnectTimeout=20` and `ConnectionAttempts=3`. The next push (d4d6e32) deployed successfully, so the host was only stale until another commit landed.
@@ -15,7 +15,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Repro / Notes:** `gh run list --branch main --workflow Deploy` and `gh run view <id> --log-failed`. Connection retry is safe because the remote `deploy` command is idempotent per SHA and refuses superseded revisions (`ops/deploy.sh`). Options: raise `ConnectionAttempts`, add a job-level retry of the SSH step only, or check whether the Hostinger firewall rate-limits GitHub runner ranges.
 - **Bump:** patch
 - **Assignee:** Victor Ivanov
-- **Status:** in-progress
+- **Status:** fixed-pending-migration
+- **Fix:** Lengthen connection establishment to six 30-second attempts (about three minutes), without retry after a session starts; a longer host outage still fails the run.
+- **Docs:** docs/self-hosting.md
 
 ### [BUG-1791991450] README counts seven social platforms after Facebook was added
 - [x] **Severity:** low

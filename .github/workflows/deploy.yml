@@ -49,8 +49,8 @@ jobs:
             -o UserKnownHostsFile="$ssh_dir/known_hosts" \
             -o ForwardAgent=no \
             -o ClearAllForwardings=yes \
-            -o ConnectTimeout=20 \
-            -o ConnectionAttempts=3 \
+            -o ConnectTimeout=30 \
+            -o ConnectionAttempts=6 \
             -o ServerAliveInterval=30 \
             -o ServerAliveCountMax=3 \
             "root@$DEPLOY_HOST" "deploy $DEPLOY_SHA" | tee "$RUNNER_TEMP/linky-deploy.log"
