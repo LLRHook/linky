@@ -35,5 +35,14 @@ test('URL author names cannot autolink, including X without a handle', () => {
     const heading = JSON.parse(rendered)[1].components[0].content as string;
     assert.ok(heading.split('\n')[0].length <= 203);
     assert.ok(!heading.includes('\\_'));
+    // Truncation must close every code span: an open span would let the URL autolink again.
+    assert.equal((heading.split('\n')[0].replace(/\\`/g, '').match(/`/g) ?? []).length % 2, 0);
   }
+});
+test('a backtick right after the scheme still closes the code span', () => {
+  // Live Discord, 2026-12-01: an unspanned https://\`@evil.example/path autolinked to evil.example.
+  const label = 'https://`@evil.example/path';
+  assert.equal(inlineLink(label, 'https://example.org/'), '`https://`\\`@evil.example/path [Link](<https://example.org/>)');
+  assert.equal(escapeAuthorText(label), '`https://`\\`@​evil.example/path');
+  assert.equal(escapeAuthorText('www.`x'), '`www.`\\`x');
 });

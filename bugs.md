@@ -359,6 +359,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** docs/media-blocks.md
 - **Log:**
   - 2026-12-01: Driver live Discord check 2026-12-01: URL text https://example.com/a\_b beside masked Link autolinked as https://example.com/a/_b; evidence driver/live-BUG-1796094963.txt. Driver authorized literal code spans for URL-looking labels and author names.
+  - 2026-12-01: Independent review R7 (PR 150) found a scheme followed directly by a backtick skipped the code span; driver live probe 4 confirmed Discord autolinked https://\`@evil.example/path to host evil.example. Fixed: URL match after the scheme is now zero-or-more characters; test added. Span-closure assertion added for truncated author headings.
 
 ### [BUG-1796096548] Author names can still render custom-emoji italics and mention or timestamp pills
 - [x] **Severity:** low
@@ -494,3 +495,17 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** fixed-pending-migration
 - **Fix:** npm audit fix moved the locked ws from 8.21.3 to 8.23.1 (package-lock.json only); npm audit --audit-level=low reports 0 vulnerabilities.
 - **Docs:** none
+
+### [BUG-1796162995] Scheme-bearing Bluesky facet labels render as raw Markdown
+- [ ] **Severity:** low
+- **Area:** previews
+- **File(s):** src/services/MaskedLink.ts:25, src/services/BlueskyPost.ts:89
+- **Observation:** inlineLink's conservative-label pattern allows ':' and '/', so a facet label such as https://other.example/ab is emitted as [https://other.example/ab](<https://target.example/>). Discord refuses a masked link whose label carries a URL scheme and shows the raw Markdown (driver live probe 2, 2026-12-01, user-message rendering; bot-message rendering of the same shape not probed). The card shows broken Markdown and the raw label may autolink on its own (unverified).
+- **Expected:** Labels that start with a URL scheme go to the code-span plus fixed [Link] branch; scheme-less labels such as www.example.com/ab and example.com/ab stay masked (driver probe 3 shows they render).
+- **Req:** none (independent review R7 of PR 150)
+- **Depends on:** none
+- **Repro / Notes:** Pre-existing, not made worse by PR 150. Official Bluesky app strips the scheme from link labels; third-party clients and crafted facets can keep it. X labels from formatProse are scheme-less. Live-check the raw fallback from a bot message before and after the fix. Evidence: driver run bugs-verify evidence/R7/R7.md F3 and evidence/driver/live-BUG-1796094963.txt probe 2.
+- **Found by:** panel-review
+- **Class:** Markdown literal rendering
+- **Bump:** patch
+- **Status:** open
