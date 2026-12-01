@@ -47,12 +47,13 @@ export async function blueskyPostPanel(original: string, platforms: readonly Rew
 /** A label that cannot open or close the surrounding Markdown link. */
 const label = (text: string): string => escapeMarkdown(text).replace(/[\[\]]/g, '\\$&');
 
-/** The display name, then the @handle linked to the profile (a quote's handle links to the quoted post). */
+/** Literal author text beside a fixed profile link (or the quoted post link). */
 function heading(part: BlueskyPart, quoted: boolean): string {
   const target = quoted ? part.url : `https://bsky.app/profile/${part.author.handle}`;
-  const handle = `[@${label(part.author.handle)}](<${target}>)`;
+  const handle = `@${label(part.author.handle)}`;
   const linked = part.author.name ? `**${label(part.author.name)}** ${handle}` : `**${handle}**`;
-  return quoted ? `Quoting ${linked}` : linked;
+  const heading = `${linked} [${quoted ? 'Post' : 'Profile'}](<${target}>)`;
+  return quoted ? `Quoting ${heading}` : heading;
 }
 
 function partText(part: BlueskyPart, quoted: boolean): string {
