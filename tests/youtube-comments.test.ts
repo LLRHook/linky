@@ -11,15 +11,24 @@ import { youtubeCommentsEnabled, youtubeCommentsScopeEnabled, youtubeReplyTarget
 import { ReplyThreads, replyThreadPayloads } from '../src/services/ReplyThreads';
 import { YouTubeStats, type StatsMessage } from '../src/services/YouTubeStats';
 const ID = 'dQw4w9WgXcQ', BOT = '1491240385031311470', MID = '1491240385031311471', CHANNEL = '373953687812440066';
-const body = (id = ID, n = 25) => ({ items: Array.from({ length: n }, (_, i) => ({ id: `thread${i}`, snippet: { videoId: id, topLevelComment: { id: `comment${i}`, snippet: { textDisplay: '@everyone **text** https://evil.test ' + 'x'.repeat(500), authorDisplayName: `Author ${i}`, authorChannelUrl: 'https://evil.test', likeCount: i, publishedAt: '2026-11-24T00:00:00Z' } } } })) });
+const body = (id = ID, n = 25) => ({ items: Array.from({ length: n }, (_, i) => ({ id: `thread${i}`, snippet: { videoId: id, topLevelComment: { id: `comment${i}`, snippet: { textDisplay: '@everyone **text** https://evil.test ' + 'x'.repeat(500), authorDisplayName: `Author ${i}`, likeCount: i, publishedAt: '2026-11-24T00:00:00Z' } } } })) });
 const cards = (count = '99') => [formatYouTubeStatistics({ commentCount: count }, `https://www.youtube.com/watch?v=${ID}`)!];
+
+test('unused thread IDs and author channel URLs do not affect parsed comments', () => {
+  const full = body(ID, 2);
+  const minimal = { items: full.items.map(({ snippet }) => ({ snippet })) };
+  assert.deepEqual(parseYouTubeComments(minimal, ID), parseYouTubeComments(full, ID));
+  const withChannel = structuredClone(full);
+  Object.assign(withChannel.items[0].snippet.topLevelComment.snippet, { authorChannelUrl: 'https://www.youtube.com/channel/unused' });
+  assert.deepEqual(parseYouTubeComments(minimal, ID), parseYouTubeComments(withChannel, ID));
+});
 
 test('YouTube exact parameters cost one request, bounded cache TTL and per-call cap', async () => {
   let now = 0, calls = 0, oversized = false, expectedId = ID;
   const lookup = createYouTubeLookup('operator-key', { now: () => now, fetch: async (input, init) => {
     calls++; const url = new URL(String(input));
     assert.equal(url.origin + url.pathname, 'https://www.googleapis.com/youtube/v3/commentThreads');
-    assert.deepEqual(Object.fromEntries(url.searchParams), { part: 'snippet', videoId: calls <= 2 ? 'dQw4w9WgXcQ' : expectedId, order: 'relevance', maxResults: '25', textFormat: 'plainText', fields: 'items(id,snippet(videoId,topLevelComment(id,snippet(textDisplay,authorDisplayName,authorChannelUrl,authorProfileImageUrl,likeCount,publishedAt))))' });
+    assert.deepEqual(Object.fromEntries(url.searchParams), { part: 'snippet', videoId: calls <= 2 ? 'dQw4w9WgXcQ' : expectedId, order: 'relevance', maxResults: '25', textFormat: 'plainText', fields: 'items(snippet(videoId,topLevelComment(id,snippet(textDisplay,authorDisplayName,authorProfileImageUrl,likeCount,publishedAt))))' });
     assert.equal(init?.redirect, 'error'); assert.equal(init?.credentials, 'omit'); assert.ok(init?.signal);
     assert.deepEqual(init?.headers, { 'X-Goog-Api-Key': 'operator-key' });
     return new Response(JSON.stringify({ ...body(url.searchParams.get('videoId')!), padding: 'x'.repeat(oversized ? 262144 : 130000) }));
