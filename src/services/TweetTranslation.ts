@@ -1,5 +1,6 @@
 import { parseSocialUrl } from './SocialProviders';
 import { readBoundedJson } from './BoundedJson';
+import { inlineLink } from './MaskedLink';
 
 /** One validated photo, video or GIF address with the dimensions the provider reported. */
 export interface TweetMedia { type: 'photo' | 'video' | 'gif'; url: string; width?: number; height?: number }
@@ -66,7 +67,7 @@ export function formatProse(text: string): string {
       const url = new URL(target);
       const label = url.hostname + (url.pathname === '/' ? '' : url.pathname);
       const shortLabel = label.length > 60 ? `${label.slice(0, 59)}…` : label;
-      result += `[${shortLabel.replace(/[\\\[\]]/g, '\\$&')}](<${target}>)`;
+      result += inlineLink(shortLabel, target);
     } else {
       // An unsupported or malformed URL remains readable without creating a preview.
       result += `\`${candidate}\``;

@@ -207,7 +207,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** none (presentation rule; README and docs reviewed)
 
 ### [BUG-1795648787] Post prose URL masked labels interpret member or provider path markdown
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/TweetTranslation.ts:69
 - **Observation:** formatProse derives a masked-link label from host and pathname and only escapes brackets and backslashes. Discord does not honor backslash escapes inside masked-link labels (driver live evidence, 2026-11-25).
@@ -217,7 +217,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Repro / Notes:** URL https://example.com/_abc_ has formatting interpreted in the displayed path; this helper is also reused by Bluesky prose. Found by F9 sibling sweep; outside reply pages, not fixed in this PR.
 - **Bump:** patch
 - **Assignee:** Victor Ivanov
-- **Status:** in-progress
+- **Status:** fixed-pending-migration
+- **Fix:** Render arbitrary text outside masked links; use literal fixed link labels where needed.
+- **Docs:** none (presentation rule; README and docs reviewed)
 
 ### [BUG-1795648788] Article video author masked labels keep markdown escapes
 - [ ] **Severity:** low
