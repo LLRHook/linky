@@ -17,13 +17,13 @@ const decode = value => value.replace(/&(amp|lt|gt|quot|#39|#x27);/g, (_, name) 
 
 /**
  * Read Open Graph and Twitter card tags in either attribute order; the first value of a name wins.
- * A value ends at its own opening quote, so "doesn't" inside double quotes stays whole.
+ * A value ends at its own opening quote, so "doesn't" inside double quotes stays whole; line breaks stay inside it.
  */
 export function readMetadata(html) {
   const tags = new Map();
   for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
-    const name = /\b(?:property|name)\s*=\s*(["'])(.+?)\1/i.exec(tag)?.[2]?.toLowerCase();
-    const content = /\bcontent\s*=\s*(["'])(.*?)\1/i.exec(tag)?.[2];
+    const name = /\b(?:property|name)\s*=\s*(["'])(.+?)\1/is.exec(tag)?.[2]?.toLowerCase();
+    const content = /\bcontent\s*=\s*(["'])(.*?)\1/is.exec(tag)?.[2];
     if (!name || content === undefined || tags.has(name)) continue;
     tags.set(name, decode(content));
   }
