@@ -34,24 +34,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Fix:** Avoid a stale hosted-platform count
 - **Docs:** README.md
 
-### [BUG-1791837720] Confirmed social previews lose Remove and Details controls in live Discord
-- [ ] **Severity:** med
-- **Area:** previews, ownership
-- **File(s):** src/services/SocialLinkService.ts, src/services/RepostRegistry.ts, tests/social-links.test.ts, tests/repost-sync.test.ts, tests/delivery-recovery.test.ts
-- **Observation:** Fresh-stack GAMBA TikTok, Bluesky and Reddit previews were confirmed and their sources safely deleted, but the resulting Discord messages retained only Original post. The canonical reported TikTok initially displayed Remove and Details, then lost both within seconds. A Bot REST GET confirms this server state; the durable ownership records still exist. X and Instagram controls remain present.
-- **Expected:** A confirmed automatic preview retains the original sharer's Remove action and its delivery Details while its ownership record is valid.
-- **Req:** CORE-FR-013, CORE-FR-015
-- **Depends on:** none (source: CORE-FR-013)
-- **Repro / Notes:** Owned examples: TikTok 1559302634077425725 (canonical), 1559302873437962383 (Retry reply), 1559304300969070615 and 1559304343214231662 (corpus); Bluesky 1559304532083736667; Reddit 1559304570570670212. .vv/discord-fixtures.json, .vv/gui-evidence.json and Hostinger registry/log evidence show the mismatch. No product root cause has been assumed.
-- **Bump:** patch
-- **Status:** in-progress
-- **Log:**
-  - Investigation: Batch A reproduced Original-only controls on Reddit 1559369650746429450 in both the GUI and channel-list REST response. A later Reddit delivery retained all controls in single-message and channel-list REST checks; bound private Details and owner Remove worked. TikTok and a three-minute Bluesky replay also retained controls. Controlled REST probes and the actual Discord.js publication handler without a Gateway connection retained controls. The failure is intermittent; its writer remains unproven. Component fixtures now preserve serialized server state and model cloned edit/fetch results, but this characterization is not a product fix.
-  - Acceptance criteria: Confirmed automatic and Retry previews retain Original post, owner-only Remove and correctly bound Details after delayed updates; unrelated controls, source-deletion ordering and cleanup remain correct.
-  - Test plan: Reproduce component-state loss with faithful send/edit/cache and delayed-event behavior; exercise Replace, Reply, Retry, ownership reload, non-owner actions and cancellation against the captured lifecycle.
-
 ### [BUG-1791838422] vxTwitter error card is accepted as a useful post preview
-- [ ] **Severity:** high
+- [x] **Severity:** high
 - **Area:** previews, source-safety
 - **File(s):** src/services/PreviewRecovery.ts, tests/preview-recovery.test.ts, tests/preview-watcher.test.ts, tests/delivery-recovery.test.ts, tests/manual-fix.test.ts
 - **Observation:** Retrying the current unavailable X fixture produced a vxTwitter / fixvx card whose description begins "Failed to scan your link!" and returned a confirmed preview. A read-only invocation of the committed inspectPreviews matcher against the actual Discord embed returns ok:true with no missing expectation.
@@ -60,38 +44,15 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (source: CORE-FR-010)
 - **Repro / Notes:** Owned source 1559305894511116288, retry response 1559306040581816402. .vv/live-fixture-analysis.json captures the real embed and current matcher result. Retry kept the source because it forces Reply; the automatic Replace path shares this matcher and remains at risk. No source loss was observed in this fixture.
 - **Bump:** patch
-- **Status:** in-progress
+- **Status:** fixed-pending-migration
+- **Fix:** PreviewRecovery rejects the branded vxTwitter/fixvx 'Failed to scan your link!' service-error card (scanError, before media checks) alongside errorText, so provider error cards stay missing, earn no success attribution and keep the source on automatic Replace, Retry and manual fixing; live sign-off 2026-12-01 at d1d41b1
+- **Docs:** none
 - **Log:**
   - Root cause: The known-error expressions omit the branded vxTwitter service-error signature, allowing its matching URL, title and description to satisfy a text-post preview.
   - Implementation progress: Added a narrow branded scan-error rejection before media checks and regression coverage for aliases, logos/video, legitimate quoted text, Gateway/REST observations, automatic Replace/Retry and manual commands. The live REST-backed SDK probe rejected both unavailable providers, retained its source and exposed an owned recovery notice. Integrated sign-off and verification through the normal deployed bot remain pending.
   - Acceptance criteria: Recognizable provider service-error cards remain missing and receive no success attribution; automatic failure preserves the source and owned recovery controls; legitimate post/media and useful bounded fallback still pass.
   - Test plan: Regress the captured error signature and media/logo variants, legitimate-post positive controls, Gateway/REST rejection, automatic Replace/Retry source safety and explicit manual fixing.
-
-### [BUG-1791837090] Fresh live TikTok attempt cannot confirm the reported share preview
-- [ ] **Severity:** med
-- **Area:** providers, previews
-- **File(s):** src/services/MobileShareLinks.ts, src/services/PreviewWatcher.ts, src/services/PreviewRecovery.ts
-- **Observation:** After the approved fresh Hostinger reset at SHA 1bdfa5a, posting the reported public share in GAMBA Replace mode produced an unconfirmed-preview notice. The source remained intact. Private Details reported native TikTok delivery, 8.8 seconds total and an 8.1-second unavailable preview stage. X controls succeeded in the same session.
-- **Expected:** The reported share resolves to video 7695457160653851935 and receives a matching playable preview, with safe source retention when provider delivery is unavailable.
-- **Req:** SOC-FR-006, SOC-FR-002
-- **Depends on:** none (source: SOC-FR-006)
-- **Repro / Notes:** Current owned fixture source 1559302030542118972, notice 1559302069590949890, attempt 5ee06734-e617-46af-adce-9c63f1ac0d23. Browser mutation evidence and screenshot are retained under .vv/. Provider timing and Retry are under investigation; do not infer an identity mismatch or source loss from the unconfirmed notice alone.
-- **Bump:** patch
-- **Status:** open
-
-### [BUG-1791837609] Live Twitch corpus delivery has no confirmed Discord preview
-- [ ] **Severity:** med
-- **Area:** providers, previews
-- **File(s):** src/services/SocialProviders.ts, ops/preview-corpus.json
-- **Observation:** A fresh-stack GAMBA post of the existing public Twitch corpus clip kept its source and returned an unconfirmed-preview notice. The local provider metadata control had passed for that clip in this session.
-- **Expected:** The corpus clip previews once through the configured provider; unavailable delivery retains the source and safe Retry controls.
-- **Req:** SOC-FR-004
-- **Depends on:** none (source: SOC-FR-004)
-- **Repro / Notes:** Owned source 1559304608327929888 and notice 1559304628900991091. The native Twitch source card rendered, but that does not establish Linky provider delivery. Host-network control and Retry are being checked.
-- **Bump:** patch
-- **Status:** open
-- **Log:**
-  - 2026-11-16 Evidence: 2026-11-16 driver live fixture: fxtwitch returned a components embed with no video at 2.5 s (one Twitch clip; evidence/driver/unfurl-timing-others.out). This is a selected render observation, not a provider success-rate estimate.
+  - 2026-12-03: 2026-12-01 live sign-off at d1d41b1 (GAMBA, Replace mode): unavailable fixture x.com/LinkyVVDeleted/status/999999999999999999 kept its source on the automatic path and on Retry preview, with owned notices and no success attribution; host metadata showed fixvx's branded scan-error card (rejected by PreviewRecovery.ts scanError) and fixupx's deleted-post card (rejected by errorText). Driver evidence .git/agent-handoffs/driver-bugs-verify/evidence/driver/live-B4-d1d41b1.md
 
 ### [BUG-1794873497] Ignore a leading UTF-8 byte-order mark in PR evidence bodies
 - [x] **Severity:** low
@@ -310,7 +271,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** docs/product-roadmap.md
 
 ### [BUG-1796076300] Privacy policy omits the permission-failure file, /prompt jobs and the Erome channel setting
-- [ ] **Severity:** med
+- [x] **Severity:** med
 - **Area:** docs, privacy, website
 - **File(s):** linky-web content/privacy.md, docs/DATA_CONTRACTS.md, src/services/RepostRegistry.ts, src/services/PromptService.ts, src/services/ServerSettings.ts
 - **Observation:** Audit of https://linkybot.dev/privacy (reviewed 2026-11-26) against `docs/DATA_CONTRACTS.md` found three stored items it does not describe: (a) `reposts-permission.json` (ENT-005) keeps the first permission-failure time per registered replacement message ID for a 24-hour grace; (b) `/prompt` coding requests (ENT-014, API-008) keep `prompt-jobs.json` with server and requester IDs, state and GitHub run/PR links for 14 days after completion, and the request text becomes public GitHub input processed by OpenAI; (c) the saved-settings list omits the Erome channel preference (`eromeChannels`, ENT-001).
@@ -321,8 +282,12 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** audit
 - **Class:** docs
 - **Bump:** patch
-- **Status:** open
+- **Status:** fixed-pending-migration
+- **Fix:** linky-web PR 70 (0b30af1): privacy policy names reposts-permission.json (24-hour permission-failure grace), the Erome channel preference, and states the optional /prompt integration is off by default and disabled on the hosted bot; reviewed date updated
+- **Docs:** linky-web content/privacy.md, content/pages.json
 - **Cross-ref:** FEAT-1796076300
+- **Log:**
+  - 2026-12-03: Fixed in linky-web PR 70 (merge 0b30af1): content/privacy.md now names reposts-permission.json, the Erome channel preference and states /prompt is off by default and disabled on the hosted bot (driver confirmed off in production, E57). Live check of https://linkybot.dev/privacy at 2026-12-01T21:57:45Z after the Vercel deploy: all new statements present, old claim gone (driver evidence .git/agent-handoffs/driver-bugs-verify/evidence/driver/privacy-live-0b30af1.txt).
 
 ### [BUG-1796094962] X block heading masked labels keep Markdown escapes
 - [x] **Severity:** low
@@ -512,3 +477,19 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** fixed-pending-migration
 - **Fix:** inlineLink sends labels containing http://, https:// or ftp:// to the literal code-span branch beside the fixed Link; scheme-less labels stay masked
 - **Docs:** docs/media-blocks.md
+
+### [BUG-1796280388] check:providers metadata reader truncates content at the other quote character
+- [x] **Severity:** low
+- **Area:** ops
+- **File(s):** ops/provider-metadata-check.mjs
+- **Observation:** readMetadata (ops/provider-metadata-check.mjs:23) uses /\bcontent\s*=\s*["']([^"']*)["']/i, so a double-quoted content attribute containing an apostrophe stops at it. Live 2026-12-01 at d1d41b1: fixupx's deleted-post card "Sorry, that post doesn't exist" was read as "Sorry, that post doesn", so check:providers reported the deleted X fixture as satisfied while the live matcher (PreviewRecovery.ts errorText) rejects it.
+- **Expected:** The content value is read up to the matching opening quote, so the tool sees the same text the bot's matcher sees and reports the deleted fixture as unavailable.
+- **Req:** none
+- **Depends on:** none
+- **Repro / Notes:** Run node ops/provider-metadata-check.mjs --json https://x.com/LinkyVVDeleted/status/999999999999999999 from the bot host and compare the fixupx description with the page's og:description. Driver evidence: .git/agent-handoffs/driver-bugs-verify/evidence/driver/live-B4-d1d41b1.md and providers-host-d1d41b1.txt.
+- **Found by:** staging
+- **Class:** tooling
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** readMetadata ends each property/name and content value at its own opening quote (backreference), so an apostrophe inside a double-quoted value (FixupX 'Sorry, that post doesn't exist') or a double quote inside a single-quoted one stays whole; check:providers now judges the deleted X fixture unavailable like the live matcher
+- **Docs:** none
