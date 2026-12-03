@@ -497,7 +497,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** none
 
 ### [BUG-1796162995] Scheme-bearing Bluesky facet labels render as raw Markdown
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** previews
 - **File(s):** src/services/MaskedLink.ts:25, src/services/BlueskyPost.ts:89
 - **Observation:** inlineLink's conservative-label pattern allows ':' and '/', so a facet label such as https://other.example/ab is emitted as [https://other.example/ab](<https://target.example/>). Discord refuses a masked link whose label carries a URL scheme and shows the raw Markdown (driver live probe 2, 2026-12-01, user-message rendering; bot-message rendering of the same shape not probed). The card shows broken Markdown and the raw label may autolink on its own (unverified).
@@ -508,4 +508,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** panel-review
 - **Class:** Markdown literal rendering
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** inlineLink sends labels containing http://, https:// or ftp:// to the literal code-span branch beside the fixed Link; scheme-less labels stay masked
+- **Docs:** docs/media-blocks.md

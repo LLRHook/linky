@@ -19,10 +19,11 @@ export const escapeAuthorText = (text: string): string => literalLinkText(text).
 
 /**
  * Keep conservative labels masked; other text is escaped beside a fixed Link label.
+ * Discord shows a masked link whose label carries a URL scheme as raw Markdown, so those labels are literal too.
  * The caller supplies a checked HTTPS target without literal angle brackets.
  */
 export function inlineLink(text: string, target: string): string {
-  return /^[\p{L}\p{N} .,:/?=&%+@#'!…\-]+$/u.test(text)
+  return /^[\p{L}\p{N} .,:/?=&%+@#'!…\-]+$/u.test(text) && !/(?:https?|ftp):\/\//i.test(text)
     ? `[${text}](<${target}>)`
     : `${literalLinkText(text)} [Link](<${target}>)`;
 }
