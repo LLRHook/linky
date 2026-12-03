@@ -68,10 +68,37 @@ test('error cards, missing media, HTTP failures and cross-origin redirects are r
   assert.equal(failing.providers[0].error, 'fetch_failed'); assert.equal(failing.ok, false);
 });
 
+test('a quoted value keeps the other quote character inside it', () => {
+  const tags = readMetadata(`<meta property="og:description" content="Sorry, that post doesn't exist :("><meta name='twitter:title' content='Say "hi"'>`);
+  assert.equal(tags.get('og:description'), 'Sorry, that post doesn\'t exist :(');
+  assert.equal(tags.get('twitter:title'), 'Say "hi"');
+  for (const newline of ['\n', '\r\n']) {
+    const caption = readMetadata(`<meta property="og:description" content="First line${newline}Second line">`);
+    assert.equal(caption.get('og:description'), `First line${newline}Second line`);
+  }
+});
+
+test('a multiline caption still satisfies a post and a multiline error card still fails it', async () => {
+  const source = 'https://x.com/jack/status/20';
+  const caption = await assessSource({ source, expect: 'text' }, services, { fetch: async () => respond(200, page({ 'og:url': source,
+    'og:title': 'jack (@jack)', 'og:description': 'First line\r\nSecond line' })) });
+  assert.equal(caption.ok, true);
+  assert.ok(caption.providers.every(provider => provider.satisfied));
+  const errorCard = await assessSource({ source, expect: 'image' }, services, { fetch: async () => respond(200, page({ 'og:url': source,
+    'og:title': 'FixupX', 'og:description': 'Sorry, that post doesn&#39;t exist :(\nTry again later', 'og:image': 'https://cdn.example/logo.png' })) });
+  assert.equal(errorCard.ok, false);
+  assert.ok(errorCard.providers.every(provider => !provider.satisfied));
+});
+
 test('an unavailable expectation passes only when no provider claims the post', async () => {
   const entry = { source: 'https://x.com/jack/status/20', expect: 'unavailable' };
   const missing = await assessSource(entry, services, { fetch: async () => respond(404, page({ 'og:title': 'Not found' })) });
   assert.equal(missing.ok, true);
+  // Live 2026-12-01: FixupX served this deleted-post card; cutting it at the apostrophe made the tool call it satisfied.
+  const deleted = await assessSource(entry, services, { fetch: async () => respond(200, page({ 'og:url': 'https://x.com/jack/status/20',
+    'og:title': 'FixupX', 'og:description': 'Sorry, that post doesn\'t exist :(' })) });
+  assert.equal(deleted.ok, true);
+  assert.ok(deleted.providers.every(provider => !provider.satisfied));
   const present = await assessSource(entry, services, { fetch: async () => respond(200, page({ 'og:url': 'https://x.com/jack/status/20', 'og:title': 'jack (@jack)', 'og:description': 'just setting up my twttr' })) });
   assert.equal(present.ok, false);
 });
