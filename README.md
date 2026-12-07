@@ -11,6 +11,8 @@ Visit the [Linky website](https://linkybot.dev) for setup guides and troubleshoo
 
 See the [product roadmap](docs/product-roadmap.md) for planned improvements and the [dated competitor research](docs/growth-research-2026-09-17.md) for the evidence behind them. Planned features are not available until marked shipped.
 
+The [dated preview support observations](docs/provider-checks.md#dated-preview-support-snapshot) separate URL recognition, provider metadata, Discord confirmation and desktop/iOS/Android playback. Missing or expired checks stay Unknown.
+
 ## Add to Discord
 
 **[Add Linky to your server](https://discord.com/oauth2/authorize?client_id=1491240385031311470&permissions=311385254912&integration_type=0&scope=bot+applications.commands)**

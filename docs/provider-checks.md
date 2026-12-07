@@ -131,3 +131,128 @@ Entry state: use the same controlled public corpus and authorized test channel, 
 No client playback has been added by implementing this tooling. Publish only reviewed, sanitized aggregates. The GIF corpus source is the maintainer's [testGifTweet fixture](https://github.com/dylanpdx/BetterTwitFix/blob/main/vx_testdata.py); this establishes fixture selection, not a new live observation.
 
 On December 7, 2026, the extended 15-entry corpus was probed from the local operator network with a five-second provider deadline. OGInstagram returned HTTP 403 for both the Reel and synthetic unavailable control. Neither passed; a challenge cannot establish an unavailable post. The command therefore returned exit 1. This is a scoped HTTP observation, not a Discord or playback result. Existing entries and expectations remain intact.
+
+## Dated preview support snapshot
+
+This static snapshot is reviewed by an operator before publication. It covers only controlled corpus shapes, with a minimum of one attempted sample per provider/shape/stage/client. It contains no customer traffic, server or channel identifiers, source URLs, delivery records, credentials or quotas. No live availability badge or cross-stage aggregate is produced.
+
+The **14-day review window** runs from each recorded UTC observation date, not the generation date. Exactly 14 days remains current; older observations display **Unknown**, retaining their last date and sample counts. Missing, zero-sample, incomplete and uncontrolled observations also stay Unknown. Desktop, iOS and Android are independent cells. The date in the heading is the snapshot review date; it never refreshes the dates of saved observations. A static published page must be regenerated for a later review date before relying on its displayed freshness.
+
+`unavailable` and `unavailable-share` are negative controls: an Observed metadata cell means an explicit unavailable response met the control, not that useful media was delivered. `suppression` tests intentional bypass. Share recognition identifies a supported URL form only; canonical resolution is a separate online operation.
+
+The December 7 metadata control used the local operator network, not the bot host or a Discord client. It met 12 of the 15 corpus expectations (including suppression); OGInstagram's two HTTP 403 controls are incomplete observations, and both X candidates for the GIF fixture lacked GIF/video media tags. The alternate Bluesky candidate supplied useful metadata but did not meet the image expectation. These are bounded sample results. The GIF fixture's upstream status API still labelled its media as GIF; that separate discovery does not upgrade its failing HTML metadata cell. No new Discord or playback checks were performed. Historical Discord dates below come from the Instagram recovery, Reddit app-share recovery and Facebook Reel observations above; the two desktop records are explicitly Chrome Discord. The remaining clients/stages are untested.
+
+### Regeneration and operator review
+
+1. Build with `npm run build`. Run the metadata stage independently and review its controlled public corpus output. The Discord stage requires explicit test-channel authority and credentials; the playback checklist requires a separate observation on each named client.
+2. Aggregate controlled observations into `ops/preview-observations.json`. Each record accepts only `date`, `stage`, `provider`, `shape`, integer `attempted`/`observed`, boolean `complete`/`controlled`, and `client` for playback. The provider and shape must be known vocabulary. Counts describe samples meeting that stage's corpus expectation. Challenges, auth failures, deadlines and setup errors make an observation incomplete, rather than a known provider failure. Mark untested clients absent and record actual failure counts. Do not copy the raw embed/delivery report into this file.
+3. Run `npm run report:support -- --as-of YYYY-MM-DD --recognition` (or `--json`) with the actual review date. The explicit `--recognition` option performs only the real offline recognition checks on the current corpus; it never fetches or resolves shares. Without it, recognition has no new observation. The command writes to stdout only and never publishes. Dates must be valid, observations cannot be in the future, and duplicate aggregates for the same cell/date are rejected.
+4. Review every row against its controlled evidence. A fresh metadata result cannot populate a Discord or playback cell. Copy only the rendered Markdown between the snapshot markers below, then run `npm test`; its snapshot test pins this initial review to the reviewed input. For a later review, update that test's explicit review date alongside the snapshot. Commit the aggregate data and documentation together.
+
+The validator rejects unknown fields and any identifier/URL/token/free-text value outside its closed public vocabulary; dates, counts and booleans are also validated. Rendered Markdown and JSON contain only the allowed public fields. Raw server/customer data remains in the private operator workspace and is never an accepted input to this renderer.
+
+<!-- support-snapshot:start -->
+Snapshot reviewed 2026-12-07; review window 14 days.
+Unit: controlled corpus samples per provider, shape and stage. Observed means the recorded stage expectation was met for every attempted sample.
+Failed describes only the attempted samples. Unknown covers missing, incomplete, zero-sample, uncontrolled or expired observations; dates and counts remain historical.
+Coverage gaps: discord: 16 Unknown cells; client-playback/desktop: 16 Unknown cells; client-playback/ios: 16 Unknown cells; client-playback/android: 16 Unknown cells; metadata: 3 Unknown cells. See rows for provider and shape.
+
+| Last recorded date | Stage | Provider | Supported shape | Attempted / observed | Client | Observation |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-07 | recognition | article-metadata | article | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | article-metadata | article | 1 / 1 | - | Observed |
+| none | discord | article-metadata | article | 0 / 0 | - | Unknown |
+| none | client-playback | article-metadata | article | 0 / 0 | desktop | Unknown |
+| none | client-playback | article-metadata | article | 0 / 0 | ios | Unknown |
+| none | client-playback | article-metadata | article | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | facebed | share | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | facebed | share | 1 / 1 | - | Observed |
+| 2026-10-14 | discord | facebed | share | 1 / 1 | - | Unknown |
+| 2026-10-14 | client-playback | facebed | share | 1 / 1 | desktop | Unknown |
+| none | client-playback | facebed | share | 0 / 0 | ios | Unknown |
+| none | client-playback | facebed | share | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | fixupx | gif | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | fixupx | gif | 1 / 0 | - | Failed |
+| none | discord | fixupx | gif | 0 / 0 | - | Unknown |
+| none | client-playback | fixupx | gif | 0 / 0 | desktop | Unknown |
+| none | client-playback | fixupx | gif | 0 / 0 | ios | Unknown |
+| none | client-playback | fixupx | gif | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | fixupx | text | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | fixupx | text | 1 / 1 | - | Observed |
+| none | discord | fixupx | text | 0 / 0 | - | Unknown |
+| none | client-playback | fixupx | text | 0 / 0 | desktop | Unknown |
+| none | client-playback | fixupx | text | 0 / 0 | ios | Unknown |
+| none | client-playback | fixupx | text | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | fixvx | gif | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | fixvx | gif | 1 / 0 | - | Failed |
+| none | discord | fixvx | gif | 0 / 0 | - | Unknown |
+| none | client-playback | fixvx | gif | 0 / 0 | desktop | Unknown |
+| none | client-playback | fixvx | gif | 0 / 0 | ios | Unknown |
+| none | client-playback | fixvx | gif | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | fixvx | text | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | fixvx | text | 1 / 1 | - | Observed |
+| none | discord | fixvx | text | 0 / 0 | - | Unknown |
+| none | client-playback | fixvx | text | 0 / 0 | desktop | Unknown |
+| none | client-playback | fixvx | text | 0 / 0 | ios | Unknown |
+| none | client-playback | fixvx | text | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | fxbluesky | image | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | fxbluesky | image | 1 / 0 | - | Failed |
+| none | discord | fxbluesky | image | 0 / 0 | - | Unknown |
+| none | client-playback | fxbluesky | image | 0 / 0 | desktop | Unknown |
+| none | client-playback | fxbluesky | image | 0 / 0 | ios | Unknown |
+| none | client-playback | fxbluesky | image | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | fxtwitch | video | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | fxtwitch | video | 1 / 1 | - | Observed |
+| none | discord | fxtwitch | video | 0 / 0 | - | Unknown |
+| none | client-playback | fxtwitch | video | 0 / 0 | desktop | Unknown |
+| none | client-playback | fxtwitch | video | 0 / 0 | ios | Unknown |
+| none | client-playback | fxtwitch | video | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | none | suppression | 1 / 1 | - | Observed |
+| none | metadata | none | suppression | 0 / 0 | - | Unknown |
+| none | discord | none | suppression | 0 / 0 | - | Unknown |
+| none | client-playback | none | suppression | 0 / 0 | desktop | Unknown |
+| none | client-playback | none | suppression | 0 / 0 | ios | Unknown |
+| none | client-playback | none | suppression | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | oginstagram | unavailable | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | oginstagram | unavailable | 1 / 0 | - | Unknown |
+| 2026-09-12 | discord | oginstagram | unavailable | 1 / 0 | - | Unknown |
+| none | client-playback | oginstagram | unavailable | 0 / 0 | desktop | Unknown |
+| none | client-playback | oginstagram | unavailable | 0 / 0 | ios | Unknown |
+| none | client-playback | oginstagram | unavailable | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | oginstagram | video | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | oginstagram | video | 1 / 0 | - | Unknown |
+| 2026-11-18 | discord | oginstagram | video | 2 / 2 | - | Unknown |
+| none | client-playback | oginstagram | video | 0 / 0 | desktop | Unknown |
+| none | client-playback | oginstagram | video | 0 / 0 | ios | Unknown |
+| none | client-playback | oginstagram | video | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | tnktok | unavailable-share | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | tnktok | unavailable-share | 1 / 1 | - | Observed |
+| none | discord | tnktok | unavailable-share | 0 / 0 | - | Unknown |
+| none | client-playback | tnktok | unavailable-share | 0 / 0 | desktop | Unknown |
+| none | client-playback | tnktok | unavailable-share | 0 / 0 | ios | Unknown |
+| none | client-playback | tnktok | unavailable-share | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | tnktok | video | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | tnktok | video | 1 / 1 | - | Observed |
+| none | discord | tnktok | video | 0 / 0 | - | Unknown |
+| none | client-playback | tnktok | video | 0 / 0 | desktop | Unknown |
+| none | client-playback | tnktok | video | 0 / 0 | ios | Unknown |
+| none | client-playback | tnktok | video | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | vixbluesky | image | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | vixbluesky | image | 1 / 1 | - | Observed |
+| none | discord | vixbluesky | image | 0 / 0 | - | Unknown |
+| none | client-playback | vixbluesky | image | 0 / 0 | desktop | Unknown |
+| none | client-playback | vixbluesky | image | 0 / 0 | ios | Unknown |
+| none | client-playback | vixbluesky | image | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | vxreddit | image | 3 / 3 | - | Observed |
+| 2026-12-07 | metadata | vxreddit | image | 3 / 3 | - | Observed |
+| none | discord | vxreddit | image | 0 / 0 | - | Unknown |
+| none | client-playback | vxreddit | image | 0 / 0 | desktop | Unknown |
+| none | client-playback | vxreddit | image | 0 / 0 | ios | Unknown |
+| none | client-playback | vxreddit | image | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | vxreddit | video | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | vxreddit | video | 1 / 1 | - | Observed |
+| 2026-09-29 | discord | vxreddit | video | 1 / 1 | - | Unknown |
+| 2026-09-29 | client-playback | vxreddit | video | 1 / 1 | desktop | Unknown |
+| none | client-playback | vxreddit | video | 0 / 0 | ios | Unknown |
+| none | client-playback | vxreddit | video | 0 / 0 | android | Unknown |
+<!-- support-snapshot:end -->
