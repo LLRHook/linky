@@ -3,7 +3,7 @@ import { formatYouTubeStatistics } from '../src/services/YouTube';
 import { ReplyThreads } from '../src/services/ReplyThreads';
 import { ReplyCleanupJournal } from '../src/services/ReplyCleanupJournal';
 import assert from 'node:assert/strict';
-import { after, afterEach, test, type TestContext } from 'node:test';
+import { after, afterEach, beforeEach, mock, test, type TestContext } from 'node:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -26,7 +26,9 @@ const settings: Config = {
   settingsPath: join(directory, 'unused.json'),
 };
 const clients: Client[] = [];
-afterEach(async () => { await Promise.all(clients.splice(0).map(client => client.destroy())); });
+// Status labels are checked even with translation off; tests never contact a public provider.
+beforeEach(() => { mock.method(globalThis, 'fetch', async () => new Response('{}', { status: 503 })); });
+afterEach(async () => { await Promise.all(clients.splice(0).map(client => client.destroy())); mock.restoreAll(); });
 
 function fixture(overrides: Partial<Config> = {}, servers = new ServerSettings(settings.settingsPath),
   startMedia?: Parameters<typeof createBot>[3]) {
@@ -752,6 +754,35 @@ test('both manual command dispatches use the real tweet translation adapter in s
   // Every dispatch translated above; translation and the one-post block share one five-minute status cache.
   assert.deepEqual(requests, ['https://api.fxtwitter.com/2/status/20?lang=en']);
   assert.equal(servers.get('444444444444444444'), undefined);
+});
+
+test('manual dispatch keeps source-sensitive X posts quiet through the real status adapter with translation off', async t => {
+  const requests: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string | URL | Request) => {
+    requests.push(String(url));
+    return new Response(JSON.stringify({ code: 200, status: { possibly_sensitive: true, text: 'Synthetic private caption' } }));
+  });
+  const { client, errors } = fixture({ translateTweets: false });
+  for (const contextMenu of [false, true]) for (const guildId of ['444444444444444444', null]) {
+    const events: InteractionReplyOptions[] = [];
+    await dispatch(client, {
+      isChatInputCommand: () => !contextMenu, isMessageContextMenuCommand: () => contextMenu,
+      commandName: contextMenu ? 'Fix with Linky' : 'fix', inGuild: () => guildId !== null,
+      guildId, channelId: '555555555555555555', user: { id: '111111111111111111' },
+      memberPermissions: new PermissionsBitField(PermissionFlagsBits.SendMessages), channel: { isThread: () => false },
+      options: { getString: () => 'https://x.com/jack/status/20' },
+      targetMessage: { content: 'https://x.com/jack/status/20', delete: () => assert.fail('Must retain source') },
+      deferReply: async () => {},
+      editReply: async (payload: InteractionReplyOptions) => { events.push(payload); return {}; },
+    });
+    assert.equal(events.length, 1);
+    assert.equal(events[0].content, 'Linky withheld the preview because the post is marked sensitive by its source provider. The original is unchanged.\n<https://x.com/jack/status/20>');
+    assert.equal(events[0].flags, MessageFlags.SuppressEmbeds);
+    assert.deepEqual(events[0].allowedMentions, { parse: [], repliedUser: false });
+    assert.deepEqual(events[0].embeds, []);
+    assert.deepEqual(errors, []);
+  }
+  assert.deepEqual(requests, ['https://api.fxtwitter.com/2/status/20']);
 });
 
 test('setup component and diagnose dispatch retain private admin checks', async () => {

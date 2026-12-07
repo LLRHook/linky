@@ -42,6 +42,8 @@ Put `!nolinky` in a message to skip automatic fixing. Links inside `<angle brack
 
 ## Supported links
 
+Linky withholds X previews when FxTwitter positively marks the post or a quoted post sensitive, including captions and media, and retains the original in Replace mode. `/fix`, **Fix with Linky** and Retry follow the same rule; manual requests return a quiet, non-unfurling original link. Missing or unavailable labels remain unknown and keep the existing preview behavior. A working preview is not a safety check. See [source label coverage and fallback limits](docs/provider-checks.md#x-source-sensitivity-labels).
+
 | Platform | Preview service | Posts |
 | --- | --- | --- |
 | X/Twitter | One Linky block with the author, text and media for a lone post with photos, videos or GIFs, otherwise `fixupx.com`, with `vxtwitter.com` recovery | Post URLs on X and Twitter, including `/i/web/status/` and media paths |
