@@ -80,6 +80,8 @@ async function fixture(t: TestContext, realRefresh = false) {
     isOptedOut: () => optedOut,
     verifyPreview: async (_message, expected) => { await hooks.preview(); return { ok: verified, missing: verified ? [] : [...expected], videoMetadata: false }; },
     rememberRepost: async record => { const saved = await registry.remember(record); await hooks.remembered(); return saved; },
+    findRepost: id => registry.findByReplacement(id),
+    removeRepost: record => registry.queueRemoval(record),
     suppressReplyEmbeds: (current, replacementId) => registry.suppressSourceEmbeds(current, replacementId),
   });
   return { source, reply, hooks, get registry() { return registry; }, sourceEdits, events, outcomes, controller, sent,
@@ -227,6 +229,75 @@ test('unrelated preference change during Reply control write keeps the confirmed
   assert.equal(f.counts().sends, 1);
   assert.equal(f.counts().deletes, 0, 'unrelated preference change must not remove an already-delivered reply');
   assert.equal(f.sourceEdits.length, 0, 'suppression still respects the unchanged-preference guard');
+});
+
+test('transient member lookup failures at initial, pre-publication and final refresh gates keep the record queued and recover', async t => {
+  for (const failAt of [1, 2, 3]) {
+    const f = await fixture(t, true);
+    const roles = roleMembership(f);
+    const member = { id: TEST_USER_ID, guild: { id: TEST_GUILD_ID }, partial: false, roles: { cache: roles } };
+    let call = 0, active = false;
+    Object.assign(f.source.guild.members, { fetch: async () => {
+      if (active && ++call === failAt) throw Object.assign(new Error('Service Unavailable'), { status: 503 });
+      return member;
+    } });
+    await f.run({ gatewayMember: true });
+    assert.equal(f.source.flags.has(MessageFlags.SuppressEmbeds), true);
+    active = true;
+    await f.editSource(`Edited gate ${failAt} ${LINK}`);
+    assert.equal(f.registry.findBySource(TEST_SOURCE_ID)?.sourceEmbedsSuppressed, true, `gate ${failAt} must keep record`);
+    active = false;
+    await f.registry.sweep();
+    assert.equal(f.registry.findBySource(TEST_SOURCE_ID)?.sourceEmbedsSuppressed, true);
+    assert.equal(f.sourceEdits.length, 1);
+  }
+});
+
+test('departed (10007) and definitely excluded authors at final refresh gate stop without retrying', async t => {
+  for (const kind of ['departed', 'excluded'] as const) {
+    const f = await fixture(t, true);
+    const roles = roleMembership(f);
+    const member = { id: TEST_USER_ID, guild: { id: TEST_GUILD_ID }, partial: false, roles: { cache: roles } };
+    let call = 0, active = false;
+    Object.assign(f.source.guild.members, { fetch: async () => {
+      if (active && ++call === 3) {
+        if (kind === 'departed') throw Object.assign(new Error('Unknown Member'), { code: 10007 });
+        roles.add(EXCLUDED_ROLE);
+      }
+      return member;
+    } });
+    await f.run({ gatewayMember: true });
+    active = true;
+    await f.editSource(`Edited final ${kind} ${LINK}`);
+    assert.equal(f.counts().refreshes, 1);
+    assert.equal(f.counts().sends, 2);
+    assert.equal(f.counts().deletes, 2);
+    // Sweep must not retry a departed or excluded author whose final gate stopped.
+    active = false;
+    await f.registry.sweep();
+    assert.equal(f.counts().refreshes, 1);
+    assert.equal(f.counts().sends, 2);
+  }
+});
+
+test('unrelated preference change during pre-publication refresh check still returns retry', async t => {
+  const f = await fixture(t, true);
+  const roles = roleMembership(f);
+  const member = { id: TEST_USER_ID, guild: { id: TEST_GUILD_ID }, partial: false, roles: { cache: roles } };
+  let call = 0, active = false;
+  Object.assign(f.source.guild.members, { fetch: async () => {
+    if (active && ++call === 2) {
+      f.preferences({ mode: 'reply', replySuppressEmbeds: true, excludedRoleIds: [EXCLUDED_ROLE], youtubeDisplay: 'preview' });
+    }
+    return member;
+  } });
+  await f.run({ gatewayMember: true });
+  active = true;
+  await f.editSource(`Edited prepub ${LINK}`);
+  assert.equal(f.registry.findBySource(TEST_SOURCE_ID)?.sourceEmbedsSuppressed, true);
+  active = false;
+  await f.registry.sweep();
+  assert.equal(f.counts().sends, 2);
 });
 
 test('non-suppressing Reply and refresh skip redundant post-control member checks', async t => {
