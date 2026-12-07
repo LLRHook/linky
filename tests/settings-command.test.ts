@@ -88,7 +88,9 @@ test('Reply suppression defaults off, saves privately per server without enablin
   assert.equal(f.events[0].payload.flags, MessageFlags.Ephemeral);
   assert.match(f.events[1].payload.content, /Hide native previews in Reply: On \(needs Manage Messages\)/);
   assert.match(f.events[1].payload.content, /Stays hidden after Remove\. No Linky undo; repost with this off/);
-  await execute(interaction({ mode: 'replace' }).command, config, servers);
+  const replace = interaction({ mode: 'replace' });
+  await execute(replace.command, config, servers);
+  assert.match(replace.events[1].payload.content, /Hide native previews in Reply: Off \(saved on; requires Reply mode\)/);
   assert.equal(effectivePreferences(config, servers.getPreferences(SERVER)).replySuppressEmbeds, false);
   assert.equal(servers.getPreferences(SERVER).replySuppressEmbeds, true);
   await execute(interaction({ reply_suppress_embeds: false }).command, config, servers);
