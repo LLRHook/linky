@@ -252,25 +252,6 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** open
 - **Cross-ref:** BUG-1796076300
 
-### [FEAT-1796648644] Qualify an independent Instagram preview fallback
-- [ ] **Priority:** high
-- **Area:** instagram, providers, reliability
-- **File(s):** src/services/InstagramPresentation.ts, src/services/PreviewRecovery.ts, src/commands/fix.ts, docs/provider-checks.md, ops/preview-corpus.json
-- **Req:** none (competitive gap in recovery coverage)
-- **Depends on:** none (competitive review)
-- **UI:** Existing Retry preview and /diagnose with new Instagram recovery evidence when qualified.
-- **Why:** Embed Fixer lists several Instagram providers. Linky currently has one verified Instagram provider. The November 18 incident recorded 0 of 29 finalized Instagram attempts confirmed over two UTC days during the earlier provider failure and alternate-format incompatibility. That historical window demonstrates the failure mode. Evidence: docs/competitive-research-2026-12-07.md and docs/provider-checks.md.
-- **Approach:** Qualify one independently maintained candidate against OGInstagram on the same public single-photo, Reel and mixed-carousel samples. Use the existing approved transport and delivery budget. Enable fallback only for media shapes where tests prove equivalent caption-free display, full required media and exact post identity. Qualification metric — Unit: public Instagram posts; Scope: controlled corpus per supported media shape (single photo, Reel, mixed carousel) plus an unavailable control; Baseline: OGInstagram (oginstagram.com / g.oginstagram.com) on the same posts; Minimum sample: at least 2 distinct public posts per supported media shape plus 1 unavailable control; Noise floor: 100% deterministic confirmation with exact post identity, matching media kind, caption-free display and zero partial-gallery or wrong-post regressions across repeated checks (excluding transient network setup errors); Abstain: record a defer result and keep existing Retry behavior if no independent candidate clears every shape or minimum sample.
-- **Library / dependency notes:** Prefer existing preview confirmation and recovery code. A different hostname on the same implementation is an alias. Verify operator reachability, content attribution, provider data and terms before selecting it. Do not introduce credentialed scraping or archive retention.
-- **Acceptance criteria:**
-  - Record dated, per-shape primary and candidate results from the bot network and an authorized Discord desktop and mobile trial. Distinguish recognition, confirmed loading and actual playback. Report tried/confirmed counts for this corpus and mark untested shapes separately.
-  - A qualified fallback provides attributable, caption-free media for the exact post, honours existing limits, and never authorizes source removal for a partial gallery, wrong post, late stale provider response or missing playback metadata on a known video.
-  - If no eligible provider works, record the tested candidates and reason to defer and keep existing Retry behavior. A small controlled corpus makes no comparative uptime claim.
-- **Test plan:** Use stale/wrong-post, mixed carousel order, provider refusal, time budget, no-alternate and permission/setting change fixtures. Use the existing corpus or a narrow authorized harness for device playback and whole-gallery evidence.
-- **Out of scope:** Adding multiple candidates at once, changing caption policy, automatic preference changes from a single unavailable post, additional platform fallbacks.
-- **Bump:** minor
-- **Status:** open
-
 ### [FEAT-1796648645] Hide duplicate native previews in opt-in Reply mode
 - [x] **Priority:** high
 - **Area:** discord, delivery, settings
