@@ -1,4 +1,5 @@
 import { linkedInPermalink } from './LinkedIn';
+import { formatMastodonPost, isMastodonHost, parseMastodonStatus, parseMastodonUrl, type MastodonPost } from './Mastodon';
 import { boundedEscapedText, boundedPlainText } from './BoundedText';
 import { parseLinkedInComments } from './LinkedInComments';
 import type { ReplyPage } from './ReplyThreads';
@@ -31,6 +32,8 @@ export interface ArticlePreview {
   pdf?: PdfDocument;
   /** Truth Social serves no per-post page metadata; its public status API supplies an authored post card. */
   truthSocial?: TruthSocialPost;
+  /** Only verified public, local statuses on the fixed Mastodon instance list. */
+  mastodon?: MastodonPost;
   /** LinkedIn's page metadata names a generic logo; the post's JSON-LD supplies an authored card and its video. */
   linkedIn?: LinkedInPost;
   linkedInComments?: ReplyPage | null;
@@ -620,9 +623,23 @@ export function createArticleLookup(options: ArticleLookupOptions = {}) {
     const untracked = (url: URL) => { if (isLinkedInPostUrl(url.href)) url.search = ''; return url; };
     let current = untracked(new URL(source));
     try {
+      if (isMastodonHost(current.hostname)) {
+        const link = parseMastodonUrl(source);
+        if (!link) return null;
+        const post = parseMastodonStatus(await statusJson(link.host, `/api/v1/statuses/${link.id}`, signal), link);
+        if (!post) return null;
+        if (post.image) {
+          try { await publicAddresses(new URL(post.image).hostname, signal); }
+          catch { delete post.image; post.imageCount = 0; }
+        }
+        if (signal.aborted || !post.text && !post.image) return null;
+        return { source, url: post.url, title: 'Mastodon post', publisher: `Mastodon · ${link.host}`, mastodon: post };
+      }
       const truthSocial = parseTruthSocialUrl(source);
       if (truthSocial) return await requestTruthSocial(source, truthSocial, signal, deadline, extend);
       for (let hop = 0; hop <= 3; hop++) {
+        // A generic page redirect cannot enter a supported instance's metadata path.
+        if (isMastodonHost(current.hostname)) return null;
         if (seen.has(current.href)) return null;
         seen.add(current.href);
         const [address] = await publicAddresses(current.hostname, signal);
@@ -785,6 +802,11 @@ function literal(value: string, limit: number): string {
 export function formatArticlePreview(article: ArticlePreview): APIEmbed[] {
   const source = parseArticleUrl(article.source), url = parseArticleUrl(article.url);
   if (!source || !url || typeof article.title !== 'string' || typeof article.publisher !== 'string') return [];
+  if (isMastodonHost(new URL(source).hostname) || isMastodonHost(new URL(url).hostname)) {
+    const requested = parseMastodonUrl(source), canonical = parseMastodonUrl(url);
+    return requested && canonical && requested.host === canonical.host && requested.id === canonical.id &&
+      requested.handle === canonical.handle && article.mastodon?.url === canonical.url ? formatMastodonPost(article.mastodon) : [];
+  }
   // A Truth Social permalink renders only from its verified status; its placeholder page metadata never does.
   if (parseTruthSocialUrl(source)) return article.truthSocial?.url === url ? formatTruthSocialPost(article.truthSocial) : [];
   if (article.linkedIn) return article.linkedIn.url === url ? formatLinkedInPost(article.linkedIn) : [];

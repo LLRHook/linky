@@ -15,6 +15,16 @@ The card normally contains a publisher-labelled headline, an excerpt of up to 30
 - `/settings articles:false` or the setup Platforms menu disables article, PDF and MyAnimeList entry previews. Server enablement, channel scope, personal `/autofix` choices, `!nolinky`, hidden links, source-edit checks and owner-only Remove still apply. Original post and Details remain available to viewers.
 - No API key is required. Operators using an explicit `REWRITE_PLATFORMS` list must add `articles`; an empty list enables available platforms. Social/provider and Erome URLs cannot fall back through articles to bypass their own settings.
 
+## Mastodon status pilot
+
+The Articles setting also controls Mastodon cards on exactly **mastodon.social** and **hachyderm.io**. Linky accepts HTTPS `/@user/ID` and `/users/user/statuses/ID` permalinks with numeric IDs. It requests only that instance's signed-out `/api/v1/statuses/ID` endpoint: no cookies or credentials, pinned public IPv4 DNS, a five-second deadline, a 512 KiB response cap and zero redirects. The shared article concurrency, rate and cache limits below apply. There is no instance discovery or user-provided API origin.
+
+The response must identify the requested local account and status, with a canonical HTTPS URL on the exact requested instance, `visibility: public`, `sensitive: false` and an empty content warning. Unlisted, private, direct, sensitive, warned, boosted, remote/federated, deleted or unverified statuses stay source-only. Profiles and other non-status pages on these two hosts also stay source-only. These hosts never fall back to generic Open Graph article cards. Other instance hosts retain ordinary article metadata behavior and are never used as Mastodon API targets.
+
+One card shows the author's display name and full handle, inert post text, Mastodon/instance attribution, reply/boost/favourite counts, post time and the original permalink. Links in copied text become `[link]`; mentions and Markdown are escaped. It shows the first approved static JPEG, PNG or WebP image and notes additional approved images on the original post. Images must come from `files.mastodon.social` for mastodon.social or `media.hachyderm.io` for hachyderm.io, with public DNS. Discord fetches them directly; Linky does not upload or follow `remote_url`. Audio, video, animated GIFs, boosts and threads are outside this pilot. Posts without eligible text or images stay unchanged.
+
+Automatic Replace/Reply, `/fix` and **Apps → Fix with Linky** use the existing authored-card confirmation, attribution and source-preservation rules. `/diagnose` explains URL recognition and eligibility locally without fetching the status. A recognized URL does not establish that its status is eligible or that Discord displayed its image.
+
 ## Truth Social posts
 
 Truth Social serves the same placeholder metadata for every post, so Discord and the article reader see no post content. For public post links (`https://truthsocial.com/@user/ID` or `/@user/posts/ID`) Linky tries these signed-out public sources in order and uses the first that returns the requested post:
