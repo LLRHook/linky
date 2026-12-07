@@ -437,25 +437,6 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Implementation:** Add fixed-instance public Mastodon status cards for mastodon.social and hachyderm.io through Articles, with strict local identity, public/non-sensitive/no-CW eligibility, owned static media, exclusive routing, diagnostics, offline delivery and mutation coverage.
 - **Docs:** README.md, docs/article-previews.md, docs/provider-checks.md
 
-### [FEAT-1796648654] Evaluate a bounded self-hosted rewrite registry
-- [ ] **Priority:** low
-- **Area:** self-hosting, providers, configuration
-- **File(s):** docs/self-hosting.md, src/services/LinkConfiguration.ts, src/services/LinkTokens.ts
-- **Req:** none (proposed capability from the December 2026 competitive review)
-- **Depends on:** none (competitive review)
-- **UI:** Feasibility design for operator-only config and local validation.
-- **Why:** The public unfurl core and grabby expose rewrite configuration for self-hosters, and FixTweetBot lists custom sites. Linky operators can choose compiled-in platforms. The product roadmap already defers arbitrary fixer endpoints, so this ticket tests a narrow alternative without committing to a rollout. Evidence: docs/competitive-research-2026-12-07.md.
-- **Approach:** Design a fixed source-host to approved destination-host mapping for exact HTTPS post patterns. Assess whether two documented rewrite pairs can reuse Linky's URL safety, output identity and source retention. Produce a go/defer outcome with tradeoffs from fixtures or a local test harness.
-- **Library / dependency notes:** Potential file-based operator config only. Treat configured values as untrusted, keep provider endpoints explicit and avoid new proxy fetching or arbitrary network destinations. Default to the existing built-in rules.
-- **Acceptance criteria:**
-  - Deliver a short design and reproducible fixtures covering valid mappings, conflicting built-ins, malformed hosts, unsupported paths, private/credentialled destinations, and query/data exposure.
-  - Demonstrate that a new mapping has no authority to delete a source. The hosted service, its config and defaults stay outside the proposed scope.
-  - Document a go or defer decision, its evidence and remaining unknowns. A defer outcome closes this spike without a production feature.
-- **Test plan:** Run mapping and rejection cases offline with synthetic URLs. Review redirect, interface and provenance assumptions before any opt-in client experiment.
-- **Out of scope:** Hosted custom domains, regex/script execution, generic fetching, changing trust policy, unlimited configuration or opening a public proxy.
-- **Bump:** minor
-- **Status:** open
-
 ### [FEAT-1796648655] Evaluate Reply-only previews for explicitly approved bot feeds
 - [ ] **Priority:** low
 - **Area:** discord, delivery, integrations
