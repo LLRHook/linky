@@ -24,7 +24,7 @@ test('fetches English-only text and derives the source language without source_l
     return new Response(JSON.stringify(payload()));
   });
   assert.deepEqual(result, {
-    text: 'An English announcement.', language: 'Japanese',
+    text: 'An English announcement.', language: 'Japanese', sensitivity: 'unknown',
     url: 'https://x.com/i/status/1802857036474167769',
     author: { name: 'Nintendo', url: 'https://x.com/Nintendo', icon_url: 'https://pbs.twimg.com/avatar.jpg' },
     photos: [], media: [], hasMedia: false, hasVideo: false,
@@ -186,7 +186,7 @@ test('translates a Japanese root and Korean quote while retaining the quoted vid
   assert.equal(result?.hasMedia, false);
   assert.equal(result?.hasVideo, false);
   assert.deepEqual(result?.quote, {
-    text: 'The quoted video.', language: 'Korean', url: 'https://x.com/quoted/status/21',
+    text: 'The quoted video.', language: 'Korean', url: 'https://x.com/quoted/status/21', sensitivity: 'unknown',
     author: { name: 'Quoted author', url: 'https://x.com/quoted', handle: 'quoted_author' },
     photos: [], media: [{ type: 'video', url: 'https://video.twimg.com/quoted.mp4', width: 1080, height: 1920 }],
     hasMedia: true, hasVideo: true,
@@ -354,11 +354,11 @@ test('a one-post block reads the status as written, in any language, without ask
   }
   for (const extra of [{ poll: { choices: [] } }, { media: { broadcast: {} } }, { media: { external: {} } }]) {
     for (const translate of [false, true]) {
-      assert.deepEqual(await fetchTweetStatus('20', { translate }, jsonFetch(payload(extra))), { post: null, translation: null },
+      assert.deepEqual(await fetchTweetStatus('20', { translate }, jsonFetch(payload(extra))), { post: null, translation: null, sensitivity: 'unknown' },
         'polls, broadcasts and external media keep the native card');
     }
   }
-  assert.deepEqual(await fetchTweetStatus('../20', { translate: false }, async () => assert.fail('must not fetch')), { post: null, translation: null });
+  assert.deepEqual(await fetchTweetStatus('../20', { translate: false }, async () => assert.fail('must not fetch')), { post: null, translation: null, sensitivity: 'unknown' });
 });
 
 test('with translation requested, English posts keep their words and other languages show the translation', async () => {
@@ -402,7 +402,7 @@ test('the shared status lookup sends one request per status and mode for five mi
   await lookup('20', { translate: true });
   assert.equal(requests.length, 3);
   failing = true;
-  assert.deepEqual(await lookup('21', { translate: true }), { post: null, translation: null });
+  assert.deepEqual(await lookup('21', { translate: true }), { post: null, translation: null, sensitivity: 'unknown' });
   t.mock.timers.tick(29_999);
   await lookup('21', { translate: true });
   assert.equal(requests.length, 4, 'a failure is kept for 30 s');
@@ -420,7 +420,7 @@ test('the status lookup refuses a ninth concurrent request and does not keep ver
     return new Response(JSON.stringify(payload()));
   });
   const waiting = Array.from({ length: 8 }, (_, index) => lookup(String(100 + index), { translate: true }));
-  assert.deepEqual(await lookup('200', { translate: true }), { post: null, translation: null });
+  assert.deepEqual(await lookup('200', { translate: true }), { post: null, translation: null, sensitivity: 'unknown' });
   assert.equal(requests, 8, 'at most eight lookups are in flight');
   gates.forEach(open => open());
   assert((await Promise.all(waiting)).every(status => status.post?.text === 'An English announcement.'));
@@ -441,7 +441,7 @@ test('the status lookup reads at most 1 MiB of a response and keeps at most 100 
   };
   assert.equal((await fetchTweetStatus('20', { translate: true }, sized(1024 * 1024))).post?.text, 'An English announcement.',
     'a 1 MiB body is read');
-  assert.deepEqual(await fetchTweetStatus('20', { translate: true }, sized(1024 * 1024 + 1)), { post: null, translation: null },
+  assert.deepEqual(await fetchTweetStatus('20', { translate: true }, sized(1024 * 1024 + 1)), { post: null, translation: null, sensitivity: 'unknown' },
     'one byte more keeps the native card');
   const requested: string[] = [];
   const lookup = createTweetLookup(async url => { requested.push(String(url)); return new Response(JSON.stringify(payload())); });
