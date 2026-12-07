@@ -14,6 +14,7 @@ export function effectivePreferences(config: Config, preferences: ServerPreferen
   return {
     replies: preferences.replies === true,
     mode: preferences.mode ?? 'replace',
+    replySuppressEmbeds: preferences.mode === 'reply' && preferences.replySuppressEmbeds === true,
     platforms,
     translateTweets: config.translateTweets && preferences.translateTweets !== false && platforms.includes('x'),
     youtubeDisplay: preferences.youtubeDisplay ?? 'counts-and-comment',
@@ -29,6 +30,7 @@ export const data = new SlashCommandBuilder()
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
   .addStringOption(option => option.setName('mode').setDescription('Replace the original message or keep it and reply.')
     .addChoices({ name: 'Replace', value: 'replace' }, { name: 'Reply', value: 'reply' }))
+  .addBooleanOption(option => option.setName('reply_suppress_embeds').setDescription('Hide the native preview after a confirmed single-link Reply; stays hidden after Remove.'))
   .addBooleanOption(option => option.setName('instagram').setDescription('Fix Instagram links in this server.'))
   .addBooleanOption(option => option.setName('tiktok').setDescription('Fix TikTok links in this server.'))
   .addBooleanOption(option => option.setName('x').setDescription('Fix X links in this server.'))
@@ -63,6 +65,8 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
     const enabled = interaction.options.getBoolean(platform);
     if (enabled !== null && (platform !== 'erome' || eromeAvailable || enabled === false)) (patch.platforms ??= {})[platform] = enabled;
   }
+  const suppressEmbeds = interaction.options.getBoolean('reply_suppress_embeds');
+  if (suppressEmbeds != null) patch.replySuppressEmbeds = suppressEmbeds;
   const replies = interaction.options.getBoolean('replies');
   if (replies != null) patch.replies = replies;
   const translateTweets = interaction.options.getBoolean('translate_tweets');
@@ -95,6 +99,7 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
       changed ? 'Server preferences saved. Enablement and channel scope are unchanged.' : 'Current server preferences:',
       scope,
       `Mode: ${effective.mode === 'reply' ? 'Reply (keep the original message).' : 'Replace (remove the original only after a replacement is sent).'}`,
+      `Hide native previews in Reply: ${effective.replySuppressEmbeds ? 'On (needs Manage Messages)' : 'Off'}. Stays hidden after Remove. No Linky undo; repost with this off for a new preview.`,
       ...REWRITE_PLATFORMS.map(platform => `${PLATFORM_NAMES[platform]}: ${effective.platforms.includes(platform) ? 'On' :
         !config.rewritePlatforms.includes(platform) || platform === 'erome' && !eromeAvailable ? 'Off (disabled by the bot operator)' : 'Off'}.`),
       eromeAvailable ? `Erome channels: ${effective.eromeChannels === 'all' ? 'All enabled channels (chosen by a server admin).' : 'Age-restricted channels only.'}` : EROME_UNAVAILABLE,

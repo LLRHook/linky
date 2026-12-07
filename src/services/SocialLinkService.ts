@@ -52,6 +52,7 @@ import { ARTICLE_MIXED_GUIDANCE, articleAttachments, articleEmbeds, fitArticleFi
   articleVideoComponents, isArticleVideo, messageHasArticleVideo, prepareArticlePosts } from './ArticlePosts';
 import { bypassLinky, canCopy, sourceVersion } from './RepostEligibility';
 import { canonicalRepostLinks, instagramShortcodes, repostExpectations, requiredRepostPermissions } from './RepostDelivery';
+import { hideReplySourceEmbeds, singleSourceLink } from './ReplyEmbeds';
 
 export { REWRITE_PLATFORMS, parseRewritePlatforms, parseDiscordIds } from './LinkConfiguration';
 export { rewriteSocialLinks } from './SocialProviders';
@@ -90,6 +91,7 @@ export interface LinkRepostOptions {
   removeRepost?: (record: RepostRecord) => Promise<boolean>;
   rememberRepost?: (record: RepostRecord) => Promise<boolean>;
   findRepost?: (replacementId: string) => RepostRecord | undefined;
+  suppressReplyEmbeds?: (source: Message, replacementId: string) => Promise<boolean>;
   diagnostics?: DeliveryDiagnostics;
   armPreview?: PreviewWatcher['arm'];
   providerHealth?: ProviderHealth;
@@ -108,7 +110,7 @@ export function createLinkRepostHandler(
     eromeAvailable = () => true,
     verifyErome = verifyEromeAttachment,
     verifyPreview = waitForPreviews, observePreview, rememberRepost, removeRepost, findRepost, diagnostics, armPreview, providerHealth, albums,
-    normalizeMobileLinks, isOptedOut, signal }: LinkRepostOptions = {}
+    normalizeMobileLinks, isOptedOut, signal, suppressReplyEmbeds }: LinkRepostOptions = {}
 ): (message: Message, options?: { refresh?: boolean; forceReply?: boolean; manualRetry?: boolean }) => Promise<RepostRefreshResult> {
   const allowedChannelIds = typeof channelIds === 'string' ? [channelIds] : channelIds;
   const inFlight = new Set<string>();
@@ -693,6 +695,12 @@ export function createLinkRepostHandler(
           return;
         }
         rollback = undefined;
+      }
+      // Last optional operation: no source-version comparisons or reply rollback may follow our flag edit.
+      if (reply && preferences.mode === 'reply' && preferences.replySuppressEmbeds === true &&
+          !refresh && !forceReply && !manualRetry && singleSourceLink(message.content) && suppressReplyEmbeds) {
+        rollback = undefined;
+        await hideReplySourceEmbeds(message, replacement, version, enabled, suppressReplyEmbeds);
       }
       // Once deletion has been sent, keep the potentially sole copy even if a final edit runs late.
       delivery.finish(delivery.context.signal?.aborted ? 'timeout' : restricted ? 'permission' : 'confirmed');
