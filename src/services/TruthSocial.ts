@@ -114,7 +114,7 @@ function account(value: unknown): { name: string; handle: string; avatar?: strin
 /** Only content anyone can open without signing in; content warnings and sensitive media stay on Truth Social. */
 function visible(status: Record<string, unknown>): boolean {
   return ['public', 'unlisted'].includes(String(status.visibility)) && status.sensitive !== true &&
-    !(typeof status.spoiler_text === 'string' && status.spoiler_text.trim());
+    status.spoiler_text === '';
 }
 
 /** Accept only the requested public status; a ReTruth shows the reposted post and credits the reposter. */
