@@ -431,7 +431,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 ### [FEAT-1796648653] Pilot public Mastodon status previews on known instances
 - [x] **Priority:** med
 - **Area:** social, federation, providers
-- **File(s):** src/services/LinkConfiguration.ts, src/services/ArticlePreview.ts, src/services/TruthSocial.ts, src/commands/diagnose.ts
+- **File(s):** src/services/Mastodon.ts, src/services/ArticlePreview.ts, src/commands/diagnose.ts
 - **Req:** none (proposed capability from the December 2026 competitive review)
 - **Depends on:** none (competitive review)
 - **UI:** Treat supported instance URLs as Mastodon posts and expose eligibility in /diagnose.
