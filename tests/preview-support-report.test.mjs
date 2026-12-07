@@ -55,6 +55,12 @@ test('offline recognition exercises the actual rewrite/article/bypass layers wit
   const report = buildSupportSnapshot(samples, rows, { asOf: '2026-12-07' });
   assert.equal(cell(report, 'recognition').status, 'Observed');
   assert.equal(cell(report).status, 'Unknown');
+  // Unrecognized corpus URLs must produce a failing recognition row rather than disappearing.
+  const unrecognizedCorpus = [{ source: 'https://x.com/not-a-post', expect: 'text' }];
+  const unrecognizedRows = recognitionObservations(unrecognizedCorpus, '2026-12-07');
+  assert.deepEqual(unrecognizedRows.map(row => [row.provider, row.shape, row.attempted, row.observed]), [['none', 'text', 1, 0]]);
+  const unrecognizedReport = buildSupportSnapshot(unrecognizedCorpus, unrecognizedRows, { asOf: '2026-12-07' });
+  assert.equal(unrecognizedReport.rows.find(row => row.stage === 'recognition')?.status, 'Failed');
 });
 
 test('public boundary rejects private identifiers and free text in every field, including rendering and CLI errors', async () => {

@@ -49,7 +49,7 @@ export function corpusCoverage(corpus) {
     if (!SHAPES.includes(shape)) invalid();
     const recognized = suppressed || Boolean(mobile) || (candidates.length > 0 && rewriteSocialLinks(entry.source) !== entry.source) || Boolean(article);
     const providerIds = suppressed ? ['none'] : mobile ? SOCIAL_PROVIDERS.filter(provider => provider.platform === mobile).map(provider => provider.id)
-      : candidates.length ? candidates.map(candidate => candidate.providerId) : article ? ['article-metadata'] : [];
+      : candidates.length ? candidates.map(candidate => candidate.providerId) : article ? ['article-metadata'] : ['none'];
     for (const provider of providerIds) {
       const key = `${provider}/${shape}`;
       const row = groups.get(key) ?? { provider, shape, attempted: 0, observed: 0 };

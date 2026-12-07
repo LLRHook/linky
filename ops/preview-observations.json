@@ -15,7 +15,7 @@
     "provider": "oginstagram",
     "shape": "unavailable",
     "attempted": 1,
-    "observed": 0,
+    "observed": 1,
     "complete": true,
     "controlled": true
   },
@@ -87,8 +87,8 @@
     "provider": "oginstagram",
     "shape": "video",
     "attempted": 1,
-    "observed": 0,
-    "complete": false,
+    "observed": 1,
+    "complete": true,
     "controlled": true
   },
   {
@@ -187,7 +187,7 @@
     "provider": "fixvx",
     "shape": "gif",
     "attempted": 1,
-    "observed": 0,
+    "observed": 1,
     "complete": true,
     "controlled": true
   },
@@ -197,8 +197,8 @@
     "provider": "oginstagram",
     "shape": "unavailable",
     "attempted": 1,
-    "observed": 0,
-    "complete": false,
+    "observed": 1,
+    "complete": true,
     "controlled": true
   },
   {

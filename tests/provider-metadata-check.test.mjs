@@ -145,8 +145,16 @@ test('extended corpus covers GIF, synthetic unavailable, suppression and a publi
   assert.equal(animation.ok, true);
   const gifImage = await assessSource(gif, services, { fetch: async () => respond(200, page({ 'og:url': gif.source, 'og:image': 'https://cdn.example/animation.gif' })) });
   assert.equal(gifImage.ok, true, 'a GIF image URL is metadata evidence, while actual animation remains a client check');
+  const vxGifAvif = await assessSource(gif, services, { fetch: async () => respond(200, page({ 'og:url': gif.source,
+    'og:image': 'https://gifconvert.vxtwitter.com/tweet_video/G_3egKWWUAACB0w.avif' })) });
+  assert.equal(vxGifAvif.ok, true, 'vxtwitter GIF-converted animated AVIF satisfies gif metadata');
   const failed = await assessSource({ source: 'https://x.com/jack/status/20', expect: 'unavailable' }, services, { fetch: noFetch });
   assert.equal(failed.ok, false, 'a setup/network error is not an unavailable post observation');
+  for (const status of [403, 500]) {
+    const blocked = await assessSource({ source: 'https://x.com/jack/status/20', expect: 'unavailable' }, services,
+      { fetch: async () => respond(status, page({ 'og:title': 'Challenge' })) });
+    assert.equal(blocked.ok, false, `HTTP ${status} challenge or server error cannot pass an unavailable control`);
+  }
   const unrecognized = await assessSource({ source: 'https://x.com/not-a-post', expect: 'unavailable' }, services);
   assert.equal(unrecognized.ok, false, 'an empty provider list cannot pass an unavailable control');
 });

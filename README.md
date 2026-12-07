@@ -11,7 +11,7 @@ Visit the [Linky website](https://linkybot.dev) for setup guides and troubleshoo
 
 See the [product roadmap](docs/product-roadmap.md) for planned improvements and the [dated competitor research](docs/growth-research-2026-09-17.md) for the evidence behind them. Planned features are not available until marked shipped.
 
-The [dated preview support observations](docs/provider-checks.md#dated-preview-support-snapshot) separate URL recognition, provider metadata, Discord confirmation and desktop/iOS/Android playback. Missing or expired checks stay Unknown.
+The [dated preview support observations](docs/provider-checks.md#dated-preview-support-snapshot) separate URL recognition, provider metadata, Discord confirmation and desktop/iOS/Android playback. This static snapshot applies a 14-day review window as of its recorded review date, marking missing or expired observations Unknown until regenerated.
 
 ## Add to Discord
 

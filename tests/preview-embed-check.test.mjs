@@ -63,9 +63,24 @@ test('wrong identity, missing required video, failed sends and unsupported entri
       ...(scenario === 'unsupported' ? { source: 'https://x.com/not-a-post' } : {}) }], f.options);
     assert.equal(report.rows[0].status, scenario === 'unsupported' ? 'skipped' : 'unconfirmed');
     assert.equal(report.rows[0].observedIdentity, null);
+    assert.equal(report.rows[0].cleanup, scenario === 'send-failure' ? 'failed' : scenario === 'unsupported' ? 'not-needed' : 'deleted');
+    assert.equal(report.cleanupFailed, scenario === 'send-failure');
     assert.equal(f.state().deleted, ['unsupported', 'send-failure'].includes(scenario) ? 0 : 1);
     assert.equal(f.state().closed, 1);
   }
+});
+
+test('unavailable controls record unavailable-met and exit 0 when absent, or unexpected-preview exiting 1 when confirmed', async () => {
+  const metFixture = fixture({ url: 'https://fixupx.com/jack/status/21' });
+  const metReport = await checkEmbeds([{ source: entry.source, expect: 'unavailable' }], metFixture.options);
+  assert.equal(metReport.rows[0].status, 'unavailable-met');
+  assert.equal(metReport.rows[0].observedIdentity, null);
+  assert.equal(metReport.rows[0].cleanup, 'deleted');
+  const unexpectedFixture = fixture();
+  const unexpectedReport = await checkEmbeds([{ source: entry.source, expect: 'unavailable' }], unexpectedFixture.options);
+  assert.equal(unexpectedReport.rows[0].status, 'unexpected-preview');
+  assert(unexpectedReport.rows[0].observedIdentity?.startsWith('sha256:'));
+  assert.equal(unexpectedReport.rows[0].cleanup, 'deleted');
 });
 
 test('cleanup runs on verify failure and abort after send, retries deletion and reports persistent cleanup failure', async () => {
