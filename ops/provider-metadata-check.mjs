@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { bypassLinky } from '../dist/services/RepostEligibility.js';
+import { createArticleLookup, formatArticlePreview, parseArticleUrl } from '../dist/services/ArticlePreview.js';
 
 /**
  * Stage-one preview control: fetch each provider's HTML the way Discord's crawler would and decide
@@ -10,7 +12,7 @@ import { pathToFileURL } from 'node:url';
 const CRAWLER_UA = 'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)';
 const MAX_BYTES = 512 * 1024;
 const MAX_REDIRECTS = 3;
-const EXPECTATIONS = ['video', 'image', 'text', 'unavailable'];
+const EXPECTATIONS = ['video', 'gif', 'image', 'text', 'unavailable'];
 
 const decode = value => value.replace(/&(amp|lt|gt|quot|#39|#x27);/g, (_, name) =>
   ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': '\'', '#x27': '\'' })[name]);
@@ -66,11 +68,29 @@ async function fetchProvider(url, { fetch: fetchImpl = fetch, timeoutMs = 15_000
  * metadata as this post's preview; `expectationMet` means the corpus author's media expectation also holds.
  */
 export async function assessSource(entry, services, options = {}) {
+  if (bypassLinky(entry.source)) return { source: entry.source, platform: 'suppressed', expect: entry.expect,
+    providers: [], suppressed: true, ok: true };
   const { getProviderCandidates, expectedPreviews, inspectPreviews } = services;
   // Exercise the same share-to-post normalization as automatic and manual fixes.
   const source = services.normalizeMobileLinks
     ? (await services.normalizeMobileLinks(entry.source, ['instagram', 'reddit', 'tiktok', 'facebook'])).content : entry.source;
   const candidates = getProviderCandidates(source);
+  const article = !candidates.length && parseArticleUrl(source);
+  if (article) {
+    const started = Date.now();
+    const lookup = options.articleLookup ?? createArticleLookup({ timeoutMs: options.timeoutMs, ...options.articleOptions,
+      ...(options.fetch ? { connect: (settings, signal) => options.fetch(`https://${settings.hostname}${settings.path}`,
+        { signal, redirect: 'manual', headers: settings.headers }) } : {}) });
+    const prepared = await lookup(article);
+    const embeds = prepared ? formatArticlePreview(prepared) : [];
+    const expected = expectedPreviews(article, article, [], [{ source: article, embeds }]);
+    const satisfied = Boolean(prepared && inspectPreviews(embeds, expected).ok && expected.length);
+    const media = prepared?.image ? 'image' : 'none';
+    const expectationMet = satisfied && (entry.expect === 'text' || entry.expect === 'image' && media === 'image');
+    return { source: entry.source, platform: 'articles', expect: entry.expect, ok: expectationMet,
+      providers: [{ providerId: 'article-metadata', url: article, recognized: true, satisfied, media, expectationMet,
+        status: satisfied ? 200 : 0, ms: Date.now() - started }] };
+  }
   const results = [];
   for (const candidate of candidates) {
     const expected = expectedPreviews(source, candidate.url);
@@ -80,21 +100,25 @@ export async function assessSource(entry, services, options = {}) {
       const response = await fetchProvider(candidate.url, options);
       const embed = embedFromMetadata(readMetadata(response.html), response.url);
       const inspection = inspectPreviews([embed], expected);
-      const media = embed.video ? 'video' : embed.thumbnail ? 'image' : 'none';
-      const expectationMet = entry.expect === 'unavailable' ? !inspection.ok
-        : inspection.ok && (entry.expect === 'video' ? media === 'video' : entry.expect === 'image' ? media !== 'none' : true);
+      // Error cards can name the canonical source instead of the attempted fixer.
+      const canonicalError = services.previewIdentity?.(embed.url) === services.previewIdentity?.(candidate.url) &&
+        inspectPreviews([{ ...embed, url: candidate.url }], expected).providerError;
+      const media = embed.video ? 'video' : /\.gif(?:[?#]|$)/i.test(embed.thumbnail?.url ?? '') ? 'gif' : embed.thumbnail ? 'image' : 'none';
+      const expectationMet = entry.expect === 'unavailable' ? !inspection.ok &&
+        ([404, 410].includes(response.status) || Boolean(inspection.providerError || canonicalError))
+        : inspection.ok && (entry.expect === 'gif' ? ['video', 'gif'].includes(media) : entry.expect === 'video' ? media === 'video' : entry.expect === 'image' ? media !== 'none' : true);
       outcome = { status: response.status, ms: Date.now() - started, recognized: expected.length === 1, satisfied: inspection.ok,
         media, embedUrl: embed.url, expectationMet, ...(response.redirectRejected ? { redirectRejected: true } : {}),
         ...(response.truncated ? { truncated: true } : {}) };
     } catch (error) {
       outcome = { status: 0, ms: Date.now() - started, recognized: expected.length === 1, satisfied: false, media: 'none',
-        expectationMet: entry.expect === 'unavailable', error: error?.name === 'TimeoutError' ? 'timeout' : 'fetch_failed' };
+        expectationMet: false, error: error?.name === 'TimeoutError' ? 'timeout' : 'fetch_failed' };
     }
     results.push({ providerId: candidate.providerId, url: candidate.url, ...outcome });
   }
   return { source: entry.source, platform: candidates[0]?.platform ?? 'unrecognized', expect: entry.expect,
     ...(entry.note ? { note: entry.note } : {}), providers: results,
-    ok: entry.expect === 'unavailable' ? results.every(result => !result.satisfied) : results.some(result => result.expectationMet) };
+    ok: results.length > 0 && (entry.expect === 'unavailable' ? results.every(result => result.expectationMet) : results.some(result => result.expectationMet)) };
 }
 
 export function summarize(assessments, now = new Date()) {
