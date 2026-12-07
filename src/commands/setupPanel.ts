@@ -112,6 +112,7 @@ export function buildSetupPanel(context: PanelContext, config: Config, servers: 
     .addTextDisplayComponents(text('**Posting mode**\n' +
       '**Reply example:** your original link stays; Linky adds an attributed reply with the available preview.\n' +
       '**Replace example:** Linky posts an attributed replacement, checks the preview, then removes your original. If it cannot verify delivery, your original stays.\n' +
+      `**Hide native previews in Reply:** ${effective.replySuppressEmbeds ? 'On' : preferences.replySuppressEmbeds ? 'Off (saved on; requires Reply mode)' : 'Off (default)'}. Use /settings reply_suppress_embeds to change it. Needs Manage Messages; only confirmed single-link replies qualify. The native preview stays hidden after Remove. Linky has no undo; repost with this off for a new preview.\n` +
       '-# Examples only. Original post opens the source; Remove stays with the original sharer.'))
     .addActionRowComponents(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(mode))
     .addTextDisplayComponents(text(`**Platforms** · ${effective.platforms.length} enabled`))
@@ -182,7 +183,7 @@ export async function handleSetupComponent(interaction: SetupComponent, config: 
   if (id === SETUP_ACTIONS.roles && interaction.isRoleSelectMenu()) {
     await interaction.deferUpdate();
     const roleIds = [...new Set(interaction.values)];
-    let valid = roleIds.length <= 25 && roleIds.every(value => DISCORD_ID.exec(value)?.[0] === value) && Boolean(interaction.guild);
+    let valid = roleIds.length <= 25 && roleIds.every(value => value !== interaction.guildId && DISCORD_ID.exec(value)?.[0] === value) && Boolean(interaction.guild);
     try {
       if (valid) {
         const roles = await Promise.all(roleIds.map(value => interaction.guild!.roles.fetch(value, { force: true })));

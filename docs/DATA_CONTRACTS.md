@@ -13,7 +13,7 @@ Optional additive changes increment minor. Removing/renaming fields, changing ty
 ## 3. Entities
 Paths are relative to the settings directory (default `data/`) except configured media/reuse directories. Optional suffix `?` means absent allowed; all other named fields are required in the appropriate representation. Finite enums and detailed validation are owned by linked source parsers. In-memory provider caches, manual/gallery session bindings, reply snapshots and scheduler/provider-health state are not durable entities. Atomic temporary files, quarantines and staging bytes are artifacts rather than additional authority stores.
 
-### ENT-001 — Server preferences (v1.1.0)
+### ENT-001 — Server preferences (v1.2.0)
 System of record: CMP-065 ([source](../src/services/ServerSettings.ts)). File: `servers.json`. Retention: No timed expiry; operator-managed.
 
 | Field | Type | Required | Constraints | Classification | Description |
@@ -22,13 +22,14 @@ System of record: CMP-065 ([source](../src/services/ServerSettings.ts)). File: `
 | enabled | boolean | no | Explicit activation | PII / internal | Owner parser field |
 | mode | enum | no | replace/reply | PII / internal | Owner parser field |
 | platforms | map<boolean> | no | Known platform keys | PII / internal | Owner parser field |
+| replySuppressEmbeds | boolean | no | Absent=off; effective only in Reply mode | PII / internal | Opt-in native-preview hiding after confirmed single-link delivery |
 | translateTweets, replies | boolean | no | Replies absent=off | PII / internal | Owner parser field |
 | channelIds | snowflake[] | no | Unique<=25;empty means none | PII / internal | Owner parser field |
-| excludedRoleIds | snowflake[] | no | Up to 25 input IDs; strict 17-20 digit snowflakes, deduplicated; empty omitted | PII / internal | Guild-owned automatic-preview deny list |
+| excludedRoleIds | snowflake[] | no | Up to 25 input IDs; strict 17-20 digit snowflakes, deduplicated; empty omitted; excludes the guild ID (`@everyone`) | PII / internal | Guild-owned automatic-preview deny list |
 | youtubeDisplay | enum | no | preview/counts/counts-and-comment | PII / internal | Owner parser field |
 | eromeChannels | enum | no | age-restricted/all | PII / internal | Owner parser field |
 
-Serialized shape: Map server snowflake -> legacy boolean or object: enabled?,mode?(replace/reply), platforms?(known-name: boolean), translateTweets?,replies?,channelIds?,youtubeDisplay?(preview/counts/counts-and-comment), eromeChannels?(age-restricted/all), excludedRoleIds?(unique role snowflakes).
+Serialized shape: Map server snowflake -> legacy boolean or object: enabled?,mode?(replace/reply), platforms?(known-name: boolean), translateTweets?,replies?,replySuppressEmbeds?,channelIds?,youtubeDisplay?(preview/counts/counts-and-comment), eromeChannels?(age-restricted/all), excludedRoleIds?(unique role snowflakes).
 
 Recovery/quarantine: Invalid/unreadable fails loading; no quarantine.
 
@@ -68,7 +69,7 @@ Relationships: Independent store; logical joins use validated attempt/asset/reso
 
 Invariants: File presence does not grant current Discord access; only the owner validates/serializes this state.
 
-### ENT-004 — Repost ownership/intents (v1.0.0)
+### ENT-004 — Repost ownership/intents (v1.1.0)
 System of record: CMP-063 ([source](../src/services/RepostRegistry.ts)). File: `reposts.json`. Retention: 30 days by replacement age; cleanup/permission grace rules apply.
 
 | Field | Type | Required | Constraints | Classification | Description |
@@ -76,9 +77,10 @@ System of record: CMP-063 ([source](../src/services/RepostRegistry.ts)). File: `
 | records | object[] | yes | Unique source/replacement | PII / internal | Owner parser field |
 | records[].guildId, channelId, sourceId, replacementId, authorId | snowflake | yes | Valid Discord identity | PII / internal | Owner parser field |
 | records[].mode | enum | yes | reply/replace | PII / internal | Owner parser field |
+| records[].sourceEmbedsSuppressed | true | no | Reply-only; omit when false | PII / internal | Linky-owned source suppression; permits owned refresh regeneration and survives restart |
 | remove, refresh | snowflake[] | yes | Unique referenced replacements; refresh reply-only | PII / internal | Owner parser field |
 
-Serialized shape: records: [guildId, channelId, sourceId, replacementId, authorId snowflakes; mode replace/reply]; remove, refresh unique replacement-id arrays.
+Serialized shape: records: [guildId, channelId, sourceId, replacementId, authorId snowflakes; mode replace/reply; sourceEmbedsSuppressed?: true (reply-only)]; remove, refresh unique replacement-id arrays.
 
 Recovery/quarantine: Malformed authority fails closed; no quarantine.
 
@@ -769,8 +771,10 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | Contract | From → To | Change | Migration | Deprecated until |
 |---|---|---|---|---|
 | ENT-001 | Boolean → preferences | Enablement coexists with options | Read both; sole enabled may serialize boolean | No removal scheduled |
-| ENT-001 | v1.0.0 → v1.1.0 | Optional excludedRoleIds deny list | New readers accept legacy state. Old strict readers reject nonempty role lists: before rollback, disable automatic processing and clear exclusions using the new setup panel (or restore a compatible backup); confirm no excludedRoleIds keys remain. Empty lists serialize without the key. Old images cannot enforce role exclusions; keep automatic processing disabled until the new image returns. | No reader removal scheduled |
+| ENT-001 | v1.1.0 → v1.2.0 | Optional excludedRoleIds deny list | New readers accept legacy state. Old strict readers reject nonempty role lists: before rollback, disable automatic processing and clear exclusions using the new setup panel (or restore a compatible backup); confirm no excludedRoleIds keys remain. Empty lists serialize without the key. Old images cannot enforce role exclusions; keep automatic processing disabled until the new image returns. | No reader removal scheduled |
 | ENT-001 | Retired Instagram choices → caption-free | translateInstagram/instagramPresentation ignored | Read retired keys, drop next save | Already retired |
+| ENT-001 | v1.0.0 -> v1.1.0 | Optional replySuppressEmbeds boolean; absent=off | No load migration; remove field before rollback to older strict readers | No removal scheduled |
+| ENT-004 | v1.0.0 -> v1.1.0 | Optional sourceEmbedsSuppressed: true on Reply records; absent=no ownership | No load migration; remove field before rollback to older strict readers (loses suppressed-source refresh eligibility) | No removal scheduled |
 | ENT-008 | Suffix/card → controls | New preferred output uses buttons | Keep all three cleanup readers | No removal scheduled |
 | ENT-012 | Stored v1 → v2 | Explicit MIME | Infer MP4 v1;read both | No removal scheduled |
 | Regional protocol | Earlier → v3 | Canonical exact representation/one-use claim | Compatible coordinator/workers together; wrong version rejected | No dual-version support promised |

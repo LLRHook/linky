@@ -1544,3 +1544,16 @@ test('manual slash and Apps fixes ignore automatic role exclusions without looki
     assert.deepEqual(f.events.at(-1)!.payload.allowedMentions, { parse: [] });
   }
 });
+
+test('manual slash and context fixes leave source embeds untouched when Reply suppression is enabled', async () => {
+  for (const context of [false, true]) {
+    const f = command(undefined, context), preview = previewChecks(f);
+    let suppressed = 0;
+    Object.assign(f.input.targetMessage, { suppressEmbeds: async () => { suppressed++; } });
+    await execute(f.interaction, config, { ...preview.dependencies,
+      serverPreferences: () => ({ mode: 'reply', replySuppressEmbeds: true }) });
+    assert.equal(suppressed, 0);
+    assert(preview.checks.length > 0);
+    assert.match(f.response.content, /fixupx\.com/);
+  }
+});
