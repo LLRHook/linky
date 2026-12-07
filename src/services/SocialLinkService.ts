@@ -47,7 +47,7 @@ import type { EromeAlbumSessions } from './EromeAlbumSessions';
 import { REWRITE_PLATFORMS, type RewritePlatform } from './LinkConfiguration';
 import { formatLinkRepost, repostControls } from './RepostPresentation';
 import { sourceMentionUsers } from './SourceMentions';
-import type { MobileShareLinkNormalizer } from './MobileShareLinks';
+import { hasMobileShareLinks, type MobileShareLinkNormalizer } from './MobileShareLinks';
 import { findArticleLinks, type ArticleLookup } from './ArticlePreview';
 import { ARTICLE_MIXED_GUIDANCE, articleAttachments, articleEmbeds, fitArticleFiles, hasMixedArticleLinks,
   articleVideoComponents, isArticleVideo, messageHasArticleVideo, prepareArticlePosts } from './ArticlePosts';
@@ -167,7 +167,8 @@ export function createLinkRepostHandler(
       const communityLinks = activePlatforms.includes('youtube') ? findYouTubeCommunityLinks(inputContent, 6) : [];
       const articleLinks = activePlatforms.includes('articles') && lookupArticle ? findArticleLinks(inputContent, 4) : [];
       if (articleLinks.length > 3) return;
-      if (rewritten === inputContent && !youtubeLinks.length && !communityLinks.length && !articleLinks.length && !eromeSource && !normalizeMobileLinks) return;
+      if (rewritten === inputContent && !youtubeLinks.length && !communityLinks.length && !articleLinks.length && !eromeSource &&
+          !hasMobileShareLinks(inputContent, activePlatforms)) return;
       if (!mixedCommunity && (communityLinks.length > 5 || communityLinks.length && !lookupYouTubeCommunity)) return;
       const delivery = createDeliveryAttempt({ requesterId: message.author.id, channelId, guildId: message.guildId,
         mode: 'automatic', platform: deliveryPlatform(inputContent) }, diagnostics,
@@ -191,7 +192,7 @@ export function createLinkRepostHandler(
           Boolean(translateTweet) && preferences.translateTweets !== false)
         : { blocked: false, sensitivity: new Map(), lookupTweet: undefined, translateTweet: undefined };
       // Keep the complete source, including attachments, before any media fetch, publication or fallback.
-      if (tweetDelivery.blocked) return;
+      if (tweetDelivery.blocked) { delivery.discard(); return; }
       if (normalizeMobileLinks && !mixedCommunity) {
         inputContent = (await normalizeMobileLinks(inputContent, activePlatforms, signal)).content;
         if (!enabled() || !canCopy(message) || bypassLinky(message.content) || sourceVersion(message) !== version) {

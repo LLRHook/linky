@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
-import { afterEach, test } from 'node:test';
+import { afterEach, test, type TestContext } from 'node:test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DeliveryDiagnostics, type DeliveryRecord } from '../src/services/DeliveryDiagnostics';
 import {
   Attachment,
   AttachmentBuilder,
@@ -24,7 +28,7 @@ import {
   rewriteSocialLinks,
 } from '../src/services/SocialLinkService';
 
-import { fetchTweetStatus, type TweetTranslation } from '../src/services/TweetTranslation';
+import { createTweetLookup, fetchTweetStatus, type TweetTranslation } from '../src/services/TweetTranslation';
 import type { ServerPreferences } from '../src/services/ServerSettings';
 import { mapLinks } from '../src/services/LinkTokens';
 import { parseProviderUrl } from '../src/services/SocialProviders';
@@ -368,6 +372,84 @@ function fixture(translateTweet?: (statusId: string) => Promise<TweetTranslation
   return { source, replacement, handler, log, logs, permissions, events, sent, referenceLookup,
     run: () => handler(source as unknown as Message) };
 }
+
+async function recordedDiagnostics(t: TestContext) {
+  const dir = await mkdtemp(join(tmpdir(), 'linky-sensitivity-'));
+  const archived: unknown[] = [], writes: { attempts: DeliveryRecord[] }[] = [];
+  const diagnostics = new DeliveryDiagnostics({ path: join(dir, 'diagnostics.json'),
+    archive: { record: value => { archived.push(structuredClone(value)); return true; } },
+    write: async (_path, value) => { writes.push(JSON.parse(value)); } });
+  await diagnostics.ready;
+  const begin = t.mock.method(diagnostics, 'begin');
+  t.after(async () => { await diagnostics.close(); await rm(dir, { recursive: true, force: true }); });
+  return { diagnostics, begin, archived, writes };
+}
+
+test('plain and unsupported messages skip diagnostics, archives and warnings in normal and restricted Replace channels', async t => {
+  for (const restricted of [false, true]) for (const content of ['Just chatting.', 'https://x.com/public https://example.test/unrelated']) {
+    const f = fixture(), d = await recordedDiagnostics(t);
+    f.source.content = content;
+    if (restricted) f.permissions.remove(PermissionFlagsBits.ManageMessages);
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+      serverPreferences: () => ({ mode: 'replace' }), diagnostics: d.diagnostics,
+      normalizeMobileLinks: forbid('no mobile resolution for plain or unsupported messages'),
+    })(f.source as unknown as Message);
+    await d.diagnostics.flush();
+    assert.equal(d.begin.mock.callCount(), 0, `${restricted}: ${content}`);
+    assert.deepEqual(d.archived, []);
+    assert.deepEqual(d.writes, []);
+    assert.deepEqual(f.logs, []);
+    assert.deepEqual(f.sent, []);
+    assert(!f.events.includes('delete original'));
+  }
+});
+
+test('nine X links check every status without overflowing the lookup pool and retain a sensitive ninth source', async () => {
+  const f = fixture(), ids = Array.from({ length: 9 }, (_, i) => String(i + 1));
+  f.source.content = ids.map(id => `https://x.com/public/status/${id}`).join(' ');
+  const requested: string[] = [], checked: string[] = [];
+  let active = 0, peak = 0;
+  const lookup = createTweetLookup(async url => {
+    const id = String(url).split('/').at(-1)!;
+    requested.push(id);
+    peak = Math.max(peak, ++active);
+    // Hold each request through a turn so unbounded preparation reaches the real eight-flight cap.
+    await new Promise<void>(resolve => setImmediate(resolve));
+    active--;
+    return new Response(JSON.stringify({ code: 200, status: { possibly_sensitive: id === '9' } }));
+  });
+  await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+    lookupTweetStatus: async (id, options) => {
+      const status = await lookup(id, options);
+      checked.push(id);
+      return status;
+    },
+    verifyPreview: forbid('sensitive ninth status must prevent publication and fallback'),
+  })(f.source as unknown as Message);
+  assert.deepEqual([...requested].sort(), ids);
+  assert.deepEqual([...checked].sort(), ids);
+  assert(peak <= 4, `per-delivery lookup concurrency was ${peak}`);
+  assert.deepEqual(f.sent, []);
+  assert(!f.events.includes('delete original'));
+  assert.deepEqual(f.logs, []);
+});
+
+test('withheld sensitive X posts discard diagnostics without cancelled archive outcomes', async t => {
+  const f = fixture(), d = await recordedDiagnostics(t);
+  await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+    diagnostics: d.diagnostics,
+    lookupTweetStatus: async () => ({ post: null, translation: null, sensitivity: 'sensitive' }),
+    verifyPreview: forbid('withheld posts must not publish'),
+  })(f.source as unknown as Message);
+  await d.diagnostics.flush();
+  assert.equal(d.begin.mock.callCount(), 1, 'exercise a real persisted diagnostic attempt');
+  assert.deepEqual(d.archived, [], 'intentional withholding is not a cancelled delivery');
+  assert(d.writes.length > 0);
+  assert(d.writes.every(write => write.attempts.every(record => record.outcome !== 'cancelled')));
+  assert.deepEqual(d.writes.at(-1)!.attempts, [], 'discard removes the unfinished diagnostic record');
+  assert.deepEqual(f.sent, []);
+  assert(!f.events.includes('delete original'));
+});
 
 test('positive X labels keep automatic Replace, Reply and explicit Retry sources without publishing or fetching media', async () => {
   for (const retry of [false, true]) for (const mode of ['replace', 'reply'] as const) {

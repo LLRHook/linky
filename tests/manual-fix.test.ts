@@ -157,6 +157,46 @@ test('source-sensitive manual X requests return only quiet original links in ser
   }
 });
 
+test('mobile-share deduplication checks the sensitive X post entering the final manual delivery window', async () => {
+  for (const context of [false, true]) for (const guild of [false, true]) {
+    const shares = ['https://vm.tiktok.com/shareA', 'https://vm.tiktok.com/shareB'];
+    const canonical = 'https://www.tiktok.com/@public/video/123456789';
+    const clear = 'https://x.com/public/status/1', sensitive = 'https://x.com/public/status/2';
+    const f = command([...shares, clear, sensitive].join(' '), context);
+    f.input.guildId = guild ? 'guild' : null;
+    const checked: string[] = [], unwanted: string[] = [];
+    const forbid = (name: string) => async (): Promise<never> => { unwanted.push(name); throw new Error(name); };
+    let normalized = 0;
+    await execute(f.interaction, config, {
+      lookupTweetStatus: (id, options) => {
+        checked.push(id);
+        return fetchTweetStatus(id, options, async () => new Response(JSON.stringify({
+          code: 200, status: { possibly_sensitive: id === '2' },
+        })));
+      },
+      normalizeMobileLinks: async (content, platforms) => {
+        normalized++;
+        assert.deepEqual(checked, ['1'], 'check the initial X link before resolving shares');
+        assert(platforms.includes('tiktok'));
+        return { content: content.replace(shares[0], canonical).replace(shares[1], canonical), originals: new Map() };
+      },
+      probeMedia: forbid('no media for a sensitive final delivery'),
+      verifyPreview: forbid('no publication or native fallback for a sensitive final delivery'),
+    });
+    assert.equal(normalized, 1);
+    assert.deepEqual(checked, ['1', '2'], 'check newly admitted IDs and reuse the original snapshot');
+    assert.deepEqual(unwanted, []);
+    const edits = f.events.filter(event => event.name === 'edit').map(event => event.payload as any);
+    assert.equal(edits.length, 1, 'withhold before any preview publication');
+    assert.match(edits[0].content, /withheld the preview/);
+    assert(edits[0].content.includes(`<${sensitive}>`));
+    assert.equal(edits[0].flags, MessageFlags.SuppressEmbeds);
+    assert.deepEqual(edits[0].allowedMentions, { parse: [], repliedUser: false });
+    for (const field of ['embeds', 'components', 'attachments']) assert.deepEqual(edits[0][field], []);
+    assert(!JSON.stringify(edits).includes('fixupx.com'));
+  }
+});
+
 test('clear and unknown manual X requests preserve native alternate recovery for both commands', async () => {
   for (const context of [false, true]) for (const sensitivity of ['clear', 'unknown'] as const) {
     const f = command('https://x.com/public/status/20', context);

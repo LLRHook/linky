@@ -76,6 +76,30 @@ test('a positive alternate label wins and the delivery snapshot cannot be overwr
   assert.deepEqual([posts, translations], [1, 1]);
 });
 
+test('extending a delivery checks only new IDs and retains prior posts, translations and sticky sensitive labels', async () => {
+  for (const sensitivity of ['sensitive', 'clear', 'unknown'] as const) {
+    const original = await prepareTweetDelivery(source, {
+      lookupTweetStatus: async () => ({ post: { ...tweet, sensitivity }, translation: { ...tweet, text: 'English translation', sensitivity }, sensitivity }),
+    }, true);
+    const checked: string[] = [];
+    const extended = await prepareTweetDelivery('https://x.com/alias/status/20 https://x.com/public/status/21', {
+      lookupTweetStatus: async id => {
+        checked.push(id);
+        return { post: { ...tweet, text: 'New post', sensitivity: 'clear' }, translation: null, sensitivity: 'clear' };
+      },
+    }, true, original);
+    assert.deepEqual(checked, ['21'], 'never reread a checked ID with a potentially conflicting label');
+    assert.equal(extended.sensitivity.get('20'), sensitivity);
+    assert.equal(extended.sensitivity.get('21'), 'clear');
+    assert.equal(original.sensitivity.size, 1, 'extending must not mutate the earlier snapshot');
+    assert.deepEqual(extended.sourceUrls, [source, 'https://x.com/alias/status/20', 'https://x.com/public/status/21']);
+    assert.equal(extended.blocked, sensitivity === 'sensitive');
+    assert.equal((await extended.lookupTweet!('20'))?.text ?? null, sensitivity === 'sensitive' ? null : tweet.text);
+    assert.equal((await extended.translateTweet!('20'))?.text ?? null, sensitivity === 'sensitive' ? null : 'English translation');
+    assert.equal((await extended.lookupTweet!('21'))?.text ?? null, sensitivity === 'sensitive' ? null : 'New post');
+  }
+});
+
 test('hidden X URLs never trigger a label lookup and unknown remains explicit in fallback expectations', async () => {
   const hidden = `||${source}|| <${source}> \`${source}\` https://x.com.evil.test/public/status/20`;
   const prepared = await prepareTweetDelivery(hidden, { lookupTweetStatus: async () => assert.fail('hidden or untrusted lookup') }, true);
