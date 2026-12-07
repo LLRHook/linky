@@ -48,6 +48,8 @@ test('missing, partial, wrong-user and cross-guild members cannot verify an auth
 test('failed and expired member requests fail safe, including a late response after timeout', async t => {
   const rejected = { id: SERVER, members: { fetch: async () => { throw new Error('missing access'); } } };
   assert.equal(await roleExclusion(rejected as unknown as Guild, USER, [ROLE]), 'unknown');
+  const departed = { id: SERVER, members: { fetch: async () => { throw Object.assign(new Error('Unknown Member'), { code: 10007 }); } } };
+  assert.equal(await roleExclusion(departed as unknown as Guild, USER, [ROLE]), 'absent');
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const f = membership();
   let finish!: (member: typeof f.member) => void;

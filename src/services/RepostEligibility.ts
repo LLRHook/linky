@@ -34,7 +34,7 @@ export function sourceVersion(message: Message): string {
   });
 }
 
-export type RoleExclusion = 'allowed' | 'excluded' | 'unknown';
+export type RoleExclusion = 'allowed' | 'excluded' | 'absent' | 'unknown';
 
 /** Only a member from the current Gateway event is fresh enough to skip the initial REST check.
  * Cached members from old messages, edits and catch-up are not membership evidence. A destructive
@@ -54,7 +54,9 @@ export async function roleExclusion(guild: Guild | null | undefined, userId: str
         guild.members.fetch({ user: userId, force: true, cache: false }),
         new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 5_000); timer.unref(); }),
       ]);
-    } catch { return 'unknown'; }
+    } catch (err) {
+      return typeof err === 'object' && err !== null && 'code' in err && err.code === 10007 ? 'absent' : 'unknown';
+    }
     finally { clearTimeout(timer); }
   }
   if (!verified(member)) return 'unknown';
