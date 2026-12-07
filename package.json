@@ -28,6 +28,7 @@
     "check:workers": "tsc --project tsconfig.worker.json",
     "validate": "node ops/validate.mjs",
     "report:deliveries": "node ops/delivery-archive-report.mjs",
+    "report:support": "node ops/preview-support-report.mjs",
     "check:embeds": "node ops/preview-embed-check.mjs",
     "check:providers": "node ops/provider-metadata-check.mjs",
     "pretest": "node -e \"require('node:fs').mkdirSync('.vv', { recursive: true })\"",
