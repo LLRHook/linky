@@ -251,3 +251,231 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Bump:** patch
 - **Status:** open
 - **Cross-ref:** BUG-1796076300
+
+### [FEAT-1796648644] Qualify an independent Instagram preview fallback
+- [ ] **Priority:** high
+- **Area:** instagram, providers, reliability
+- **File(s):** src/services/InstagramPresentation.ts, src/services/PreviewRecovery.ts, src/commands/fix.ts, docs/provider-checks.md, ops/preview-corpus.json
+- **Req:** none (competitive gap in recovery coverage)
+- **Depends on:** none (competitive review)
+- **UI:** Existing Retry preview and /diagnose with new Instagram recovery evidence when qualified.
+- **Why:** Embed Fixer lists several Instagram providers. Linky currently has one verified Instagram provider. The November 18 incident recorded 0 of 29 finalized Instagram attempts confirmed over two UTC days during the earlier provider failure and alternate-format incompatibility. That historical window demonstrates the failure mode. Evidence: docs/competitive-research-2026-12-07.md and docs/provider-checks.md.
+- **Approach:** Qualify one independently maintained candidate against OGInstagram on the same public single-photo, Reel and mixed-carousel samples. Use the existing approved transport and delivery budget. Enable fallback only for media shapes where tests prove equivalent caption-free display, full required media and exact post identity. Record a defer result if no candidate clears those checks.
+- **Library / dependency notes:** Prefer existing preview confirmation and recovery code. A different hostname on the same implementation is an alias. Verify operator reachability, content attribution, provider data and terms before selecting it. Do not introduce credentialed scraping or archive retention.
+- **Acceptance criteria:**
+  - Record dated, per-shape primary and candidate results from the bot network and an authorized Discord desktop and mobile trial. Distinguish recognition, confirmed loading and actual playback. Report tried/confirmed counts for this corpus and mark untested shapes separately.
+  - A qualified fallback provides attributable, caption-free media for the exact post, honours existing limits, and never authorizes source removal for a partial gallery, wrong post, late stale provider response or missing playback metadata on a known video.
+  - If no eligible provider works, record the tested candidates and reason to defer and keep existing Retry behavior. A small controlled corpus makes no comparative uptime claim.
+- **Test plan:** Use stale/wrong-post, mixed carousel order, provider refusal, time budget, no-alternate and permission/setting change fixtures. Use the existing corpus or a narrow authorized harness for device playback and whole-gallery evidence.
+- **Out of scope:** Adding multiple candidates at once, changing caption policy, automatic preference changes from a single unavailable post, additional platform fallbacks.
+- **Bump:** minor
+- **Status:** open
+
+### [FEAT-1796648645] Hide duplicate native previews in opt-in Reply mode
+- [ ] **Priority:** high
+- **Area:** discord, delivery, settings
+- **File(s):** src/services/SocialLinkService.ts, src/services/RepostRegistry.ts, src/commands/settings.ts, src/commands/diagnose.ts
+- **Req:** none (new Reply-mode behavior)
+- **Depends on:** none (competitive review)
+- **UI:** Private Manage Server setting and effective /diagnose guidance.
+- **Why:** Reply mode preserves the source but can leave the broken or redundant Discord preview visible. FixTweetBot, FixEmbed and unfurl offer source-preview suppression. This fixes clutter on Linky's existing providers and gives communities a stronger reason to choose Reply over deleting the source. Evidence: docs/competitive-research-2026-12-07.md.
+- **Approach:** Add an off-by-default Reply option for a single supported link in an otherwise eligible human message. After the matching reply is confirmed and current source and settings are rechecked, ask Discord to suppress the native embed in place. Never delete the source. Explain whether the native preview remains hidden when the Linky reply is removed and document any client-supported restoration after verifying it.
+- **Library / dependency notes:** Reuse delivery confirmation and Discord's existing suppression flag. Set only the supported flag with the required channel permission, preserving other source flags. Keep the ordinary Reply result if Discord refuses. Suppression retry or restoration needs explicit evidence of safe ownership before future support.
+- **Acceptance criteria:**
+  - A successful enabled reply suppresses one native preview while leaving the source content, attachments and ID intact. Existing Reply remains the default behavior.
+  - No suppression occurs for unconfirmed replies, multi-link posts, existing user suppression, edit or permission races, manual fixes, retries, excluded members or disabled policy.
+  - A missing permission or failed edit leaves the source and posted reply intact. Diagnose shows the effective setting and permission. Source updates caused by Linky do not generate loops or remove the confirmed reply.
+- **Test plan:** Automatic-path fixtures for confirmation, rejection, source edits, flags, permission loss, duplicate message events and remove behavior. Test native suppression, reply persistence and what restoration Discord actually offers in an authorized test channel.
+- **Out of scope:** Global rollout, source deletion, undoing user moderation or suppressing unrelated previews.
+- **Bump:** minor
+- **Status:** open
+
+### [FEAT-1796648646] Pilot public Threads post previews
+- [ ] **Priority:** high
+- **Area:** social, providers, setup
+- **File(s):** src/services/LinkConfiguration.ts, src/services/LinkTokens.ts, src/services/SocialLinkService.ts, src/commands/settings.ts, ops/preview-corpus.json
+- **Req:** none (proposed capability from the December 2026 competitive review)
+- **Depends on:** none (competitive review)
+- **UI:** Independent Threads toggle with /fix, context action, automatic Reply/Replace and /diagnose support.
+- **Why:** FixTweetBot, Embed Fixer, FixEmbed and unfurl all document Threads support. Linky has no Threads-specific post recognizer or delivery route. Generic article metadata may appear on some URLs without giving Threads post parity. Evidence: docs/competitive-research-2026-12-07.md.
+- **Approach:** Start with signed-out public text and single-image post permalinks from threads.com and threads.net. Canonicalize the exact account/post route. Compare Meta's documented oEmbed response shape and use permissions against a vetted Threads provider before selecting the path. Use Linky's confirmation, original link, source retention and timeout policy. Keep the pilot disabled until the provider and client evidence are recorded.
+- **Library / dependency notes:** Meta documents oEmbed HTML for web embedding. Treat it as input for evaluation and never render or execute its scripts in Discord. Any third-party route needs reviewed terms, data flow and maintained availability. Use bounded, cookie-free requests.
+- **Acceptance criteria:**
+  - A public text post and a public single-image post from both host forms generate one attributed preview with the original link in enabled contexts. Supported examples render on desktop and mobile Discord.
+  - Profile, private, deleted, unsupported media-only and unknown share URLs remain available as the source. Malformed, unrelated or failed responses cannot authorize source removal.
+  - The separate setting and diagnose distinguish disabled, unsupported and unconfirmed. Existing platform controls, opt-outs and Reply/Replace invariants hold.
+- **Test plan:** Recognition, URL canonicalization, provider identity, rejection, dedupe, permissions, setting and rollback fixtures. Record dated desktop and mobile evidence by sample and case, including a failure control.
+- **Out of scope:** Threads replies, claims of video/carousel parity, profiles, private posts, automatic expansion of unknown shortened URLs.
+- **Bump:** minor
+- **Status:** open
+
+### [FEAT-1796648647] Respect provider-marked sensitive media in X previews
+- [ ] **Priority:** high
+- **Area:** social, media, safety
+- **File(s):** src/services/TweetTranslation.ts, src/services/TweetPanel.ts, src/services/SocialLinkService.ts, src/commands/fix.ts, src/services/PreviewRecovery.ts
+- **Req:** none (proposed capability from the December 2026 competitive review)
+- **Depends on:** none (competitive review)
+- **UI:** Quiet source-only result where Linky confirms a sensitive X post.
+- **Why:** FixEmbed documents separate source-sensitive and spoiler settings. Embed Fixer checks X and Pixiv content flags. Linky already skips Discord-spoiler URLs and applies provider-specific rules to X replies, Truth Social and Bluesky. The X top-level lookup, panel and fallback need one consistent decision when sensitivity is positively known. Evidence: docs/competitive-research-2026-12-07.md.
+- **Approach:** Carry an explicit X sensitivity result from metadata through automatic previews, manual fixes and recovery. A positive source label blocks Linky from showing the affected post's text, thumbnails or media even if another adapter could render it. Retain the source and use a non-unfurling original link if the requested manual action needs a result. Document providers and paths that do not expose labels.
+- **Library / dependency notes:** Use a provider label only where supported by its actual contract. Distinguish known sensitive, known clear and unknown. Preserve existing behavior for unknown data while making the coverage boundary explicit. No content classifier.
+- **Acceptance criteria:**
+  - A positive source label blocks copied X captions and media on automatic, manual and Retry paths and prevents Replace from deleting the source.
+  - A conflicting alternate or a later fallback cannot override a positive label for the same delivery. Clear and unknown fixtures follow their documented policies and unknown is never presented as verified safe.
+  - Existing Discord spoiler handling and independent reply/Truth Social/Bluesky rules still pass.
+- **Test plan:** Fixture positive/clear/missing/conflicting labels across all normal X entry points and verify no untrusted URL gets a new fetch or preview when blocked. Use synthetic labeled media in client checks.
+- **Out of scope:** Universal moderation, sensitive-content detection without source labels, age-gate bypass or a permission to reveal sensitive media.
+- **Bump:** minor
+- **Status:** open
+
+### [FEAT-1796648648] Add per-server role exclusions for automatic previews
+- [ ] **Priority:** med
+- **Area:** settings, server scope
+- **File(s):** src/commands/settings.ts, src/commands/setupPanel.ts, src/commands/diagnose.ts, src/services/SocialLinkService.ts, src/bot.ts
+- **Req:** none (proposed capability from the December 2026 competitive review)
+- **Depends on:** none (competitive review)
+- **UI:** Private Manage Server role selector and effective diagnostic explanation.
+- **Why:** FixTweetBot advertises member and role filters, and Embed Fixer exposes role exclusions. Linky admins can select channels and platforms, while individual members can opt out themselves. Admins cannot spare a role without turning automatic previews off for its channels. Evidence: docs/competitive-research-2026-12-07.md.
+- **Approach:** Add a bounded guild-owned deny list of role IDs for automatic processing. Evaluate it alongside server, channel, platform and personal preferences, including before cleanup in an in-flight attempt. Explicit /fix and other intentional manual actions retain their current behavior.
+- **Library / dependency notes:** Reuse guild preferences and Discord role selectors. Store only the selected server role IDs. Read the author member only in configured scopes and prefer existing Gateway data. With exclusions enabled, leave the source when role membership cannot be verified.
+- **Acceptance criteria:**
+  - Manage Server users can add and remove valid guild roles. Invalid or cross-guild roles cannot be saved and deleted roles do not exclude others.
+  - An excluded member's post stays untouched in governed channels and inherited threads, including a role change before delete. Unexcluded members and existing stored configurations retain their behavior.
+  - An expired or unavailable membership check cannot lead to destructive replacement. /diagnose shows effective exclusion for the invoking user without listing another user's roles.
+- **Test plan:** Unit fixtures for role/config precedence, restart, thread inheritance, stale or missing member state, permission loss and edit/delete races. Check manual behavior and default compatibility.
+- **Out of scope:** Role allowlists, per-member admin lists, arbitrary keyword rules or bypassing moderator exclusions on automatic retries.
+- **Bump:** minor
+- **Status:** open
+
+### [FEAT-1796648649] Publish dated preview support observations
+- [ ] **Priority:** med
+- **Area:** providers, support, ops
+- **File(s):** ops/preview-corpus.json, docs/provider-checks.md, README.md
+- **Req:** none (proposed capability from the December 2026 competitive review)
+- **Depends on:** FEAT-1790270880
+- **UI:** Public, read-only support table linked from the README.
+- **Why:** FixEmbed provides /status. Linky already has /diagnose, Detail traces, controlled provider checks and a private operator report. The missing surface is public, dated evidence of which advertised post shapes were recently seen working. Evidence: docs/competitive-research-2026-12-07.md.
+- **Approach:** Publish a static operator-reviewed snapshot from the existing corpus, with stage-specific results per provider and post shape. Begin with X, Instagram, TikTok and Reddit. Mark recognition, metadata, Discord confirmation and actual client playback separately; show counts, coverage and freshness rather than inferring an outage or uptime.
+- **Library / dependency notes:** Reuse corpus work in FEAT-1790270880. No new public telemetry or automated publishing. Use only public or synthetic sample labels and define a review window in the runbook.
+- **Acceptance criteria:**
+  - Each row includes date, stage, provider, supported shape, observations attempted/observed and client when relevant. Exclude server identifiers, customer URLs, raw delivery records and quotas from public output.
+  - Missing or expired observations say Unknown with the last date when available. Partial runs identify missing clients or stages without an overall green badge.
+  - A metadata success, single failure or unauthenticated probe cannot claim playback, percentage uptime or a provider-wide outage.
+- **Test plan:** Fixture fresh, stale, zero, partial and failed input; check public output for private identifiers and misleading stage labels. Review one dated snapshot against the raw controlled results.
+- **Out of scope:** Public real-time status dashboard, synthetic production SLA, per-customer analytics or exposing the operator log.
+- **Bump:** minor
+- **Status:** open
+
+### [FEAT-1796648650] Pilot order-preserving public Pixiv artwork previews
+- [ ] **Priority:** med
+- **Area:** social, providers, media
+- **File(s):** src/services/LinkConfiguration.ts, src/services/LinkTokens.ts, src/services/SocialLinkService.ts, src/commands/diagnose.ts
+- **Req:** none (proposed capability from the December 2026 competitive review)
+- **Depends on:** none (competitive review)
+- **UI:** Independent Pixiv setting, /fix and supported /diagnose results.
+- **Why:** Pixiv is documented by FixTweetBot, Embed Fixer, FixEmbed and unfurl. Phixiv offers indexed artwork pages, showing why a single thumbnail is not equivalent for art communities. Linky has no dedicated Pixiv route. Evidence: docs/competitive-research-2026-12-07.md.
+- **Approach:** Pilot public, positively eligible static artworks with the artist name, original link and ordered images up to Discord's gallery limit. Use an approved signed-out provider if it supplies reliable artwork identity and rating. Show an explicit partial gallery count if excess images remain, and retain the source for partial or failed delivery.
+- **Library / dependency notes:** Use a reviewed metadata contract and media allowlist. Require public eligibility and a verified non-restricted rating. Unknown, restricted, deleted and consent-limited results remain source-only. No cookies or account scraping.
+- **Acceptance criteria:**
+  - Public single and multi-image fixtures render with artist credit in source order. Canonical and language-prefixed artwork paths match the exact post.
+  - Deleted, unverified-rating, restricted and over-limit results never remove the source. A count, if shown, is images shown/available for this artwork and is omitted when unavailable.
+  - Private, unsupported, partial and failed cases have a clear diagnostic and produce no unapproved media requests.
+- **Test plan:** Fixtures for artwork ID, language prefixes, ordered galleries, media origin, rating, unavailable posts and limits. Record authorized desktop/mobile image rendering for a public single and multi-image artwork.
+- **Out of scope:** Ugoira and animation, profiles, collections, novels, sensitive media, exhaustive provider coverage.
+- **Bump:** minor
+- **Status:** open
+
+### [FEAT-1796648651] Pilot a private media-only action for existing providers
+- [ ] **Priority:** med
+- **Area:** manual, media, privacy
+- **File(s):** src/commands/fix.ts, src/commands/fixMedia.ts, src/services/InstagramPost.ts, src/services/BlueskyPost.ts, src/services/AttachmentLimits.ts
+- **Req:** none (proposed capability from the December 2026 competitive review)
+- **Depends on:** none (competitive review)
+- **UI:** Add an explicit private media action to the existing manual flow.
+- **Why:** Embed Fixer offers right-click extraction, QuickVids offers a private result and grabby supports on-demand media uploads. Linky's author-and-media cards and private /fix already cover previewing. A single deliberate action to get just the media as files is the gap. Evidence: docs/competitive-research-2026-12-07.md.
+- **Approach:** Pilot a private manual action for one recognized static-image Instagram or Bluesky post using the current structured providers and approved media origins. Return eligible images in source order with a separately labelled original link. Keep the request private in every install context and handle case-specific failures without a public follow-up.
+- **Library / dependency notes:** Reuse attachment limits, allowlists and bounded preparation. Evaluate the provider's redistribution permissions before enabling. Use no new downloader, credentials, public cache or new hosted media retention.
+- **Acceptance criteria:**
+  - Private authorized action returns only bounded image files plus an original-post link, preserves order and leaves the source intact.
+  - Missing confirmation, sensitive content, unknown domains, oversized files and download timeouts give private outcomes. No automatic post or public upload occurs.
+  - Users can predict which platforms and media types are supported before using the action. Existing /fix retains its presentation and ownership.
+- **Test plan:** Automatic path exclusion, private guild/DM/user-install response fixtures, allowed media origins, oversize/cancel, not available and no public fallback. Verify file access and Discord-client behavior with a permitted test image.
+- **Out of scope:** Arbitrary URLs, cookies, animated/video extraction, changing existing cards, bulk downloading, persistent backups.
+- **Bump:** minor
+- **Status:** open
+
+### [FEAT-1796648652] Pilot one non-English X translation target
+- [ ] **Priority:** med
+- **Area:** social, localization, settings
+- **File(s):** src/services/TweetTranslation.ts, src/commands/settings.ts, src/commands/diagnose.ts, docs/product-roadmap.md
+- **Req:** none (proposed capability from the December 2026 competitive review)
+- **Depends on:** none (competitive review)
+- **UI:** Private opt-in target setting for one locale in pilot guilds.
+- **Why:** FxEmbed documents language-code translations, and Embed Fixer exposes a target-language choice. Linky currently translates non-English X posts into English when enabled. This turns the already planned roadmap item into a testable ticket. Evidence: docs/competitive-research-2026-12-07.md.
+- **Approach:** Use voluntary pilot feedback to choose a single target supported by the existing translation provider. Preserve the boolean English/off behavior on existing installs and keep all pilot changes opt-in. Ensure the target is part of cache identity. Explain unavailable translation without hiding the original preview.
+- **Library / dependency notes:** Use existing translation transport and limits. Document supported source/target combinations and verified provider behavior before the pilot. No new translation vendor.
+- **Acceptance criteria:**
+  - Requests for different targets never reuse the wrong cached result and English remains the default for existing English-enabled guilds.
+  - Same-locale, quota exhaustion, provider refusal, unsupported script and missing content cases retain the original card. The UI describes the supported target, not a global localization option.
+  - The pilot records requesting communities, language chosen, dated translation samples, and unsupported or unclear results without saving customer content.
+- **Test plan:** Deterministic fixtures for locale alias normalization, caching, timeouts, provider failures and attribution. Review public test text and scripts with a fluent pilot participant.
+- **Out of scope:** Full UI localization, automatic locale inference, OCR, audio or comment translation.
+- **Bump:** minor
+- **Status:** open
+
+### [FEAT-1796648653] Pilot public Mastodon status previews on known instances
+- [ ] **Priority:** med
+- **Area:** social, federation, providers
+- **File(s):** src/services/LinkConfiguration.ts, src/services/ArticlePreview.ts, src/services/TruthSocial.ts, src/commands/diagnose.ts
+- **Req:** none (proposed capability from the December 2026 competitive review)
+- **Depends on:** none (competitive review)
+- **UI:** Treat supported instance URLs as Mastodon posts and expose eligibility in /diagnose.
+- **Why:** FixTweetBot and unfurl advertise Mastodon. A public Discord-bot user report specifically asks for Mastodon instance re-uploads. Linky has a Truth Social-specific status adapter and generic metadata previews, but no general Mastodon status route. Evidence: docs/competitive-research-2026-12-07.md.
+- **Approach:** Start on one or two named public Mastodon instances. Fetch the instance's documented status endpoint without user tokens, validate status ID and canonical URL and use Linky's authored-block pipeline for public text and eligible image posts. Refuse to transclude content warnings or sensitive media. Keep the list operator-managed and explicit in help.
+- **Library / dependency notes:** Reuse bounded public HTTPS and sanitation from authored previews; verify origin independently of user input. Mastodon Status fields describe visibility, sensitivity and content warnings. CDN decisions stay instance-scoped.
+- **Acceptance criteria:**
+  - Two public examples of the chosen shapes show author handle, attribution, approved media and original permalink on supported instances. Public-only visibility policy is tested.
+  - Unlisted, private, direct, sensitive, deleted and content-warning statuses stay source-only, with no text or media copied into Discord. Instance-block, redirect and ID-mismatch cases keep the source.
+  - Unknown instance hosts do not become Mastodon API targets. Generic article behavior and Truth Social routing remain independently covered.
+- **Test plan:** Injected status and media fixtures for each visibility state, exact origin identity, redirects and labels. Record signed-out first-party sample reachability and client confirmation.
+- **Out of scope:** Federation discovery, arbitrary instances on the hosted bot, private posts, forwarding boosts, threading, audio and video.
+- **Bump:** minor
+- **Status:** open
+
+### [FEAT-1796648654] Evaluate a bounded self-hosted rewrite registry
+- [ ] **Priority:** low
+- **Area:** self-hosting, providers, configuration
+- **File(s):** docs/self-hosting.md, src/services/LinkConfiguration.ts, src/services/LinkTokens.ts
+- **Req:** none (proposed capability from the December 2026 competitive review)
+- **Depends on:** none (competitive review)
+- **UI:** Feasibility design for operator-only config and local validation.
+- **Why:** The public unfurl core and grabby expose rewrite configuration for self-hosters, and FixTweetBot lists custom sites. Linky operators can choose compiled-in platforms. The product roadmap already defers arbitrary fixer endpoints, so this ticket tests a narrow alternative without committing to a rollout. Evidence: docs/competitive-research-2026-12-07.md.
+- **Approach:** Design a fixed source-host to approved destination-host mapping for exact HTTPS post patterns. Assess whether two documented rewrite pairs can reuse Linky's URL safety, output identity and source retention. Produce a go/defer outcome with tradeoffs from fixtures or a local test harness.
+- **Library / dependency notes:** Potential file-based operator config only. Treat configured values as untrusted, keep provider endpoints explicit and avoid new proxy fetching or arbitrary network destinations. Default to the existing built-in rules.
+- **Acceptance criteria:**
+  - Deliver a short design and reproducible fixtures covering valid mappings, conflicting built-ins, malformed hosts, unsupported paths, private/credentialled destinations, and query/data exposure.
+  - Demonstrate that a new mapping has no authority to delete a source. The hosted service, its config and defaults stay outside the proposed scope.
+  - Document a go or defer decision, its evidence and remaining unknowns. A defer outcome closes this spike without a production feature.
+- **Test plan:** Run mapping and rejection cases offline with synthetic URLs. Review redirect, interface and provenance assumptions before any opt-in client experiment.
+- **Out of scope:** Hosted custom domains, regex/script execution, generic fetching, changing trust policy, unlimited configuration or opening a public proxy.
+- **Bump:** minor
+- **Status:** open
+
+### [FEAT-1796648655] Evaluate Reply-only previews for explicitly approved bot feeds
+- [ ] **Priority:** low
+- **Area:** discord, delivery, integrations
+- **File(s):** src/services/RepostEligibility.ts, src/services/SocialLinkService.ts, src/commands/diagnose.ts, docs/self-hosting.md
+- **Req:** none (proposed capability from the December 2026 competitive review)
+- **Depends on:** none (competitive review)
+- **UI:** Feasibility design for a server-admin-approved, channel-scoped feed.
+- **Why:** FixTweetBot documents bot/webhook support as premium and Embed Fixer documents bot visibility. Linky intentionally rejects these authors. Private-server announcement feeds can benefit, but adoption and abuse impact are unproven for Linky. Evidence: docs/competitive-research-2026-12-07.md.
+- **Approach:** Evaluate reply-only handling for a specific approved external bot app or webhook identity in one configured channel. Preserve per-platform and operator rules and provenance. Use a local harness for duplicated events, loops, text that impersonates a known publisher and source deletion.
+- **Library / dependency notes:** Use exact Discord sender IDs and existing event guards. Deny Linky-owned, unconfigured and unverified message identities. Do not grant Manage Webhooks or send as another user.
+- **Acceptance criteria:**
+  - Deliver a go/defer assessment including evidence of a real use case, moderation costs and a safe ownership model. A local fixture confirms that only the exact approved feed in its channel can generate a reply.
+  - Linky's own posts, unapproved feeds, anonymous or mismatched webhooks, repetitions and mirrored replies cannot create loops or gain deletion authority.
+  - A reply identifies the actual feed and follows edit/delete cleanup. No source message is ever suppressed, edited or replaced.
+- **Test plan:** Fixture approved/unapproved identities, duplicate and mirrored events, late disable, lost permission, source edits/deletion, malformed content and maintenance load.
+- **Out of scope:** Production launch, responding to all bots or webhooks, assigning human ownership to feed posts, cross-channel copying or webhook impersonation.
+- **Bump:** minor
+- **Status:** open
