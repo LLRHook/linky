@@ -82,6 +82,67 @@ The [OGInstagram maintainer's README](https://github.com/seirenkr/OGInstagram/bl
 
 On September 12, public posts `DdKVPMEhTXe` and `DdFwAIqgncQ` returned image previews through OGInstagram in Discord, and Reel `DdFKS1ABmK4` returned video metadata. The synthetic unavailable post `LinkyMissingPost20260912` returned an error card without media. Hostinger received HTTP 403 from OGInstagram during a separate probe while Discord successfully embedded the same post; a server-side HTTP probe must not veto a successful Discord preview.
 
+### Instagram fallback qualification — December 7, 2026 (DEFER)
+
+`FEAT-1796648644` closes as a deferred evaluation. Keep OGInstagram
+(`oginstagram.com` / caption-free `g.oginstagram.com`) and existing **Retry
+preview** behavior. No independent candidate cleared the bot-network
+metadata/media qualification gate. No provider or recovery order changes.
+
+This dated assessment combines L1's signed-out Windows probes and source review
+with the driver's read-only probes from the Hostinger production host, all on
+December 7, 2026. Both used the same photo `DeIfsDPo0zx` and Reel `DdFKS1ABmK4`
+with a Discordbot user agent, without cookies or authentication. The driver
+retains the sanitized L1 report and `hostinger-probes-2026-12-07.txt` in the
+private run evidence. Signed offload addresses are deliberately omitted here.
+
+Recognition means Linky accepts a source URL and preserves its post identity.
+Metadata means an HTTP response describes media for that identity. Media
+loading requires fetching the required media successfully; an offload redirect
+or a player tag alone does not prove this. Discord confirmation requires its
+loaded matching preview; playback requires observing the actual client player.
+
+| Stage and sample denominator | Windows result | Hostinger result |
+| --- | --- | --- |
+| Source recognition, same photo and Reel | 2 tried / 2 recognized by the existing parser (offline recheck) | Not a network-dependent stage; no separate parser trial |
+| OGInstagram gallery pages, two posts | 2 tried / 2 with matching identity, empty description and media metadata; Reel video metadata present | 2 tried / 2 HTTP 200 with matching identity, empty description and image references; the saved excerpt does not establish Reel video metadata |
+| OGInstagram Reel offload | 1 tried / 1 redirect to a `scontent.cdninstagram.com` MP4; 0 full media loads confirmed | 0 tried / 0 full media loads confirmed (signed baseline offload was not probed) |
+| vxinstagram pages at `fxig.seria.moe`, two posts | 2 distinct posts tried / 2 eventually HTTP 200; an initial request was 404. Photo identifies the post and offers a thumbnail; Reel advertises MP4 | 2 tried / 2 HTTP 200; photo identity and thumbnail reference, Reel player metadata present |
+| vxinstagram offload routes, photo and Reel | 2 tried / 0 qualified full-media routes: photo redirects to a third-party thumbnail, Reel loops | 2 tried / 0 qualified full-media routes: same thumbnail redirect and Reel failure |
+| Independent candidates clearing the complete metadata/media gate | 0 | 0 |
+| New Discord desktop confirmation / playback trials | 0 tried / 0 confirmed | Intentionally skipped after candidate gate failure |
+| New Discord mobile confirmation / playback trials | 0 tried / 0 confirmed | Intentionally skipped after candidate gate failure; no mobile device available |
+
+These counts describe unique post or route cases, not request attempts or a
+success-rate estimate. The broader Windows candidate screen below has no
+uniform per-host corpus or request-count ledger, so it must not be pooled into
+a numerical provider comparison. No mixed carousel or unavailable control was
+tested in this run (0 tried). The minimum of two posts per supported shape plus one
+unavailable control was **not met**; this is an abstention, not qualification.
+The November incident and earlier Discord observations above remain separate
+historical samples. This small selected corpus makes **no comparative uptime
+claim**.
+
+| Candidate screened on Windows | Observed contract and reason it cannot qualify |
+| --- | --- |
+| [vxinstagram](https://github.com/Lainmode/InstagramEmbed-vxinstagram), `fxig.seria.moe` | Independent implementation, but Reel `/offload/DdFKS1ABmK4/0.mp4` returns HTTP 302 with `location: &dl=1`, a self-loop (also reproduced on Hostinger). Photo offload returns 302 to SnapSave's `d.rapidcdn.app/thumb`, a thumbnail. Source review finds unconditional carousel captions and `.Take(4)` truncation; no live mixed carousel was found. Donation banners enter oEmbed about one request in seven by source logic, not a measured frequency. The hosted endpoint shares the `seria.moe` operator with Linky's Twitch provider, concentrating operator risk. `vxinstagram.com` and `www.` returned 404 twice; `d.` failed TLS. Placeholder privacy policy and SnapSave dependency leave provenance concerns. |
+| [InstaFix](https://github.com/Wikidepia/InstaFix) / [InstaFix Revived](https://github.com/Bl0ck154/InstaFix-Revived) | `eeinstagram.com`, `uuinstagram.com` and `hhinstagram.com` include captions. The first Reel returned not found; others exposed a player or streamed until timeout. `g.eeinstagram.com` and `g.uuinstagram.com` did not resolve: no working caption-free `g.*` host was established. Revived's prior hosted demo was taken down after a trademark complaint; optional cookie/proxy helpers do not establish an eligible service. |
+| [zzinstagram / InstaEmbedRouter](https://github.com/Knoppiix/InstaEmbedRouter) | Router over InstaFix and vxinstagram, not independent recovery. `n.` returned vxinstagram output; `d.` and `g.` returned embed failure / post not found. No license found in the reviewed repository. |
+| `kkinstagram.com` | Ad-supported closed service; 302 to Instagram CDN, Reel yields only a cover JPEG and no exact `og:url` identity. `kkscript.com` returned 404. |
+| EmbedEZ (`g.embedez.com`) | HTTP 307 to an ad-supported download page at `embedez.com/download`, rather than an attributable embed. |
+| `instagramez.com` | HTTP 307 to ad network `www.effectivegatecpm.com`; rejected. |
+| `ddinstagram.com`, `fkinstagram.com`, `instagram7.com` | NXDOMAIN in this screen. Retired aliases do not supply a new independent provider. |
+| Meta tokenless Instagram oEmbed | Tested v25 and v27 endpoints return placeholder blockquote / script HTML only. No usable media supplied to Linky; Discord cannot execute the script to load a post. |
+
+Only the baseline and `fxig.seria.moe` pair were repeated on Hostinger; the
+remaining rows are Windows/source-review findings, not bot-network trials.
+Revisit after an independent candidate supplies exact identity, caption-free
+complete galleries and working Reel media, with acceptable provenance and
+terms. Then run the complete minimum corpus, repeated metadata/media checks,
+and authorized desktop/mobile confirmation and playback trials before enabling
+any fallback. Until then unsuccessful Instagram previews preserve the source
+and use the same existing Retry path.
+
 ### Regression and live checks
 
 Offline tests cover strict hosts, post identities, known provider errors, delayed/missing previews, bounded fallback, attachments, source edits, permission changes and durable ownership. Canonical Reddit URLs match by post ID; Twitch aliases match by clip ID; Facebook Reel and page video forms match by video ID. Bluesky identity uses actor and record key; Linky does not resolve handles to DIDs.
