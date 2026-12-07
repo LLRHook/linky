@@ -1,12 +1,12 @@
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, ChannelType, ContainerBuilder,
-  MessageFlags, PermissionFlagsBits, SeparatorBuilder, StringSelectMenuBuilder, TextDisplayBuilder,
+  MessageFlags, PermissionFlagsBits, RoleSelectMenuBuilder, SeparatorBuilder, StringSelectMenuBuilder, TextDisplayBuilder,
   type ButtonInteraction, type ChannelSelectMenuInteraction, type StringSelectMenuInteraction,
-  type ChatInputCommandInteraction, type PermissionsBitField,
+  type ChatInputCommandInteraction, type PermissionsBitField, type RoleSelectMenuInteraction,
 } from 'discord.js';
 import type { Config } from '../config';
 import type { ServerSettings } from '../services/ServerSettings';
-import { REWRITE_PLATFORMS } from '../services/LinkConfiguration';
+import { DISCORD_ID, REWRITE_PLATFORMS } from '../services/LinkConfiguration';
 import { evaluateScope } from '../services/ServerScope';
 import { effectivePreferences, PLATFORM_NAMES } from './settings';
 import { EROME_UNAVAILABLE, isEromeAvailable } from '../services/EromeAvailability';
@@ -15,13 +15,14 @@ const PREFIX = 'linky:setup:';
 export const SETUP_ACTIONS = {
   mode: PREFIX + 'mode', platforms: PREFIX + 'platforms', channels: PREFIX + 'channels',
   enable: PREFIX + 'enable', disable: PREFIX + 'disable', allChannels: PREFIX + 'all-channels',
-  test: PREFIX + 'test',
+  test: PREFIX + 'test', roles: PREFIX + 'roles',
 } as const;
 const CHANNEL_TYPES = [ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum,
   ChannelType.GuildMedia, ChannelType.PublicThread, ChannelType.PrivateThread, ChannelType.AnnouncementThread];
-type SetupComponent = ButtonInteraction | ChannelSelectMenuInteraction | StringSelectMenuInteraction;
+type SetupComponent = RoleSelectMenuInteraction | ButtonInteraction | ChannelSelectMenuInteraction | StringSelectMenuInteraction;
 interface PanelContext {
   guildId: string; channelId: string; threadParentId?: string | null;
+  roleIds?: readonly string[];
   permissions?: Readonly<PermissionsBitField> | null; canSend?: boolean; isThread?: boolean;
 }
 export type SetupTest = (interaction: ButtonInteraction) => Promise<string>;
@@ -30,6 +31,7 @@ export function setupContext(interaction: SetupComponent | ChatInputCommandInter
   const channel = interaction.channel, member = interaction.guild?.members.me;
   return { guildId: interaction.guildId!, channelId: interaction.channelId,
     threadParentId: channel?.isThread() ? channel.parentId : undefined,
+    roleIds: interaction.guild?.roles?.cache ? [...interaction.guild.roles.cache.keys()] : undefined,
     isThread: channel?.isThread(), canSend: channel?.isSendable(),
     permissions: member && channel && 'permissionsFor' in channel ? channel.permissionsFor(member) : null };
 }
@@ -80,6 +82,11 @@ export function buildSetupPanel(context: PanelContext, config: Config, servers: 
     .setPlaceholder('Choose up to 25 channels; clear for none').setMinValues(0).setMaxValues(25)
     .addChannelTypes(CHANNEL_TYPES);
   if (channels?.length) channelSelect.setDefaultChannels(channels);
+  const roleSelect = new RoleSelectMenuBuilder().setCustomId(SETUP_ACTIONS.roles)
+    .setPlaceholder('Exclude up to 25 roles; clear to allow all').setMinValues(0).setMaxValues(25);
+  // Do not send deleted or unavailable role IDs back as Discord component defaults.
+  const selectedRoles = preferences.excludedRoleIds?.filter(id => context.roleIds?.includes(id));
+  if (selectedRoles?.length) roleSelect.setDefaultRoles(selectedRoles);
   const status = scope.enabled ? '**Active in this channel**' :
     scope.reason === 'server-disabled' ? '**Server disabled**' :
       scope.reason === 'channel-excluded' ? '**Not active in this channel**' : '**Not enabled in this channel**';
@@ -111,6 +118,9 @@ export function buildSetupPanel(context: PanelContext, config: Config, servers: 
     .addActionRowComponents(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(platforms))
     .addTextDisplayComponents(text(`**Channels** · ${channelSummary}\n${savedChannels}\n${effectiveChannels}\n-# ${threadHint}`))
     .addActionRowComponents(new ActionRowBuilder<ChannelSelectMenuBuilder>().addComponents(channelSelect))
+    .addTextDisplayComponents(text(`**Excluded roles**: ${preferences.excludedRoleIds?.length ?? 0} configured
+Members with these roles keep their original messages. Manual fixes remain available.`))
+    .addActionRowComponents(new ActionRowBuilder<RoleSelectMenuBuilder>().addComponents(roleSelect))
     .addSeparatorComponents(new SeparatorBuilder())
     .addActionRowComponents(new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId(SETUP_ACTIONS.enable).setLabel('Enable server').setStyle(ButtonStyle.Primary).setDisabled(enabled === true),
@@ -167,6 +177,29 @@ export async function handleSetupComponent(interaction: SetupComponent, config: 
       await interaction.editReply(buildSetupPanel(setupContext(interaction), config, servers, 'The sample test could not finish. Check /diagnose before trying again.'));
       throw err;
     }
+    return true;
+  }
+  if (id === SETUP_ACTIONS.roles && interaction.isRoleSelectMenu()) {
+    await interaction.deferUpdate();
+    const roleIds = [...new Set(interaction.values)];
+    let valid = roleIds.length <= 25 && roleIds.every(value => DISCORD_ID.exec(value)?.[0] === value) && Boolean(interaction.guild);
+    try {
+      if (valid) {
+        const roles = await Promise.all(roleIds.map(value => interaction.guild!.roles.fetch(value, { force: true })));
+        valid = roles.every((role, index) => role?.id === roleIds[index] && role.guild.id === interaction.guildId);
+      }
+    } catch { valid = false; }
+    if (!valid || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+      await interaction.editReply(buildSetupPanel(context, config, servers,
+        'Roles could not be verified in this server, or setup access changed. Nothing was saved. Run /setup and try again.'));
+      return true;
+    }
+    try { await servers.update(interaction.guildId!, { excludedRoleIds: roleIds }); }
+    catch (err) {
+      await interaction.editReply(buildSetupPanel(context, config, servers, 'Could not save role exclusions. Previous choices are unchanged.'));
+      throw err;
+    }
+    await interaction.editReply(buildSetupPanel(context, config, servers, 'Role exclusions saved. Server enablement is unchanged.'));
     return true;
   }
   let change: () => Promise<void>;

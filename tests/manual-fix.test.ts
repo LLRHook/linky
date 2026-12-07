@@ -1533,3 +1533,14 @@ test('manual articles with conflicting canonical metadata publish no cards and r
   assert.deepEqual(originalControls(f), sources);
   assert.equal(f.input.targetMessage.content, sources.join(' '));
 });
+
+
+test('manual slash and Apps fixes ignore automatic role exclusions without looking up members', async () => {
+  for (const context of [false, true]) {
+    const f = command('https://x.com/public/status/20', context);
+    await execute(f.interaction, config, { serverPreferences: () => ({ excludedRoleIds: [REQUESTER] }) });
+    assert.match(f.response.content, /fixupx\.com/);
+    assert(f.events.some(event => event.name === 'edit'));
+    assert.deepEqual(f.events.at(-1)!.payload.allowedMentions, { parse: [] });
+  }
+});

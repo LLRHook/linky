@@ -23,7 +23,7 @@ const page: ReplyPage = { N: 30, r: 5, m: 3, countTime: 1700000000000, source: '
     text: 'second reply', likes: 2, timestamp: 1700000001, hasMedia: false }] };
 const marker = replyThreadPayloads(page)[0].components;
 const predicates = { isChatInputCommand: () => false, isMessageContextMenuCommand: () => false, isButton: () => false,
-  isStringSelectMenu: () => false, isChannelSelectMenu: () => false };
+  isStringSelectMenu: () => false, isChannelSelectMenu: () => false, isRoleSelectMenu: () => false };
 async function dispatch(client: Client, input: Record<string, unknown>) {
   for (const listener of client.listeners(Events.InteractionCreate)) await listener({ ...predicates, ...input } as unknown as Interaction);
 }

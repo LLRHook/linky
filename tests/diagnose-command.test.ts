@@ -278,3 +278,26 @@ test('replies-on diagnose names both missing thread permissions and clears the l
   await execute(granted.command, config, servers);
   assert.doesNotMatch(granted.events.at(-1)!.payload.content, /Missing channel permissions/);
 });
+
+
+test('diagnose shows only the invoking user role exclusion and configured count, including unknown membership', async () => {
+  for (const state of ['excluded', 'allowed', 'unknown', 'unconfigured']) {
+    const servers = new ServerSettings(file());
+    if (state !== 'unconfigured') await servers.update(SERVER, { excludedRoleIds: [CHANNEL] });
+    const f = interaction();
+    const member = { id: f.input.user.id, guild: { id: SERVER }, partial: false,
+      roles: { cache: new Map(state === 'excluded' ? [[CHANNEL, { name: 'PRIVATE_ROLE_NAME' }]] : []) } };
+    Object.assign(f.input.guild, { id: SERVER, members: { me: { id: 'bot' }, fetch: async () => {
+      if (state === 'unconfigured') assert.fail('Empty exclusions fetched a member');
+      if (state === 'unknown') throw new Error('unavailable');
+      return member;
+    } } });
+    await execute(f.command, config, servers);
+    const content = f.events.at(-1)!.payload.content;
+    assert.match(content, state === 'unconfigured' ? /Role exclusions: none configured/ : /Role exclusions: 1 configured in this server/);
+    assert.match(content, state === 'excluded' ? /Your automatic previews: excluded by a configured role/ : state === 'unknown'
+      ? /role membership could not be verified/ : /Your automatic previews: not excluded by a configured role/);
+    assert.doesNotMatch(content, /PRIVATE_ROLE_NAME|<@&/);
+    assert.deepEqual(f.events.at(-1)!.payload.allowedMentions, { parse: [] });
+  }
+});

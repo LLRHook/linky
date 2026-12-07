@@ -11,6 +11,8 @@ export interface ServerPreferences {
   replies?: boolean;
   /** Additional channel restriction; absent inherits scope, empty disables every channel. */
   channelIds?: string[];
+  /** Guild role deny list for automatic previews; empty is omitted on disk. */
+  excludedRoleIds?: string[];
   youtubeDisplay?: 'preview' | 'counts' | 'counts-and-comment';
   /** Absent keeps the existing age restriction; this never changes server or channel enablement. */
   eromeChannels?: 'age-restricted' | 'all';
@@ -27,7 +29,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 const RETIRED_FIELDS = ['translateInstagram', 'instagramPresentation'];
 
 function parseRecord(value: unknown, allowEnabled: boolean): ServerRecord {
-  const fields = ['mode', 'platforms', 'translateTweets', 'replies', 'channelIds', 'youtubeDisplay', 'eromeChannels',
+  const fields = ['mode', 'platforms', 'translateTweets', 'replies', 'channelIds', 'excludedRoleIds', 'youtubeDisplay', 'eromeChannels',
     ...(allowEnabled ? ['enabled', ...RETIRED_FIELDS] : [])];
   if (!isRecord(value) || Reflect.ownKeys(value).some(key => typeof key !== 'string' || !fields.includes(key))) {
     throw new Error('Unknown server preference fields.');
@@ -68,6 +70,13 @@ function parseRecord(value: unknown, allowEnabled: boolean): ServerRecord {
       throw new Error('Channel preferences require up to 25 unique Discord channel IDs.');
     }
     result.channelIds = [...value.channelIds];
+  }
+  if (Object.hasOwn(value, 'excludedRoleIds')) {
+    if (!Array.isArray(value.excludedRoleIds) || value.excludedRoleIds.length > 25 ||
+        [...value.excludedRoleIds].some(id => typeof id !== 'string' || DISCORD_ID.exec(id)?.[0] !== id)) {
+      throw new Error('Role exclusions require up to 25 Discord role IDs.');
+    }
+    if (value.excludedRoleIds.length || !allowEnabled) result.excludedRoleIds = [...new Set(value.excludedRoleIds)];
   }
   if (Object.hasOwn(value, 'platforms')) {
     const platforms = value.platforms;
@@ -115,6 +124,7 @@ export class ServerSettings {
     return { ...preferences,
       ...(preferences.platforms ? { platforms: { ...preferences.platforms } } : {}),
       ...(preferences.channelIds ? { channelIds: [...preferences.channelIds] } : {}),
+      ...(preferences.excludedRoleIds ? { excludedRoleIds: [...preferences.excludedRoleIds] } : {}),
     };
   }
 
@@ -152,7 +162,9 @@ export class ServerSettings {
 
   private change(serverId: string, update: (previous: ServerRecord) => ServerRecord): Promise<void> {
     const saved = this.pending.then(async () => {
-      const next = new Map(this.values).set(serverId, update(this.values.get(serverId) ?? {}));
+      const record = update(this.values.get(serverId) ?? {});
+      if (!record.excludedRoleIds?.length) delete record.excludedRoleIds;
+      const next = new Map(this.values).set(serverId, record);
       const serializable = Object.fromEntries([...next].map(([id, record]) =>
         [id, Object.keys(record).length === 1 && record.enabled !== undefined ? record.enabled : record]));
       await this.write(this.path, `${JSON.stringify(serializable, null, 2)}\n`);
