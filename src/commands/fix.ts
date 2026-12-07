@@ -1,3 +1,4 @@
+import { findPixivLinks, parsePixivUrl } from '../services/Pixiv';
 import { linkedInCommentsButton } from '../services/LinkedInComments';
 import type { BlueskyPost } from '../services/BlueskyPost';
 import { blueskyRepliesButton, xRepliesButton, type ReplyCleanupTarget } from '../services/ReplyThreads';
@@ -9,8 +10,8 @@ import type { Config } from '../config';
 import { mapLinks, visibleLink } from '../services/LinkTokens';
 import { getProviderCandidates, parseSocialUrl } from '../services/SocialProviders';
 import { parseYouTubeUrl } from '../services/YouTube';
-import { findArticleLinks, parseArticleUrl, type ArticleLookup } from '../services/ArticlePreview';
-import { ARTICLE_MIXED_GUIDANCE, articleAttachments, articleEmbeds, fitArticleFiles, hasMixedArticleLinks,
+import { parseArticleUrl, type ArticleLookup } from '../services/ArticlePreview';
+import { ARTICLE_MIXED_GUIDANCE, findAuthoredLinks, articleAttachments, articleEmbeds, fitArticleFiles, hasMixedArticleLinks,
   articleVideoComponents, isArticleVideo, messageHasArticleVideo, prepareArticlePosts } from '../services/ArticlePosts';
 import { COMMUNITY_MIXED_GUIDANCE, hasMixedYouTubeCommunityLinks, communityEmbedBudget, findYouTubeCommunityLinks, parseYouTubeCommunityUrl, prepareYouTubeCommunityPosts,
   type YouTubeCommunityLookup } from '../services/YouTubeCommunity';
@@ -58,14 +59,17 @@ export function manualLinks(content: string, config: Pick<Config, 'rewritePlatfo
   guildId?: string | null, limit = 3): { source: string; fixed: string }[] {
   const links = new Map<string, { source: string; fixed: string }>();
   let eromeAdded = false;
-  const articleSources = new Set(config.rewritePlatforms.includes('articles') ? findArticleLinks(content, 4) : []);
+  const articleSources = new Set(findAuthoredLinks(content, config.rewritePlatforms));
   mapLinks(content, (url, position) => {
     if (!visibleLink(content, position)) return url;
     const social = parseSocialUrl(url);
     const youtube = parseYouTubeUrl(url);
     const community = parseYouTubeCommunityUrl(url);
     const erome = parseEromeUrl(url);
-    if (social && config.rewritePlatforms.includes(social.platform)) {
+    const pixiv = parsePixivUrl(url);
+    if (pixiv && config.rewritePlatforms.includes('pixiv')) {
+      links.set(pixiv.url, { source: pixiv.url, fixed: `<${pixiv.url}>` });
+    } else if (social && config.rewritePlatforms.includes(social.platform)) {
       const fixed = getProviderCandidates(social)[0]?.url;
       if (fixed) links.set(social.sourceUrl, { source: originalPostUrl(social.sourceUrl), fixed: originalPostUrl(fixed) });
     } else if (erome && isEromeAvailable(config, guildId) && !eromeAdded) {
@@ -185,7 +189,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
   const eromeAllowed = () => interaction.inGuild() && isEromeAvailable(config, interaction.guildId) && canPreviewErome(interaction.channel,
     interaction.guildId ? serverPreferences?.(interaction.guildId)?.eromeChannels : undefined);
   const communityLinks = activeConfig.rewritePlatforms.includes('youtube') ? findYouTubeCommunityLinks(content, 6) : [];
-  const articleLinks = activeConfig.rewritePlatforms.includes('articles') ? findArticleLinks(content, 4) : [];
+  const articleLinks = findAuthoredLinks(content, activeConfig.rewritePlatforms);
   if (articleLinks.length > 3) {
     await reject('Choose at most three articles for one preview. The original message is unchanged.');
     return;
@@ -287,7 +291,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     if (articles === null || articles.length && !await sourceCurrent()) {
       await progress.stop();
       attempt.finish(context.signal?.aborted ? 'cancelled' : 'unavailable');
-      await interaction.editReply({ content: 'The page preview could not be verified, or its source changed. The original is unchanged. Usable public metadata, a public PDF or a supported publisher link card is required.',
+      await interaction.editReply({ content: findPixivLinks(content).length ? 'Pixiv preview unavailable: restricted or unverified rating/visibility, deleted, unsupported ugoira, invalid gallery or failed request. Use /diagnose for recent observations. The original is unchanged.' : 'The page preview could not be verified, or its source changed. The original is unchanged. Usable public metadata, a public PDF or a supported publisher link card is required.',
         embeds: [], components: buttonRows(), allowedMentions: { parse: [] } });
       return;
     }
@@ -507,7 +511,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     if (details.length || preview.ok && repliesButton()) await respond({ components: [...(preview.ok ? confirmedButtonRows() : buttonRows()), ...details] });
     if (await stopChangedPreferences()) return;
     if (await stopChangedSource()) return;
-    attempt.finish(context.signal?.aborted ? 'timeout' : preview.ok ? 'confirmed' : 'metadata-unconfirmed');
+    attempt.finish(context.signal?.aborted ? 'timeout' : preview.ok ? articles.some(post => post.partial) ? 'partial' : 'confirmed' : 'metadata-unconfirmed');
   } catch (error) {
     attempt.finish(context.signal?.aborted ? 'timeout' : 'discord-failure');
     throw error;

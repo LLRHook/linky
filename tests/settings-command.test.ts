@@ -68,7 +68,7 @@ test('settings is restricted to server installs and Manage Server with optional 
   assert.deepEqual(command.contexts, [InteractionContextType.Guild]);
   assert.deepEqual(command.integration_types, [ApplicationIntegrationType.GuildInstall]);
   assert.equal(command.default_member_permissions, PermissionFlagsBits.ManageGuild.toString());
-  assert.deepEqual(command.options?.map(option => option.name), ['mode', 'reply_suppress_embeds', 'instagram', 'tiktok', 'x', 'youtube', 'bluesky', 'reddit', 'twitch', 'facebook', 'articles', 'erome', 'erome_channels', 'replies', 'translate_tweets', 'youtube_display']);
+  assert.deepEqual(command.options?.map(option => option.name), ['mode', 'reply_suppress_embeds', 'instagram', 'tiktok', 'x', 'youtube', 'bluesky', 'reddit', 'twitch', 'facebook', 'articles', 'pixiv', 'erome', 'erome_channels', 'replies', 'translate_tweets', 'youtube_display']);
   const eromeChannels = command.options?.find(option => option.name === 'erome_channels');
   assert(eromeChannels && 'choices' in eromeChannels);
   assert.deepEqual(eromeChannels.choices?.map(({ name, value }) => ({ name, value })), [{ name: 'Age-restricted channels', value: 'age-restricted' },
@@ -364,4 +364,25 @@ test('settings suppression guidance fits Discord for all enabled and operator-di
       assert(f.events.at(-1)!.payload.content.length <= 2000, f.events.at(-1)!.payload.content.length);
     }
   }
+});
+
+
+test('Pixiv independent switch persists across restart without activating legacy server settings', async () => {
+  for (const legacy of [false, { mode: 'reply', platforms: { articles: false } }]) {
+    const path = file(); writeFileSync(path, JSON.stringify({ [SERVER]: legacy }));
+    const servers = new ServerSettings(path);
+    const all = { ...config, rewritePlatforms: REWRITE_PLATFORMS };
+    assert(effectivePreferences(all, servers.getPreferences(SERVER)).platforms.includes('pixiv'), 'same absent=true convention as other platforms');
+    const f = interaction({ pixiv: false }); await execute(f.command, all, servers);
+    assert.match(f.events.at(-1)!.payload.content, /Pixiv: Off/);
+    const reloaded = new ServerSettings(path);
+    assert.equal(reloaded.get(SERVER), legacy === false ? false : undefined);
+    assert.equal(reloaded.getPreferences(SERVER).platforms?.pixiv, false);
+    assert(!effectivePreferences(all, reloaded.getPreferences(SERVER)).platforms.includes('pixiv'));
+    const on = interaction({ pixiv: true }); await execute(on.command, all, reloaded);
+    assert.equal(reloaded.get(SERVER), legacy === false ? false : undefined);
+    assert.equal(new ServerSettings(path).getPreferences(SERVER).platforms?.pixiv, true);
+  }
+  assert(data.toJSON().options!.some(option => option.name === 'pixiv'));
+  assert.throws(() => new ServerSettings((() => { const path = file(); writeFileSync(path, JSON.stringify({ [SERVER]: { platforms: { pixiv: 'true' } } })); return path; })()));
 });

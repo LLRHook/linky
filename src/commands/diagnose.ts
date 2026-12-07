@@ -12,6 +12,7 @@ import { parseYouTubeCommunityUrl } from '../services/YouTubeCommunity';
 import { parseArticleUrl } from '../services/ArticlePreview';
 import { parseTruthSocialUrl } from '../services/TruthSocial';
 import { isMastodonHost, parseMastodonUrl } from '../services/Mastodon';
+import { isPixivUrl, parsePixivUrl } from '../services/Pixiv';
 import { isLinkedInPostUrl } from '../services/LinkedIn';
 import { hasMobileShareLinks } from '../services/MobileShareLinks';
 import { roleExclusion } from '../services/RepostEligibility';
@@ -34,6 +35,7 @@ function platformFor(link: string): RewritePlatform | undefined {
   try { if (new URL(link).protocol !== 'https:' || /\s/.test(link)) return undefined; }
   catch { return undefined; }
   if (parseYouTubeUrl(link) || parseYouTubeCommunityUrl(link)) return 'youtube';
+  if (isPixivUrl(link)) return 'pixiv';
   if (parseEromeUrl(link)) return 'erome';
   if (hasMobileShareLinks(link, ['instagram'])) return 'instagram';
   if (hasMobileShareLinks(link, ['reddit'])) return 'reddit';
@@ -110,7 +112,11 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
       if (!effective.platforms.includes(platform)) lines.push(config.rewritePlatforms.includes(platform) &&
         (platform !== 'erome' || isEromeAvailable(config, interaction.guildId))
         ? 'This platform is disabled in this server’s preferences.' : 'This platform is unavailable from the bot operator.');
-      else if (platform === 'erome') {
+      else if (platform === 'pixiv') {
+        lines.push(!parsePixivUrl(link) ? 'Unsupported Pixiv URL: profiles, novels and legacy URLs have no article fallback. No request was made.'
+          : providerDiagnostic ? plainObservation(await providerDiagnostic(link).catch(() => 'Pixiv observation unavailable; no request was made.'))
+          : 'Pixiv eligibility has not been fetched. Restricted/unverified-rating, deleted, ugoira, partial and failed cases keep the source. Only public static artwork qualifies; partial galleries show images shown/available. No media was requested.');
+      } else if (platform === 'erome') {
         if (permissions && !permissions.has(PermissionFlagsBits.AttachFiles)) lines.push('Missing Erome permission: Attach Files.');
         if (canPreviewErome(channel, effective.eromeChannels)) {
           lines.push(effective.eromeChannels === 'all' ? 'The server admin permits Erome in all enabled channels.'

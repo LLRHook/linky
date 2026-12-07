@@ -25,6 +25,7 @@ import { createBlueskyReplies } from './services/BlueskyReplies';
 import { createYouTubeLookup } from './services/YouTube';
 import { youtubeCommentsEnabled, youtubeCommentsScopeEnabled, youtubeReplyTarget } from './services/YouTubeReplyTarget';
 import { createYouTubeCommunityLookup } from './services/YouTubeCommunity';
+import { createPixivLookup, isPixivUrl } from './services/Pixiv';
 import { createArticleLookup } from './services/ArticlePreview';
 import { YouTubeStats } from './services/YouTubeStats';
 import { RepostRegistry } from './services/RepostRegistry';
@@ -98,13 +99,16 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   }
   const lookupYouTube = settings.youtubeApiKey ? createYouTubeLookup(settings.youtubeApiKey) : undefined;
   const lookupYouTubeCommunity = createYouTubeCommunityLookup();
-  const lookupArticle = createArticleLookup(settings.truthSocialRelay ? { truthSocialRelay: settings.truthSocialRelay } : {});
+  const baseArticleLookup = createArticleLookup(settings.truthSocialRelay ? { truthSocialRelay: settings.truthSocialRelay } : {});
   const lookupInstagram = createInstagramLookup();
   // Lone Bluesky image posts are read from the public AppView; only the post's actor and record key are sent.
   const lookupBluesky = createBlueskyLookup();
   // One status cache serves translation and one-post blocks, so a post is fetched once per mode.
   const tweets = createTweetLookup();
   const health = new PreviewHealth();
+  const lookupPixiv = createPixivLookup();
+  const lookupArticle = Object.assign((...args: Parameters<typeof baseArticleLookup>) =>
+    isPixivUrl(args[0]) ? lookupPixiv(...args) : baseArticleLookup(...args), { comments: baseArticleLookup.comments });
   const providerHealth = new ProviderHealth();
   const previews = new PreviewWatcher(client);
   const testSetupHere = createSetupPreviewTest(settings, servers, { armPreview: previews.arm.bind(previews), signal: shutdown.signal });
@@ -335,7 +339,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
         else if (interaction.commandName === 'setup') await setup(interaction, servers, settings);
         else if (interaction.commandName === 'settings') await preferences(interaction, settings, servers);
         else if (interaction.commandName === 'autofix') await autofix(interaction, personal, guildId => client.guilds.cache.has(guildId));
-        else if (interaction.commandName === 'diagnose') await diagnose(interaction, settings, servers, async link => health.describe(link));
+        else if (interaction.commandName === 'diagnose') await diagnose(interaction, settings, servers, async link => isPixivUrl(link) ? lookupPixiv.describe(link) : health.describe(link));
         else if (interaction.commandName === 'fix') await fix(interaction, settings, { prepareErome, ...mediaOptions, ...deliveryOptions,
           serverPreferences: id => servers.getPreferences(id), observePreview: (expected, result) => health.record(expected, result) });
         else if (interaction.commandName === 'prompt') await prompt(interaction, prompts);

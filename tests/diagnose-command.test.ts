@@ -346,3 +346,37 @@ test('diagnose reports effective Reply suppression and Manage Messages independe
   const replace = interaction(); await execute(replace.command, config, servers);
   assert.match(replace.events.at(-1)!.payload.content, /Off \(saved on; requires Reply mode\)/);
 });
+
+
+test('Pixiv diagnose distinguishes disabled unsupported and recent eligibility outcomes without probing media', async () => {
+  const { createPixivLookup } = await import('../src/services/Pixiv');
+  const { source, metadata, pages } = await import('./fixtures/pixiv');
+  const servers = new ServerSettings(file());
+  for (const scenario of ['disabled', 'operator', 'profile', 'unfetched', 'complete', 'partial', 'restricted', 'unknown', 'ugoira', 'unavailable', 'failed']) {
+    const count = scenario === 'partial' ? 12 : 3;
+    let requests = 0, observations = 0;
+    const lookup = createPixivLookup({ resolve4: async () => ['1.1.1.1'], connect: async options => {
+      requests++;
+      if (scenario === 'unavailable') return new Response(null, { status: 404 });
+      if (scenario === 'failed') throw Error('failed');
+      return new Response(JSON.stringify(options.path?.endsWith('/pages') ? pages(count) : metadata({ pageCount: count,
+        ...(scenario === 'restricted' ? { xRestrict: 1 } : scenario === 'unknown' ? { xRestrict: undefined } : scenario === 'ugoira' ? { illustType: 2 } : {}),
+      })), { headers: { 'content-type': 'application/json' } });
+    } });
+    if (!['disabled', 'operator', 'profile', 'unfetched'].includes(scenario)) await lookup(source);
+    const before = requests;
+    await servers.update(SERVER, { platforms: { pixiv: scenario !== 'disabled' } });
+    const f = interaction(scenario === 'profile' ? 'https://www.pixiv.net/users/1' : source);
+    await execute(f.command, { ...config, rewritePlatforms: scenario === 'operator' ? ['articles'] : ['articles', 'pixiv'] }, servers,
+      async raw => { observations++; return lookup.describe(raw); });
+    assert.equal(requests, before, 'diagnostic must read memory only');
+    assert.equal(observations, ['disabled', 'operator', 'profile'].includes(scenario) ? 0 : 1);
+    const text = f.events.at(-1)!.payload.content;
+    const expected: Record<string, RegExp> = { disabled: /disabled in this server/, operator: /unavailable from the bot operator/,
+      profile: /Unsupported Pixiv URL/, unfetched: /has not been fetched/, complete: /complete ordered gallery/, partial: /Partial gallery/,
+      restricted: /Restricted or unverified/, unknown: /Restricted or unverified/, ugoira: /Unsupported artwork type/,
+      unavailable: /Unavailable, deleted/, failed: /failed/ };
+    assert.match(text, expected[scenario]);
+    assert.equal(f.events[0].payload.flags, MessageFlags.Ephemeral);
+  }
+});
