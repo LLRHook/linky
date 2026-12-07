@@ -246,7 +246,13 @@ export class RepostRegistry {
       await source.suppressEmbeds(true);
       await this.markSourceEmbedsSuppressed(replacementId);
       return true;
-    } catch {
+    } catch (err) {
+      const failure = err as { code?: unknown; status?: unknown } | null;
+      const status = typeof failure?.status === 'number' ? failure.status : undefined;
+      const code = typeof failure?.code === 'number' ? failure.code : undefined;
+      if ((status !== undefined && status >= 400 && status < 500) || (code !== undefined && code >= 10000)) {
+        this.embedSuppressions.delete(source.id);
+      }
       // An ambiguous REST failure can still produce a Gateway update. Keep the bounded marker, never retry.
       return false;
     }
@@ -382,7 +388,11 @@ export class RepostRegistry {
       try {
         const source = await this.options.fetchMessage(record.channelId, record.sourceId);
         if (source && sameSource(record, source) && source.author.id === record.authorId && typeof source.content === 'string') {
-          if (await regenerate(source, record) === 'retry') return false;
+          const latest = this.findByReplacement(id) ?? record;
+          const ownedSuppression = Boolean(latest.sourceEmbedsSuppressed ||
+            (this.embedSuppressions.get(sourceId)?.replacementId === id &&
+              Boolean((source.flags?.bitfield ?? 0) & MessageFlags.SuppressEmbeds)));
+          if (await regenerate(source, ownedSuppression ? { ...latest, sourceEmbedsSuppressed: true } : latest) === 'retry') return false;
         }
         else if (source) { report(); return false; }
       } catch (error) { if (!missing(error)) { report(error); return false; } }

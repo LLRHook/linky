@@ -704,8 +704,9 @@ export function createLinkRepostHandler(
       delivery.finish(delivery.context.signal?.aborted ? 'timeout' : restricted ? 'permission' : 'confirmed');
       // Last optional operation: no source-version comparisons or reply rollback may follow our flag edit.
       if (!delivery.context.signal?.aborted && reply && preferences.mode === 'reply' && preferences.replySuppressEmbeds === true &&
-          !refresh && !forceReply && !manualRetry && singleSourceLink(message.content) && suppressReplyEmbeds) {
+          !refresh && !forceReply && !manualRetry && !originalMedia && singleSourceLink(message.content) && suppressReplyEmbeds) {
         rollback = undefined;
+        inFlight.delete(message.id);
         await hideReplySourceEmbeds(message, replacement, version,
           () => !delivery.context.signal?.aborted && enabled(), suppressReplyEmbeds);
       }
