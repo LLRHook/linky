@@ -28,6 +28,47 @@ Git history and pull requests, not here.
 
 ### Security
 
+## [v1.1.1] - 2026-12-07
+
+### Verified
+
+- 2026-12-03 V&V pass on Hostinger production (approved live-stage exception) plus isolated local production-profile image, SHA 04bad45: TypeScript 1786 passed; ESM 89 passed, 8 baseline skips; deploy 27 checks; container counts n/a (baselines retained); evidence ran 3 rows, ci 4 (#47054146419), carried 0; batch BUG-1790270871, BUG-1791991450, BUG-1791838422, BUG-1794873497, BUG-1795460094, BUG-1795540134, BUG-1795648504, BUG-1795648784, BUG-1795648785, BUG-1795648786, BUG-1795648787, BUG-1795648788, BUG-1795648789, BUG-1795685854, BUG-1795689487, BUG-1795723268, BUG-1795723286, BUG-1796076300, BUG-1796094962, BUG-1796094963, BUG-1796096548, BUG-1796096549, BUG-1796096550, BUG-1796095440, BUG-1796097978, BUG-1796097979, BUG-1796097980, BUG-1796157255, BUG-1796162995, BUG-1796280388, BUG-1796281629, BUG-1796282220; stack fresh, data D3 restored, D1/D2 driver live probes; gui n/a (Discord-client walkthrough supplied by driver). Counts grew by 30 TypeScript tests and 11 ESM tests since 61f5ee8 through the literal-rendering, truncation, YouTube comment-field, deployment, BOM and provider-metadata fixes; no tests retired. Stage 3.13 passed from the bot host on rerun 3 (07:55Z, 11/11) after a transient facebed slowdown seen only from the host (BUG-1796282337, closed cannot-reproduce).
+
+### Fixed
+
+- [BUG-1790270871] Deploy workflow intermittently fails with an SSH connect timeout to the bot host (Req: OPS-FR-014) [patch]
+- [BUG-1791991450] README counts seven social platforms after Facebook was added [patch]
+- [BUG-1791838422] vxTwitter error card is accepted as a useful post preview (Req: CORE-FR-008, CORE-FR-010) [patch]
+- [BUG-1794873497] Ignore a leading UTF-8 byte-order mark in PR evidence bodies (Req: OPS-FR-013) [patch]
+- [BUG-1795460094] VERIFICATION 1.5 host grep reports accepted provider hosts as findings (Req: CORE-CON-001) [patch]
+- [BUG-1795540134] VERIFICATION.md 1.5 host grep does not exclude the LinkedIn and Truth Social post modules [patch]
+- [BUG-1795648504] Persistent-state inventory omits existing runtime JSON files [patch]
+- [BUG-1795648784] Bluesky post handle masked label keeps markdown escapes [patch]
+- [BUG-1795648785] Bluesky facet link labels interpret provider markdown [patch]
+- [BUG-1795648786] Instagram username masked label keeps markdown escapes [patch]
+- [BUG-1795648787] Post prose URL masked labels interpret member or provider path markdown [patch]
+- [BUG-1795648788] Article video author masked labels keep markdown escapes [patch]
+- [BUG-1795648789] Article video title masked labels interpret provider markdown [patch]
+- [BUG-1795685854] YouTube comment lookup requests commenters' channel URLs that Linky never uses [patch]
+- [BUG-1795689487] Product roadmap still advertises retired Instagram presentation choices [patch]
+- [BUG-1795723268] Historical security baseline describes obsolete Retry authorization [patch]
+- [BUG-1795723286] Roadmap implementation summary retains retired Instagram choices [patch]
+- [BUG-1796076300] Privacy policy omits the permission-failure file, /prompt jobs and the Erome channel setting [patch]
+- [BUG-1796094962] X block heading masked labels keep Markdown escapes [patch]
+- [BUG-1796094963] Unsafe Bluesky facet URL text may become an additional automatic link [patch]
+- [BUG-1796096548] Author names can still render custom-emoji italics and mention or timestamp pills [patch]
+- [BUG-1796096549] Multi-line LinkedIn video title breaks the panel heading [patch]
+- [BUG-1796096550] Bluesky facet text truncation can split an emoji [patch]
+- [BUG-1796095440] Hosted roadmap omits supported Facebook and post-card platforms [patch]
+- [BUG-1796097978] Author name truncation can leave a lone surrogate [patch]
+- [BUG-1796097979] Escaped publisher and channel names show backslashes in embed author fields [patch]
+- [BUG-1796097980] Truncated literal text can leave a lone backslash before the ellipsis [patch]
+- [BUG-1796157255] Locked ws 8.21.3 fails the dependency audit (GHSA-37g9-w4hg-h9qr) [patch]
+- [BUG-1796162995] Scheme-bearing Bluesky facet labels render as raw Markdown [patch]
+- [BUG-1796280388] check:providers metadata reader truncates content at the other quote character [patch]
+- [BUG-1796281629] Architecture stack table splits executable worker and Docker command tokens [patch]
+- [BUG-1796282220] VERIFICATION 2.1 duplicates obsolete test counts outside the refreshed baseline table [patch]
+
 ## [v1.1.0] - 2026-11-26
 
 ### Verified
