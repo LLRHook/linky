@@ -106,3 +106,20 @@ test('committed snapshot exactly matches reviewed observations and does not manu
     else assert.equal(output, renderSupportSnapshot(report));
   }
 });
+
+
+test('Pixiv support recognition uses its own identity without granting article or client evidence', () => {
+  const entries = [
+    { source: 'https://pixiv.net/en/artworks/124748386', expect: 'image' },
+    { source: 'https://www.pixiv.net/users/1', expect: 'text' },
+    { source: 'https://www.pixiv.net/novel/show.php?id=1', expect: 'text' },
+  ];
+  assert.deepEqual(corpusCoverage(entries), [
+    { provider: 'none', shape: 'text', attempted: 2, observed: 0 },
+    { provider: 'pixiv', shape: 'image', attempted: 1, observed: 1 },
+  ]);
+  const report = buildSupportSnapshot(entries, recognitionObservations(entries, '2026-12-07'), { asOf: '2026-12-07' });
+  const pixiv = report.rows.filter(row => row.provider === 'pixiv');
+  assert.equal(pixiv.find(row => row.stage === 'recognition').status, 'Observed');
+  assert(pixiv.filter(row => row.stage !== 'recognition').every(row => row.status === 'Unknown'));
+});

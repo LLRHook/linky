@@ -1,4 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
+import { parsePixivUrl } from './Pixiv';
 import { mapLinks, visibleLink } from './LinkTokens';
 import { parseSocialUrl } from './SocialProviders';
 import { parseYouTubeUrl } from './YouTube';
@@ -17,7 +18,7 @@ export function repostControls(original: string, { retry = false, remove = true,
   const urls = new Set<string>();
   mapLinks(original, (url, position) => {
     if (visibleLink(original, position)) {
-      const source = parseSocialUrl(url)?.sourceUrl ?? parseYouTubeUrl(url)?.url ?? parseYouTubeCommunityUrl(url)?.url ?? parseEromeUrl(url)?.url ?? parseArticleUrl(url);
+      const source = parseSocialUrl(url)?.sourceUrl ?? parseYouTubeUrl(url)?.url ?? parseYouTubeCommunityUrl(url)?.url ?? parseEromeUrl(url)?.url ?? parsePixivUrl(url)?.url ?? parseArticleUrl(url);
       if (source) urls.add(originalPostUrl(source));
     }
     return url;

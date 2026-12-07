@@ -1581,3 +1581,43 @@ test('manual slash and context fixes leave source embeds untouched when Reply su
     assert.match(f.response.content, /fixupx\.com/);
   }
 });
+
+
+test('Pixiv slash and Apps fixes in guild and user contexts share ordered eligible galleries with no source mutation', async () => {
+  const { createPixivLookup } = await import('../src/services/Pixiv');
+  const { id, source, photo, metadata, pages } = await import('./fixtures/pixiv');
+  for (const context of [false, true]) for (const guild of [false, true]) for (const count of [1, 12]) {
+    const f = command(`https://pixiv.net/ja/artworks/${id}?tracking=1`, context);
+    f.input.guildId = guild ? 'guild' : null;
+    let calls = 0;
+    const lookupArticle = createPixivLookup({ resolve4: async () => ['1.1.1.1'], connect: async options => {
+      calls++; return new Response(JSON.stringify(options.path?.endsWith('/pages') ? pages(count) : metadata({ pageCount: count })),
+        { headers: { 'content-type': 'application/json' } });
+    } });
+    await execute(f.interaction, { ...config, rewritePlatforms: ['pixiv'] }, { lookupArticle });
+    assert.equal(calls, 2);
+    const cards = f.response.embeds.map(embed => embed.toJSON());
+    assert.deepEqual(cards.map(card => card.image?.url), Array.from({ length: Math.min(count, 4) }, (_, i) => photo(i)));
+    assert(cards.every(card => card.url === source));
+    assert.equal(cards[0].author?.name, 'Jane_Doe - Artist (she/her)');
+    if (count > 4) assert.match(cards[0].footer!.text, /Showing 4\/12 images/);
+  }
+});
+
+test('Pixiv manual disabled restricted unavailable and unsupported artwork cannot publish any media', async () => {
+  const { createPixivLookup } = await import('../src/services/Pixiv');
+  const { source, metadata } = await import('./fixtures/pixiv');
+  for (const context of [false, true]) for (const scenario of ['disabled', 'restricted', 'unavailable', 'ugoira', 'profile']) {
+    const f = command(scenario === 'profile' ? 'https://www.pixiv.net/users/1' : source, context);
+    let calls = 0;
+    const lookupArticle = createPixivLookup({ resolve4: async () => ['1.1.1.1'], connect: async () => {
+      calls++; return scenario === 'unavailable' ? new Response(null, { status: 404 }) : new Response(JSON.stringify(metadata({
+        ...(scenario === 'restricted' ? { xRestrict: 1 } : { illustType: 2 }),
+      })), { headers: { 'content-type': 'application/json' } });
+    } });
+    await execute(f.interaction, { ...config, rewritePlatforms: ['articles', 'pixiv'] }, { lookupArticle,
+      serverPreferences: () => ({ platforms: { pixiv: scenario !== 'disabled' } }) });
+    assert.equal(calls, scenario === 'disabled' || scenario === 'profile' ? 0 : 1);
+    assert.deepEqual(f.response.embeds, []);
+  }
+});

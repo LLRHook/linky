@@ -1,3 +1,4 @@
+import { formatPixivPost, parsePixivUrl, type PixivPost } from './Pixiv';
 import { linkedInPermalink } from './LinkedIn';
 import { formatMastodonPost, isMastodonHost, parseMastodonStatus, parseMastodonUrl, type MastodonPost } from './Mastodon';
 import { boundedEscapedText, boundedPlainText } from './BoundedText';
@@ -17,6 +18,7 @@ import { formatTruthSocialPost, parseTruthArchiveFeed, parseTruthSocialPage, par
   TRUTH_ARCHIVE, TRUTH_SOCIAL_HOST, truthSocialFileName, type TruthSocialFile, type TruthSocialLink, type TruthSocialPost } from './TruthSocial';
 
 export interface ArticlePreview {
+  pixiv?: PixivPost;
   source: string;
   url: string;
   title: string;
@@ -75,7 +77,7 @@ const EXCLUDED = new Set([
   'x.com', 'twitter.com', 't.co', 'twimg.com', 'instagram.com', 'cdninstagram.com', 'facebook.com', 'fb.com', 'fb.watch',
   'tiktok.com', 'tiktokv.com', 'bsky.app', 'bsky.social', 'reddit.com', 'redd.it', 'redditmedia.com',
   'twitch.tv', 'twitchcdn.net', 'youtube.com', 'youtu.be', 'youtube-nocookie.com', 'ytimg.com',
-  'erome.com', 'erome.net', ...DISCORD_HOSTS, ...NATIVE_MEDIA_HOSTS,
+  'pixiv.net', 'erome.com', 'erome.net', ...DISCORD_HOSTS, ...NATIVE_MEDIA_HOSTS,
   'kkclip.com', 'kkclips.com', 'ddinstagram.com', 'vxtiktok.com', 'fxtiktok.com', 'rxddit.com',
   ...[...SOCIAL_PROVIDERS, ...RETIRED_PROVIDERS].flatMap(provider => [...provider.hosts]),
 ]);
@@ -800,6 +802,8 @@ function literal(value: string, limit: number): string {
 
 /** Attribute publisher metadata, name the index or document part a title came from, or label a readable URL when metadata was refused. */
 export function formatArticlePreview(article: ArticlePreview): APIEmbed[] {
+  if (article.pixiv) return parsePixivUrl(article.source)?.url === article.url && article.pixiv.url === article.url
+    ? formatPixivPost(article.pixiv) : [];
   const source = parseArticleUrl(article.source), url = parseArticleUrl(article.url);
   if (!source || !url || typeof article.title !== 'string' || typeof article.publisher !== 'string') return [];
   if (isMastodonHost(new URL(source).hostname) || isMastodonHost(new URL(url).hostname)) {

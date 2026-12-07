@@ -2,6 +2,7 @@ import { PermissionFlagsBits } from 'discord.js';
 import type { PreparedArticle } from './ArticlePosts';
 import { parseEromeUrl } from './Erome';
 import { parseInstagramUrl } from './InstagramPost';
+import { parsePixivUrl } from './Pixiv';
 import { mapLinks, visibleLink } from './LinkTokens';
 import { expectedPreviews, type ExpectedPreview } from './PreviewRecovery';
 import { parseArticleUrl } from './ArticlePreview';
@@ -30,7 +31,7 @@ export function canonicalRepostLinks(content: string, { articles, community, ero
   youtubeIds: ReadonlySet<string> | ReadonlyMap<string, unknown>;
 }): string {
   return mapLinks(content, (url, position) => {
-    const article = parseArticleUrl(url);
+    const article = parsePixivUrl(url)?.url ?? parseArticleUrl(url);
     if (article && visibleLink(content, position) && articles.some(post => post.source === article)) return `<${article}>`;
     const communityPost = parseYouTubeCommunityUrl(url);
     if (communityPost && visibleLink(content, position) && community.some(post => post.source === communityPost.url)) return `<${communityPost.url}>`;

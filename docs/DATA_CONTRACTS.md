@@ -13,7 +13,7 @@ Optional additive changes increment minor. Removing/renaming fields, changing ty
 ## 3. Entities
 Paths are relative to the settings directory (default `data/`) except configured media/reuse directories. Optional suffix `?` means absent allowed; all other named fields are required in the appropriate representation. Finite enums and detailed validation are owned by linked source parsers. In-memory provider caches, manual/gallery session bindings, reply snapshots and scheduler/provider-health state are not durable entities. Atomic temporary files, quarantines and staging bytes are artifacts rather than additional authority stores.
 
-### ENT-001 — Server preferences (v1.2.0)
+### ENT-001 — Server preferences (v1.3.0)
 System of record: CMP-065 ([source](../src/services/ServerSettings.ts)). File: `servers.json`. Retention: No timed expiry; operator-managed.
 
 | Field | Type | Required | Constraints | Classification | Description |
@@ -30,6 +30,8 @@ System of record: CMP-065 ([source](../src/services/ServerSettings.ts)). File: `
 | eromeChannels | enum | no | age-restricted/all | PII / internal | Owner parser field |
 
 Serialized shape: Map server snowflake -> legacy boolean or object: enabled?,mode?(replace/reply), platforms?(known-name: boolean), translateTweets?,replies?,replySuppressEmbeds?,channelIds?,youtubeDisplay?(preview/counts/counts-and-comment), eromeChannels?(age-restricted/all), excludedRoleIds?(unique role snowflakes).
+
+Pixiv v1.3.0 adds the optional boolean `platforms.pixiv`. Absent means on when permitted by the operator, matching existing platform switches. Existing legacy booleans and records remain readable without rewriting or enabling a server. `false` disables Pixiv independently of Articles. A reader predating Pixiv rejects that key: remove only `platforms.pixiv` before rollback, preserving all other preferences and enablement.
 
 Recovery/quarantine: Invalid/unreadable fails loading; no quarantine.
 
@@ -773,6 +775,7 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | ENT-001 | Boolean → preferences | Enablement coexists with options | Read both; sole enabled may serialize boolean | No removal scheduled |
 | ENT-001 | Retired Instagram choices → caption-free | translateInstagram/instagramPresentation ignored | Read retired keys, drop next save | Already retired |
 | ENT-001 | v1.0.0 -> v1.1.0 | Optional replySuppressEmbeds boolean; absent=off | No load migration; remove field before rollback to older strict readers | No removal scheduled |
+| ENT-001 | v1.2.0 → v1.3.0 | Optional platforms.pixiv boolean; absent inherits operator permission (default on) | Legacy files need no rewrite; remove only the pixiv key before rollback to a strict older reader | No reader removal scheduled |
 | ENT-001 | v1.1.0 → v1.2.0 | Optional excludedRoleIds deny list | New readers accept legacy state. Old strict readers reject nonempty role lists: before rollback, disable automatic processing and clear exclusions using the new setup panel (or restore a compatible backup); confirm no excludedRoleIds keys remain. Empty lists serialize without the key. Old images cannot enforce role exclusions; keep automatic processing disabled until the new image returns. | No reader removal scheduled |
 | ENT-004 | v1.0.0 -> v1.1.0 | Optional sourceEmbedsSuppressed: true on Reply records; absent=no ownership | No load migration; remove field before rollback to older strict readers (loses suppressed-source refresh eligibility) | No removal scheduled |
 | ENT-008 | Suffix/card → controls | New preferred output uses buttons | Keep all three cleanup readers | No removal scheduled |

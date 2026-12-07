@@ -1,3 +1,4 @@
+import { findPixivLinks, parsePixivUrl } from './Pixiv';
 import { boundedEscapedText } from './BoundedText';
 import { AttachmentBuilder, ComponentType, type APIEmbed, type APIMessageTopLevelComponent } from 'discord.js';
 import { findArticleLinks, formatArticlePreview, parseArticleUrl, type ArticleLookup } from './ArticlePreview';
@@ -12,7 +13,7 @@ import { messageHasUploadedMedia } from './UploadedMedia';
  * `files` are uploaded with the message; images use `attachment://name`, and a single video can play inside a
  * Components V2 panel. `withoutFiles` is the card to show when the uploads cannot be attached.
  */
-export interface PreparedArticle { linkedInComments?: ReplyPage | null; source: string; embeds: APIEmbed[]; files?: TruthSocialFile[]; withoutFiles?: APIEmbed[] }
+export interface PreparedArticle { partial?: boolean; retainSource?: boolean; linkedInComments?: ReplyPage | null; source: string; embeds: APIEmbed[]; files?: TruthSocialFile[]; withoutFiles?: APIEmbed[] }
 
 /** A card's uploaded video; Discord lists it as a message attachment, unlike images the card displays. */
 export const isArticleVideo = (name: string | null | undefined): boolean =>
@@ -22,6 +23,12 @@ export const isArticleVideo = (name: string | null | undefined): boolean =>
 const MAX_ARTICLE_FILES = 6, MAX_ARTICLE_FILE_BYTES = 16 * 1024 * 1024;
 
 export const ARTICLE_MIXED_GUIDANCE = 'Share articles separately from other links so every preview can appear. Your original message is unchanged.';
+
+/** Independently gated authored sources, capped before any network request. */
+export function findAuthoredLinks(content: string, platforms: readonly RewritePlatform[]): string[] {
+  return [...platforms.includes('articles') ? findArticleLinks(content, 4) : [],
+    ...platforms.includes('pixiv') ? findPixivLinks(content) : []];
+}
 
 /** Authored cards suppress native unfurls, including unsupported or disabled platform links. */
 export function hasMixedArticleLinks(content: string, platforms: readonly RewritePlatform[]): boolean {
@@ -38,6 +45,11 @@ export function hasMixedArticleLinks(content: string, platforms: readonly Rewrit
 export function articleEmbeds(posts: readonly PreparedArticle[]): APIEmbed[] {
   const cards = new Map<string, APIEmbed>();
   for (const post of posts) {
+    if (parsePixivUrl(post.source)) {
+      if (post.embeds.length < 1 || post.embeds.length > 4 || post.embeds.some(card => card.url !== post.source)) return [];
+      for (const [index, card] of post.embeds.entries()) cards.set(`${post.source}#${index}`, card);
+      continue;
+    }
     if (post.embeds.length !== 1) return [];
     const card = post.embeds[0];
     if (!card.url || !parseArticleUrl(card.url)) return [];
@@ -93,7 +105,7 @@ export async function prepareArticlePosts(sources: readonly string[], lookup?: A
     const withoutFiles = uploads.length ? formatArticlePreview({ ...post!,
       ...(post!.linkedIn ? { linkedIn: { ...post!.linkedIn!, files: [] } } : {}),
       ...(post!.truthSocial ? { truthSocial: { ...post!.truthSocial!, files: [] } } : {}) }) : [];
-    return { source: sources[index], embeds, ...('linkedInComments' in post! ? { linkedInComments: post!.linkedInComments } : {}), ...(files.length ? { files } : {}), ...(withoutFiles.length ? { withoutFiles } : {}) };
+    return { source: sources[index], embeds, ...(post!.pixiv ? { retainSource: true, partial: post!.pixiv.images.length < post!.pixiv.available } : {}), ...('linkedInComments' in post! ? { linkedInComments: post!.linkedInComments } : {}), ...(files.length ? { files } : {}), ...(withoutFiles.length ? { withoutFiles } : {}) };
   });
   return articleEmbeds(prepared).length ? prepared : null;
 }

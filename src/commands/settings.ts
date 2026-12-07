@@ -6,7 +6,7 @@ import { describeScope, evaluateScope } from '../services/ServerScope';
 import { EROME_UNAVAILABLE, isEromeAvailable } from '../services/EromeAvailability';
 
 export const PLATFORM_NAMES = { x: 'X', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube',
-  bluesky: 'Bluesky', reddit: 'Reddit', twitch: 'Twitch clips', facebook: 'Facebook', articles: 'Articles', erome: 'Erome' };
+  bluesky: 'Bluesky', reddit: 'Reddit', twitch: 'Twitch clips', facebook: 'Facebook', articles: 'Articles', erome: 'Erome', pixiv: 'Pixiv' };
 
 export function effectivePreferences(config: Config, preferences: ServerPreferences, guildId?: string | null) {
   const platforms = config.rewritePlatforms.filter(platform => preferences.platforms?.[platform] !== false &&
@@ -40,6 +40,7 @@ export const data = new SlashCommandBuilder()
   .addBooleanOption(option => option.setName('twitch').setDescription('Fix Twitch clip previews in this server.'))
   .addBooleanOption(option => option.setName('facebook').setDescription('Fix Facebook Reel and video previews in this server.'))
   .addBooleanOption(option => option.setName('articles').setDescription('Preview public articles, PDFs and supported publisher link cards in this server.'))
+  .addBooleanOption(option => option.setName('pixiv').setDescription('Pilot public all-ages static Pixiv galleries; always keep the source.'))
   .addBooleanOption(option => option.setName('erome').setDescription('Preview Erome albums when available from the bot operator.'))
   .addStringOption(option => option.setName('erome_channels').setDescription('Choose where this server permits Erome previews.')
     .addChoices({ name: 'Age-restricted channels', value: 'age-restricted' }, { name: 'All enabled channels', value: 'all' }))
@@ -108,7 +109,7 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
           !effective.platforms.includes('x') ? 'Off (X link fixing is disabled)' : 'Off'}.`,
       `Replies: ${effective.replies ? 'On (eligible X, Bluesky, YouTube and LinkedIn posts)' : 'Off'}.`,
       `Role exclusions: ${preferences.excludedRoleIds?.length ?? 0} configured. Use /setup to select or clear excluded roles.`,
-      'Instagram posts show their author and media without the caption.',
+      'Instagram posts show their author and media without the caption. Pixiv defaults on; static all-ages galleries keep the source.',
       `YouTube display: ${effective.youtubeDisplay === 'preview' ? 'Preview only' :
         effective.youtubeDisplay === 'counts' ? 'Counts only' : 'Counts and top comment'}${effective.platforms.includes('youtube') ? '.' : ' (YouTube is currently off).'}`,
       ...(effective.platforms.includes('youtube') && !config.youtubeApiKey ? ['Video counts/comments are unavailable; community posts need no API key.'] : []),

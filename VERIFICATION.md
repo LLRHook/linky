@@ -147,6 +147,8 @@ A failure in any Stage 2 step is a hard block.
 
 ## Stage 3 — Functional E2E walkthrough
 
+- [ ] Pixiv pilot (FEAT-1796648650): in an authorized test channel, enable Pixiv independently of Articles through `/setup` and `/settings`. Check a public single-image artwork and language-prefixed `https://www.pixiv.net/en/artworks/124748386` (three ordered images), author/title/caption/original controls and image display on desktop, iOS and Android. Check an eligible >4-page artwork shows `Showing 4/N images`; complete galleries omit the count. Replace and Reply both retain source content, attachments and native embeds; manual `/fix` and Apps retain it too. Disabled, profile, novel, legacy, deleted `142030918`, ugoira, restricted/unverified and failed/over-budget galleries never fall through to Articles or remove a source, including messages mixed with another supported platform. `/diagnose` distinguishes settings, unsupported and recent eligibility/partial/failure observations without new provider or media requests. These client checks are pending; offline fixtures and supplied VPS probes do not establish rendering.
+
 Runs against the freshly created Stage 0 production stack built from the SHA
 with a distinct staging token. One instance per token is required. A hosted-bot
 walkthrough is supplementary unless that stack has been reset and restored.
