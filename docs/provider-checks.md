@@ -95,3 +95,39 @@ Recent provider observations in `/diagnose` describe a last check, not global se
 On September 18, public Google community gallery and Veritasium text posts passed exact Discord echo checks and a Discord client rendering check. A two-message control used identical content with the Google link suppressed and the public Jack X post visible. Without explicit cards, the X preview appeared immediately. With the two explicit Google image cards, the X preview was absent from send, Gateway and REST checks through 20 seconds while both community cards matched. Both temporary controls were removed. This supports the bounded separate-message rule for community/native mixtures; it does not establish behavior for every Discord client or provider.
 
 The same release check visually confirmed a standalone X preview, a Compact Instagram caption with an OGInstagram image, a Media-first caption-free OGInstagram image, and a manual Instagram mobile share resolved to its canonical post with its Original post control. The mobile share's caption lookup was unavailable, so the provider's untranslated caption remained as documented. The public Reel `DdFKS1ABmK4` had matching Instagram7 metadata, a video URL and Discord proxy URL, but the checked Chrome client still showed a blurred placeholder. That Reel observation confirms metadata only; playback was not verified.
+
+## Controlled corpus stages
+
+Run each stage separately after `npm run build`. Provider metadata, Discord confirmation and client playback have independent dates. Offline URL recognition is a fourth observation in the support snapshot below.
+
+| Controlled case | Metadata (date/result) | Discord embed (date/result) | Client playback (date/result per client) |
+| --- | --- | --- | --- |
+| Instagram Reel | 2026-10-07: Instagram7 video metadata; OGInstagram HTTP 403 | 2026-11-18: OGInstagram component video fetched; four controls across Reel/image and normal/gallery forms | Desktop: Unknown; iOS: Unknown; Android: Unknown. The 2026-09-18 Chrome check showed a blurred placeholder, without verified playback. |
+| Reddit reported app share | 2026-09-29: bounded redirect resolved on the host | 2026-09-29: matching vxReddit video before replacement | Desktop Chrome: 2026-09-29 played to completion; iOS: Unknown; Android: Unknown |
+| Facebook Reel | 2026-10-14: proxy returned MP4 bytes (separate from provider HTML) | 2026-10-14: matching Facebed video embed | Desktop Chrome: 2026-10-14 played; iOS: Unknown; Android: Unknown |
+| Added GIF, synthetic unavailable, `!nolinky`, NASA article controls | Unknown: no live run recorded for the extended corpus | Unknown: runner implemented; no live run recorded | Desktop: Unknown; iOS: Unknown; Android: Unknown |
+
+Historical observations above keep their original dates and do not count as current evidence after the review window.
+
+### Metadata stage
+
+Use `npm run check:providers -- --json`. `gif` requires video metadata or an explicit `.gif` image URL; it does not prove animation in a client. Unavailable controls require an explicit not-found response or a matching known error card from every candidate; network failures and unrecognized URLs cannot pass them. `!nolinky` suppresses normalization and requests. Article candidates use the existing bounded `ArticlePreview` lookup and authored-card matcher, rather than accepting arbitrary Open Graph titles as articles.
+
+### Discord embed stage
+
+Use a separate bot in a dedicated channel that you are authorized to test. Set `LINKY_PREVIEW_BOT_TOKEN` in the process environment using the existing credential mechanism, then run `npm run check:embeds -- --channel AUTHORIZED_TEST_CHANNEL`. The command requires both explicit inputs and never reads `.env`. Do not put a token on the command line or save it in a report. Build first. No login runs from `npm test` or CI.
+
+The runner posts the first configured candidate for each eligible corpus entry (authored metadata cards for articles), with mentions disabled, and arms `PreviewWatcher` before sending. It uses the same 4/8/10-second Gateway windows and bounded REST reconciliation as delivery. It records dated `confirmed`/`unconfirmed`, `skipped`, `suppressed`, or `aborted` rows. `observedIdentity` is a SHA-256 digest of the normalized identity accepted by the matcher; neither raw post URLs nor Discord identifiers are published. Confirmation describes matching metadata only. An unavailable control normally stays unconfirmed. Suppression posts nothing. The runner deletes only its own messages in `finally`, retries a failed deletion once, closes the client on errors and SIGINT/SIGTERM, and reports unresolved cleanup as a failure. Verify the channel is clean if the process is forcibly killed or Discord refuses deletion; no process can guarantee remote deletion while its credentials/network are unavailable.
+
+### Client playback stage (manual)
+
+Entry state: use the same controlled public corpus and authorized test channel, a signed-in Discord desktop client and willing operators with iOS and Android devices. Repost a single eligible candidate with mentions disabled for inspection; the embed runner removes its messages immediately and is not a persistent playback fixture.
+
+1. Record the UTC date, corpus label, provider, expected shape, client and client version in a private operator worksheet. Keep message/channel IDs and media URLs private.
+2. On desktop, open the matched preview. For video/GIF, press Play if needed and watch through completion or a full animation loop. For images/galleries, open and inspect the expected items in order. For text/articles, inspect the title, text and Original post destination. A thumbnail/player outline or proxy HTTP response alone cannot pass playback.
+3. Repeat on iOS and Android independently. An unavailable control must not show useful media, and intentional `!nolinky` must not cause an automatic Linky post. Record each attempted/observed count, including failures and missing clients. Mark a client Unknown if it was not inspected.
+4. Delete the temporary messages and verify cleanup. PASS means the expected content was visibly rendered/played on the named client; FAIL means an attempted controlled check did not meet that expectation. Do not infer mobile behavior from desktop.
+
+No client playback has been added by implementing this tooling. Publish only reviewed, sanitized aggregates. The GIF corpus source is the maintainer's [testGifTweet fixture](https://github.com/dylanpdx/BetterTwitFix/blob/main/vx_testdata.py); this establishes fixture selection, not a new live observation.
+
+On December 7, 2026, the extended 15-entry corpus was probed from the local operator network with a five-second provider deadline. OGInstagram returned HTTP 403 for both the Reel and synthetic unavailable control. Neither passed; a challenge cannot establish an unavailable post. The command therefore returned exit 1. This is a scoped HTTP observation, not a Discord or playback result. Existing entries and expectations remain intact.

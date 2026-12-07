@@ -5,9 +5,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 ## Open
 
 ### [FEAT-1790270880] Discord embed and client playback stages for the preview corpus
-- [ ] **Priority:** high
+- [x] **Priority:** high
 - **Area:** previews, providers, tests, ops
-- **File(s):** ops/preview-corpus.json, ops/provider-metadata-check.mjs, ops/delivery-archive-report.mjs, docs/provider-checks.md
+- **File(s):** ops/preview-corpus.json, ops/provider-metadata-check.mjs, ops/preview-embed-check.mjs, package.json, tests/provider-metadata-check.test.mjs, tests/preview-embed-check.test.mjs, docs/provider-checks.md, docs/product-roadmap.md
 - **Req:** OPS-FR-028
 - **Depends on:** none (source: OPS-FR-028)
 - **UI:** CLI — opt-in corpus embed runner
@@ -21,7 +21,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Test plan:** Unit tests for the new corpus expectations and article assessment with injected fetch (extend `tests/provider-metadata-check.test.mjs`); a unit test that the embed stage refuses to run without an explicit channel and cleans up on failure; no live Discord calls in CI.
 - **Out of scope:** Automated client playback detection (Discord exposes no playback signal); changing provider order; the hosted archive's retention.
 - **Bump:** minor
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** Extend controlled corpus, assess articles with existing lookup, honor suppression and explicit unavailable evidence, add opt-in Discord runner with dated identity digests and finally cleanup; add offline tests and mutation proof.
+- **Docs:** docs/provider-checks.md, docs/product-roadmap.md
 
 ### [FEAT-1790270881] Latency guard for the ordinary link-rewrite hot path
 - [ ] **Priority:** med
@@ -371,7 +374,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Test plan:** Fixture fresh, stale, zero, partial and failed input; check public output for private identifiers and misleading stage labels. Review one dated snapshot against the raw controlled results.
 - **Out of scope:** Public real-time status dashboard, synthetic production SLA, per-customer analytics or exposing the operator log.
 - **Bump:** minor
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** in-progress
 
 ### [FEAT-1796648650] Pilot order-preserving public Pixiv artwork previews
 - [ ] **Priority:** med
