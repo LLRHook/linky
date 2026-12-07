@@ -260,7 +260,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** none (competitive review)
 - **UI:** Existing Retry preview and /diagnose with new Instagram recovery evidence when qualified.
 - **Why:** Embed Fixer lists several Instagram providers. Linky currently has one verified Instagram provider. The November 18 incident recorded 0 of 29 finalized Instagram attempts confirmed over two UTC days during the earlier provider failure and alternate-format incompatibility. That historical window demonstrates the failure mode. Evidence: docs/competitive-research-2026-12-07.md and docs/provider-checks.md.
-- **Approach:** Qualify one independently maintained candidate against OGInstagram on the same public single-photo, Reel and mixed-carousel samples. Use the existing approved transport and delivery budget. Enable fallback only for media shapes where tests prove equivalent caption-free display, full required media and exact post identity. Record a defer result if no candidate clears those checks.
+- **Approach:** Qualify one independently maintained candidate against OGInstagram on the same public single-photo, Reel and mixed-carousel samples. Use the existing approved transport and delivery budget. Enable fallback only for media shapes where tests prove equivalent caption-free display, full required media and exact post identity. Qualification metric — Unit: public Instagram posts; Scope: controlled corpus per supported media shape (single photo, Reel, mixed carousel) plus an unavailable control; Baseline: OGInstagram (oginstagram.com / g.oginstagram.com) on the same posts; Minimum sample: at least 2 distinct public posts per supported media shape plus 1 unavailable control; Noise floor: 100% deterministic confirmation with exact post identity, matching media kind, caption-free display and zero partial-gallery or wrong-post regressions across repeated checks (excluding transient network setup errors); Abstain: record a defer result and keep existing Retry behavior if no independent candidate clears every shape or minimum sample.
 - **Library / dependency notes:** Prefer existing preview confirmation and recovery code. A different hostname on the same implementation is an alias. Verify operator reachability, content attribution, provider data and terms before selecting it. Do not introduce credentialed scraping or archive retention.
 - **Acceptance criteria:**
   - Record dated, per-shape primary and candidate results from the bot network and an authorized Discord desktop and mobile trial. Distinguish recognition, confirmed loading and actual playback. Report tried/confirmed counts for this corpus and mark untested shapes separately.
@@ -293,7 +293,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 ### [FEAT-1796648646] Pilot public Threads post previews
 - [ ] **Priority:** high
 - **Area:** social, providers, setup
-- **File(s):** src/services/LinkConfiguration.ts, src/services/LinkTokens.ts, src/services/SocialLinkService.ts, src/commands/settings.ts, ops/preview-corpus.json
+- **File(s):** src/services/LinkConfiguration.ts, src/services/LinkTokens.ts, src/services/SocialLinkService.ts, src/services/ArticlePreview.ts, src/commands/settings.ts, ops/preview-corpus.json
 - **Req:** none (proposed capability from the December 2026 competitive review)
 - **Depends on:** none (competitive review)
 - **UI:** Independent Threads toggle with /fix, context action, automatic Reply/Replace and /diagnose support.
@@ -303,6 +303,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Acceptance criteria:**
   - A public text post and a public single-image post from both host forms generate one attributed preview with the original link in enabled contexts. Supported examples render on desktop and mobile Discord.
   - Profile, private, deleted, unsupported media-only and unknown share URLs remain available as the source. Malformed, unrelated or failed responses cannot authorize source removal.
+  - Article-path precedence: once Threads recognition ships, `threads.com` and `threads.net` are excluded from `ArticlePreview` (`EXCLUDED`) regardless of whether the Threads toggle is on or off, so disabled, profile, private, deleted and unsupported Threads URLs never fall through to generic article cards or source removal; before Threads recognition ships (pilot not yet landed), existing article behavior is unchanged.
   - The separate setting and diagnose distinguish disabled, unsupported and unconfirmed. Existing platform controls, opt-outs and Reply/Replace invariants hold.
 - **Test plan:** Recognition, URL canonicalization, provider identity, rejection, dedupe, permissions, setting and rollback fixtures. Record dated desktop and mobile evidence by sample and case, including a failure control.
 - **Out of scope:** Threads replies, claims of video/carousel parity, profiles, private posts, automatic expansion of unknown shortened URLs.
@@ -335,7 +336,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Req:** none (proposed capability from the December 2026 competitive review)
 - **Depends on:** none (competitive review)
 - **UI:** Private Manage Server role selector and effective diagnostic explanation.
-- **Why:** FixTweetBot advertises member and role filters, and Embed Fixer exposes role exclusions. Linky admins can select channels and platforms, while individual members can opt out themselves. Admins cannot spare a role without turning automatic previews off for its channels. Evidence: docs/competitive-research-2026-12-07.md.
+- **Why:** FixTweetBot advertises member and role filters, and Embed Fixer exposes role exclusions. Linky admins can select channels and platforms, while individual members can opt out themselves. Admins cannot spare a role without turning automatic previews off for its channels. While docs/product-roadmap.md originally noted considering role exclusions if admins requested them, the December 7 competitive review elevates per-server role exclusions to Medium priority as a standard peer admin control alongside existing channel, platform and personal exclusions. Evidence: docs/competitive-research-2026-12-07.md.
 - **Approach:** Add a bounded guild-owned deny list of role IDs for automatic processing. Evaluate it alongside server, channel, platform and personal preferences, including before cleanup in an in-flight attempt. Explicit /fix and other intentional manual actions retain their current behavior.
 - **Library / dependency notes:** Reuse guild preferences and Discord role selectors. Store only the selected server role IDs. Read the author member only in configured scopes and prefer existing Gateway data. With exclusions enabled, leave the source when role membership cannot be verified.
 - **Acceptance criteria:**
@@ -355,7 +356,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Depends on:** FEAT-1790270880
 - **UI:** Public, read-only support table linked from the README.
 - **Why:** FixEmbed provides /status. Linky already has /diagnose, Detail traces, controlled provider checks and a private operator report. The missing surface is public, dated evidence of which advertised post shapes were recently seen working. Evidence: docs/competitive-research-2026-12-07.md.
-- **Approach:** Publish a static operator-reviewed snapshot from the existing corpus, with stage-specific results per provider and post shape. Begin with X, Instagram, TikTok and Reddit. Mark recognition, metadata, Discord confirmation and actual client playback separately; show counts, coverage and freshness rather than inferring an outage or uptime.
+- **Approach:** Publish a static operator-reviewed snapshot from the existing corpus, with stage-specific results per provider and post shape. Begin with X, Instagram, TikTok and Reddit. Add the deterministic offline URL-recognition stage (via LinkConfiguration/LinkTokens) alongside the metadata, Discord confirmation and manual client playback stages supplied by FEAT-1790270880; show counts, coverage and freshness rather than inferring an outage or uptime. Snapshot metric — Unit: controlled corpus entries; Scope: per provider, supported post shape and stage (recognition, metadata, Discord confirmation, client playback); Baseline: expected media kind and identity defined in ops/preview-corpus.json; Minimum sample: at least 1 controlled corpus entry per advertised shape and stage (any untested shape or client stays Unknown); Freshness threshold: 14-day review window from the recorded observation date (observations older than 14 days display Unknown with the last recorded date); Noise floor: deterministic stage result excluding harness/setup errors; Abstain: display Unknown with last date when missing, untested, incomplete or older than 14 days.
 - **Library / dependency notes:** Reuse corpus work in FEAT-1790270880. No new public telemetry or automated publishing. Use only public or synthetic sample labels and define a review window in the runbook.
 - **Acceptance criteria:**
   - Each row includes date, stage, provider, supported shape, observations attempted/observed and client when relevant. Exclude server identifiers, customer URLs, raw delivery records and quotas from public output.
@@ -369,7 +370,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 ### [FEAT-1796648650] Pilot order-preserving public Pixiv artwork previews
 - [ ] **Priority:** med
 - **Area:** social, providers, media
-- **File(s):** src/services/LinkConfiguration.ts, src/services/LinkTokens.ts, src/services/SocialLinkService.ts, src/commands/diagnose.ts
+- **File(s):** src/services/LinkConfiguration.ts, src/services/LinkTokens.ts, src/services/SocialLinkService.ts, src/services/ArticlePreview.ts, src/commands/diagnose.ts
 - **Req:** none (proposed capability from the December 2026 competitive review)
 - **Depends on:** none (competitive review)
 - **UI:** Independent Pixiv setting, /fix and supported /diagnose results.
@@ -379,6 +380,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Acceptance criteria:**
   - Public single and multi-image fixtures render with artist credit in source order. Canonical and language-prefixed artwork paths match the exact post.
   - Deleted, unverified-rating, restricted and over-limit results never remove the source. A count, if shown, is images shown/available for this artwork and is omitted when unavailable.
+  - Article-path precedence: once Pixiv recognition ships, `pixiv.net` is excluded from `ArticlePreview` (`EXCLUDED`) regardless of whether the Pixiv toggle is on or off, so disabled, profile, deleted, restricted, unverified-rating and unsupported Pixiv URLs never fall through to generic article cards or source removal.
   - Private, unsupported, partial and failed cases have a clear diagnostic and produce no unapproved media requests.
 - **Test plan:** Fixtures for artwork ID, language prefixes, ordered galleries, media origin, rating, unavailable posts and limits. Record authorized desktop/mobile image rendering for a public single and multi-image artwork.
 - **Out of scope:** Ugoira and animation, profiles, collections, novels, sensitive media, exhaustive provider coverage.
@@ -392,7 +394,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Req:** none (proposed capability from the December 2026 competitive review)
 - **Depends on:** none (competitive review)
 - **UI:** Add an explicit private media action to the existing manual flow.
-- **Why:** Embed Fixer offers right-click extraction, QuickVids offers a private result and grabby supports on-demand media uploads. Linky's author-and-media cards and private /fix already cover previewing. A single deliberate action to get just the media as files is the gap. Evidence: docs/competitive-research-2026-12-07.md.
+- **Why:** Embed Fixer offers right-click extraction, QuickVids offers a private result and grabby supports on-demand media uploads. Linky's author-and-media cards and /fix (which replies privately when a guild requester lacks send permission and publicly otherwise) already cover previewing. A single deliberate action to get just the media as private files regardless of channel send permission is the gap. Evidence: docs/competitive-research-2026-12-07.md.
 - **Approach:** Pilot a private manual action for one recognized static-image Instagram or Bluesky post using the current structured providers and approved media origins. Return eligible images in source order with a separately labelled original link. Keep the request private in every install context and handle case-specific failures without a public follow-up.
 - **Library / dependency notes:** Reuse attachment limits, allowlists and bounded preparation. Evaluate the provider's redistribution permissions before enabling. Use no new downloader, credentials, public cache or new hosted media retention.
 - **Acceptance criteria:**
@@ -436,7 +438,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Acceptance criteria:**
   - Two public examples of the chosen shapes show author handle, attribution, approved media and original permalink on supported instances. Public-only visibility policy is tested.
   - Unlisted, private, direct, sensitive, deleted and content-warning statuses stay source-only, with no text or media copied into Discord. Instance-block, redirect and ID-mismatch cases keep the source.
-  - Unknown instance hosts do not become Mastodon API targets. Generic article behavior and Truth Social routing remain independently covered.
+  - Article-path precedence: named supported Mastodon instance hosts are routed exclusively through the Mastodon status adapter inside the authored-card pipeline (governed by `articles`) and never fall back to generic Open Graph article cards when a status is unlisted, private, direct, sensitive, content-warning, deleted, unverified or non-status. Unknown instance hosts do not become Mastodon API targets and keep generic article behavior; Truth Social routing remains independently covered.
 - **Test plan:** Injected status and media fixtures for each visibility state, exact origin identity, redirects and labels. Record signed-out first-party sample reachability and client confirmation.
 - **Out of scope:** Federation discovery, arbitrary instances on the hosted bot, private posts, forwarding boosts, threading, audio and video.
 - **Bump:** minor
