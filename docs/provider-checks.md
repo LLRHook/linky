@@ -38,6 +38,26 @@ Sources: [FxEmbed documentation](https://docs.fxembed.com/guide/getting-started/
 
 On September 18, a public Instagram mobile share resolved from Hostinger through HTTP 302. A Reddit app share returned HTTP 403 and stayed unchanged; its canonical `/comments/` URL and deterministic `redd.it` form avoid that resolution step. Tests reject unsafe redirects, non-public DNS answers, loops, excess hops and expired requests. These observations do not guarantee all mobile shares resolve.
 
+### Threads evaluation - December 7, 2026 (DEFER)
+
+`FEAT-1796648646` is deferred by owner decision. Linky excludes `threads.com`
+and `threads.net`, including their subdomains, from `ArticlePreview`, closing
+pre-existing generic article fetches and cards. Discord's native unfurl remains
+available independently of Linky.
+
+The December 7 signed-out Windows observation of [Threads robots.txt](https://www.threads.com/robots.txt)
+records `User-agent: *` with `Disallow: /`; the named Discordbot rules permit post
+paths, but Linky's user agent has no such permission. Meta's tokenless
+[oEmbed contract](https://developers.facebook.com/docs/threads/tools-and-resources/embed-a-threads-post/)
+returned only placeholder HTML requiring embed.js, and prohibits extracting
+post text or media for other uses. FixThreads source review found logged-in
+session cookies and proxy rotation, incompatible with Linky's cookie-free,
+no-bypass rules. A same-day read-only Hostinger probe returned HTTP 200 with
+article metadata in the `<head>` for the two public controls; reachability does
+not resolve those restrictions. The private L1 report, `threads-robots.txt`
+and `hostinger-probes-2026-12-07.txt` retain the bounded evidence. No Threads
+provider or Linky card is enabled.
+
 ### Mastodon status pilot
 
 The fixed instance list is `mastodon.social` and `hachyderm.io`, governed by Articles. Each uses its own anonymous `GET /api/v1/statuses/ID` endpoint with pinned public IPv4 DNS, no cookies or credentials, zero redirects, a five-second deadline and a 512 KiB cap. Only matching local public statuses with explicit `sensitive:false` and no content warning qualify. Unlisted, private, direct, sensitive, warned, boosted, remote/federated, unavailable, mismatched and non-status pages keep their source without generic article fallback. Unknown instances retain generic article behavior and never become Mastodon API hosts. The first approved static image uses only `files.mastodon.social` or `media.hachyderm.io` for its owning instance, respectively; Discord retrieves it directly. Linky never follows `remote_url`; audio and video are excluded.
