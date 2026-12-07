@@ -174,11 +174,11 @@ export function parseBlueskyThread(value: unknown, actor: string, rkey: string):
 }
 
 /** Fetch one public post from the Bluesky AppView. Only the post's actor and record key are sent. */
-export async function fetchBlueskyPost(postId: string, fetchJson: typeof fetch = fetch): Promise<BlueskyPost | null> {
+export async function fetchBlueskyPost(postId: string, fetchJson: typeof fetch = fetch, outerSignal?: AbortSignal): Promise<BlueskyPost | null> {
   const identity = parsePostId(postId);
   if (!identity) return null;
   try {
-    const signal = AbortSignal.timeout(FETCH_TIMEOUT);
+    const signal = AbortSignal.any([AbortSignal.timeout(FETCH_TIMEOUT), ...(outerSignal ? [outerSignal] : [])]);
     const uri = `at://${identity.actor}/app.bsky.feed.post/${identity.rkey}`;
     const response = await fetchJson(`${BLUESKY_APPVIEW}/xrpc/app.bsky.feed.getPostThread?uri=${encodeURIComponent(uri)}&depth=0&parentHeight=0`, {
       signal, redirect: 'error', credentials: 'omit',
