@@ -53,7 +53,7 @@ export async function checkEmbeds(entries, { token, channelId, signal, now = () 
       const base = { entry: `corpus-${index + 1}`, date: now().toISOString(), expected: entry.expect };
       if (bypassLinky(entry.source)) { rows.push({ ...base, provider: 'none', status: 'suppressed', observedIdentity: null }); continue; }
       if (signal?.aborted) break;
-      let message, watch;
+      let message, watch, sendAttempted = false;
       const row = { ...base, provider: 'none', status: 'unconfirmed', observedIdentity: null, cleanup: 'not-needed' };
       rows.push(row);
       try {
@@ -70,13 +70,19 @@ export async function checkEmbeds(entries, { token, channelId, signal, now = () 
         row.provider = candidate?.providerId ?? 'article-metadata';
         watch = connection.watcher.arm(channelId, expected, { signal });
         signal?.throwIfAborted();
+        sendAttempted = true;
         message = await connection.channel.send({ content: url, ...(embeds ? { embeds } : {}), allowedMentions: { parse: [] } });
         row.cleanup = 'pending';
         signal?.throwIfAborted();
         const result = await watch.verify(message);
-        if (result.ok && !signal?.aborted) {
-          row.status = 'confirmed';
-          row.observedIdentity = 'sha256:' + createHash('sha256').update(recovery.previewIdentity(expected[0].url) ?? expected[0].url).digest('hex');
+        if (!signal?.aborted) {
+          if (entry.expect === 'unavailable') {
+            row.status = result.ok ? 'unexpected-preview' : 'unavailable-met';
+            if (result.ok) row.observedIdentity = 'sha256:' + createHash('sha256').update(recovery.previewIdentity(expected[0].url) ?? expected[0].url).digest('hex');
+          } else if (result.ok) {
+            row.status = 'confirmed';
+            row.observedIdentity = 'sha256:' + createHash('sha256').update(recovery.previewIdentity(expected[0].url) ?? expected[0].url).digest('hex');
+          }
         }
       } catch { row.status = signal?.aborted ? 'aborted' : 'unconfirmed'; }
       finally {
@@ -87,6 +93,9 @@ export async function checkEmbeds(entries, { token, channelId, signal, now = () 
             try { await message.delete(); row.cleanup = 'deleted'; break; }
             catch (error) { if (error?.code === 10008) { row.cleanup = 'deleted'; break; } row.cleanup = 'failed'; }
           }
+        } else if (sendAttempted) {
+          // Ambiguous send failures/timeouts may still have created a Discord message; surface cleanup risk.
+          row.cleanup = 'failed';
         }
       }
     }
@@ -112,7 +121,7 @@ export async function runEmbedCheck(args, { env = process.env, write = value => 
     process.once('SIGINT', stop); process.once('SIGTERM', stop);
     const report = await checkEmbeds(entries, { ...options, token: env.LINKY_PREVIEW_BOT_TOKEN, channelId, signal: options.signal ?? abort.signal });
     write(JSON.stringify(report) + '\n');
-    return report.cleanupFailed || report.incomplete || report.rows.some(row => ['unconfirmed', 'aborted', 'skipped'].includes(row.status)) ? 1 : 0;
+    return report.cleanupFailed || report.incomplete || report.rows.some(row => ['unconfirmed', 'unexpected-preview', 'aborted', 'skipped'].includes(row.status)) ? 1 : 0;
   } catch {
     write(JSON.stringify({ error: 'embed_check_failed', usage: 'Set LINKY_PREVIEW_BOT_TOKEN explicitly; npm run check:embeds -- --channel AUTHORIZED_TEST_CHANNEL [--corpus PATH]' }) + '\n');
     return 2;

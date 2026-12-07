@@ -105,19 +105,19 @@ Run each stage separately after `npm run build`. Provider metadata, Discord conf
 | Instagram Reel | 2026-10-07: Instagram7 video metadata; OGInstagram HTTP 403 | 2026-11-18: OGInstagram component video fetched; four controls across Reel/image and normal/gallery forms | Desktop: Unknown; iOS: Unknown; Android: Unknown. The 2026-09-18 Chrome check showed a blurred placeholder, without verified playback. |
 | Reddit reported app share | 2026-09-29: bounded redirect resolved on the host | 2026-09-29: matching vxReddit video before replacement | Desktop Chrome: 2026-09-29 played to completion; iOS: Unknown; Android: Unknown |
 | Facebook Reel | 2026-10-14: proxy returned MP4 bytes (separate from provider HTML) | 2026-10-14: matching Facebed video embed | Desktop Chrome: 2026-10-14 played; iOS: Unknown; Android: Unknown |
-| Added GIF, synthetic unavailable, `!nolinky`, NASA article controls | Unknown: no live run recorded for the extended corpus | Unknown: runner implemented; no live run recorded | Desktop: Unknown; iOS: Unknown; Android: Unknown |
+| Added GIF, synthetic unavailable, `!nolinky`, NASA article controls | 2026-12-07: GIF (`fixvx` animated `.avif`; `fixupx` lacked media tags), synthetic unavailable (`oginstagram` HTTP 200 `Post unavailable` from Hostinger; HTTP 403 from local IP), `!nolinky` suppressed, NASA article HTTP 200 metadata | Unknown: runner implemented; no live run recorded | Desktop: Unknown; iOS: Unknown; Android: Unknown |
 
 Historical observations above keep their original dates and do not count as current evidence after the review window.
 
 ### Metadata stage
 
-Use `npm run check:providers -- --json`. `gif` requires video metadata or an explicit `.gif` image URL; it does not prove animation in a client. Unavailable controls require an explicit not-found response or a matching known error card from every candidate; network failures and unrecognized URLs cannot pass them. `!nolinky` suppresses normalization and requests. Article candidates use the existing bounded `ArticlePreview` lookup and authored-card matcher, rather than accepting arbitrary Open Graph titles as articles.
+Use `npm run check:providers -- --json`. `gif` accepts video metadata, an explicit `.gif` image URL, or `gifconvert.vxtwitter.com` animated GIF-converted assets; it does not prove animation in a client. Unavailable controls require an explicit not-found response or a matching known error card from every candidate; network failures, HTTP 403/5xx challenges and unrecognized URLs cannot pass them. `!nolinky` suppresses normalization and requests. Article candidates use the existing bounded `ArticlePreview` lookup and authored-card matcher, rather than accepting arbitrary Open Graph titles as articles.
 
 ### Discord embed stage
 
 Use a separate bot in a dedicated channel that you are authorized to test. Set `LINKY_PREVIEW_BOT_TOKEN` in the process environment using the existing credential mechanism, then run `npm run check:embeds -- --channel AUTHORIZED_TEST_CHANNEL`. The command requires both explicit inputs and never reads `.env`. Do not put a token on the command line or save it in a report. Build first. No login runs from `npm test` or CI.
 
-The runner posts the first configured candidate for each eligible corpus entry (authored metadata cards for articles), with mentions disabled, and arms `PreviewWatcher` before sending. It uses the same 4/8/10-second Gateway windows and bounded REST reconciliation as delivery. It records dated `confirmed`/`unconfirmed`, `skipped`, `suppressed`, or `aborted` rows. `observedIdentity` is a SHA-256 digest of the normalized identity accepted by the matcher; neither raw post URLs nor Discord identifiers are published. Confirmation describes matching metadata only. An unavailable control normally stays unconfirmed. Suppression posts nothing. The runner deletes only its own messages in `finally`, retries a failed deletion once, closes the client on errors and SIGINT/SIGTERM, and reports unresolved cleanup as a failure. Verify the channel is clean if the process is forcibly killed or Discord refuses deletion; no process can guarantee remote deletion while its credentials/network are unavailable.
+The runner posts the first configured candidate for each eligible corpus entry (authored metadata cards for articles), with mentions disabled, and arms `PreviewWatcher` before sending. It uses the same 4/8/10-second Gateway windows and bounded REST reconciliation as delivery. It records dated `confirmed`, `unconfirmed`, `unavailable-met`, `unexpected-preview`, `skipped`, `suppressed`, or `aborted` rows. `observedIdentity` is a SHA-256 digest of the normalized identity accepted by the matcher; neither raw post URLs nor Discord identifiers are published. Confirmation describes matching metadata only. An unavailable control passes (`unavailable-met`) when no useful preview appears and fails (`unexpected-preview`) if one appears. Suppression posts nothing. The runner deletes only its own messages in `finally`, retries a failed deletion once, closes the client on errors and SIGINT/SIGTERM, and reports unresolved cleanup (including ambiguous send failures/timeouts where Discord may have created a message) as `cleanup: failed` (`cleanupFailed: true`). Verify the channel is clean if the process is forcibly killed or Discord refuses deletion; no process can guarantee remote deletion while its credentials/network are unavailable.
 
 ### Client playback stage (manual)
 
@@ -130,7 +130,7 @@ Entry state: use the same controlled public corpus and authorized test channel, 
 
 No client playback has been added by implementing this tooling. Publish only reviewed, sanitized aggregates. The GIF corpus source is the maintainer's [testGifTweet fixture](https://github.com/dylanpdx/BetterTwitFix/blob/main/vx_testdata.py); this establishes fixture selection, not a new live observation.
 
-On December 7, 2026, the extended 15-entry corpus was probed from the local operator network with a five-second provider deadline. OGInstagram returned HTTP 403 for both the Reel and synthetic unavailable control. Neither passed; a challenge cannot establish an unavailable post. The command therefore returned exit 1. This is a scoped HTTP observation, not a Discord or playback result. Existing entries and expectations remain intact.
+On December 7, 2026, the extended 15-entry corpus was probed with a five-second provider deadline. From the local operator network, 13 of 15 entries met their expectation (including X GIF via `vxtwitter`'s animated `gifconvert.vxtwitter.com` `.avif`, `!nolinky` suppression, and the NASA article); OGInstagram returned HTTP 403 for both the Reel and synthetic unavailable control, so the local run returned exit 1 (a challenge cannot establish an unavailable post). A read-only probe from the Hostinger bot host on the same date confirmed both OGInstagram entries returned HTTP 200 (`og:video` 720×956 for the Reel; `og:title="Post unavailable"` for the synthetic unavailable control), meeting all 15 corpus metadata expectations on the bot network. This is a scoped HTTP metadata observation, not a Discord or playback result. Existing entries and expectations remain intact.
 
 ## Dated preview support snapshot
 
@@ -140,7 +140,7 @@ The **14-day review window** runs from each recorded UTC observation date, not t
 
 `unavailable` and `unavailable-share` are negative controls: an Observed metadata cell means an explicit unavailable response met the control, not that useful media was delivered. `suppression` tests intentional bypass. Share recognition identifies a supported URL form only; canonical resolution is a separate online operation.
 
-The December 7 metadata control used the local operator network, not the bot host or a Discord client. It met 12 of the 15 corpus expectations (including suppression); OGInstagram's two HTTP 403 controls are incomplete observations, and both X candidates for the GIF fixture lacked GIF/video media tags. The alternate Bluesky candidate supplied useful metadata but did not meet the image expectation. These are bounded sample results. The GIF fixture's upstream status API still labelled its media as GIF; that separate discovery does not upgrade its failing HTML metadata cell. No new Discord or playback checks were performed. Historical Discord dates below come from the Instagram recovery, Reddit app-share recovery and Facebook Reel observations above; the two desktop records are explicitly Chrome Discord. The remaining clients/stages are untested.
+The December 7 metadata cells combine the controlled local run (13/15 passed; `fixvx` returned an animated `gifconvert.vxtwitter.com` `.avif` for the X GIF while `fixupx` emitted no media tags, and `fxbluesky` lacked an image tag while `vixbluesky` passed) with the same-day read-only Hostinger bot-host probe confirming HTTP 200 `og:video` and `Post unavailable` responses for the two OGInstagram controls. These are bounded sample results. No new Discord or playback checks were performed. Historical Discord dates below come from the Instagram recovery, Reddit app-share recovery and Facebook Reel observations above; the two desktop records are explicitly Chrome Discord. The remaining clients/stages are untested.
 
 ### Regeneration and operator review
 
@@ -155,7 +155,7 @@ The validator rejects unknown fields and any identifier/URL/token/free-text valu
 Snapshot reviewed 2026-12-07; review window 14 days.
 Unit: controlled corpus samples per provider, shape and stage. Observed means the recorded stage expectation was met for every attempted sample.
 Failed describes only the attempted samples. Unknown covers missing, incomplete, zero-sample, uncontrolled or expired observations; dates and counts remain historical.
-Coverage gaps: discord: 16 Unknown cells; client-playback/desktop: 16 Unknown cells; client-playback/ios: 16 Unknown cells; client-playback/android: 16 Unknown cells; metadata: 3 Unknown cells. See rows for provider and shape.
+Coverage gaps: discord: 16 Unknown cells; client-playback/desktop: 16 Unknown cells; client-playback/ios: 16 Unknown cells; client-playback/android: 16 Unknown cells; metadata: 1 Unknown cells. See rows for provider and shape.
 
 | Last recorded date | Stage | Provider | Supported shape | Attempted / observed | Client | Observation |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -184,7 +184,7 @@ Coverage gaps: discord: 16 Unknown cells; client-playback/desktop: 16 Unknown ce
 | none | client-playback | fixupx | text | 0 / 0 | ios | Unknown |
 | none | client-playback | fixupx | text | 0 / 0 | android | Unknown |
 | 2026-12-07 | recognition | fixvx | gif | 1 / 1 | - | Observed |
-| 2026-12-07 | metadata | fixvx | gif | 1 / 0 | - | Failed |
+| 2026-12-07 | metadata | fixvx | gif | 1 / 1 | - | Observed |
 | none | discord | fixvx | gif | 0 / 0 | - | Unknown |
 | none | client-playback | fixvx | gif | 0 / 0 | desktop | Unknown |
 | none | client-playback | fixvx | gif | 0 / 0 | ios | Unknown |
@@ -214,13 +214,13 @@ Coverage gaps: discord: 16 Unknown cells; client-playback/desktop: 16 Unknown ce
 | none | client-playback | none | suppression | 0 / 0 | ios | Unknown |
 | none | client-playback | none | suppression | 0 / 0 | android | Unknown |
 | 2026-12-07 | recognition | oginstagram | unavailable | 1 / 1 | - | Observed |
-| 2026-12-07 | metadata | oginstagram | unavailable | 1 / 0 | - | Unknown |
-| 2026-09-12 | discord | oginstagram | unavailable | 1 / 0 | - | Unknown |
+| 2026-12-07 | metadata | oginstagram | unavailable | 1 / 1 | - | Observed |
+| 2026-09-12 | discord | oginstagram | unavailable | 1 / 1 | - | Unknown |
 | none | client-playback | oginstagram | unavailable | 0 / 0 | desktop | Unknown |
 | none | client-playback | oginstagram | unavailable | 0 / 0 | ios | Unknown |
 | none | client-playback | oginstagram | unavailable | 0 / 0 | android | Unknown |
 | 2026-12-07 | recognition | oginstagram | video | 1 / 1 | - | Observed |
-| 2026-12-07 | metadata | oginstagram | video | 1 / 0 | - | Unknown |
+| 2026-12-07 | metadata | oginstagram | video | 1 / 1 | - | Observed |
 | 2026-11-18 | discord | oginstagram | video | 2 / 2 | - | Unknown |
 | none | client-playback | oginstagram | video | 0 / 0 | desktop | Unknown |
 | none | client-playback | oginstagram | video | 0 / 0 | ios | Unknown |

@@ -27,6 +27,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** docs/provider-checks.md, docs/product-roadmap.md
 - **Log:**
   - 2026-12-07 Verification: Local public metadata control on 2026-12-07 returned exit 1: 12/15 expectations met; OGInstagram challenged Reel and synthetic unavailable controls with HTTP 403, and the X GIF fixture lacked GIF/video HTML tags through both candidates. Existing entries/expectations preserved. No Discord or client playback checks executed by L7; live acceptance requires driver/operator review.
+  - 2026-12-07: 2026-12-07: Added gifconvert.vxtwitter.com animated GIF asset matcher; local run met 13/15 (OGInstagram 403 from local IP) and read-only Hostinger bot-host probe confirmed both OGInstagram controls HTTP 200 (og:video 720x956 Reel + Post unavailable card), clearing all 15 metadata corpus expectations on the bot network; resolved R7 B1/B2/M1-M5.
 
 ### [FEAT-1790270881] Latency guard for the ordinary link-rewrite hot path
 - [ ] **Priority:** med

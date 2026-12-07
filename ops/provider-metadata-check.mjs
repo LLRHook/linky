@@ -103,7 +103,11 @@ export async function assessSource(entry, services, options = {}) {
       // Error cards can name the canonical source instead of the attempted fixer.
       const canonicalError = services.previewIdentity?.(embed.url) === services.previewIdentity?.(candidate.url) &&
         inspectPreviews([{ ...embed, url: candidate.url }], expected).providerError;
-      const media = embed.video ? 'video' : /\.gif(?:[?#]|$)/i.test(embed.thumbnail?.url ?? '') ? 'gif' : embed.thumbnail ? 'image' : 'none';
+      const thumbnailUrl = embed.thumbnail?.url ?? '';
+      const media = embed.video ? 'video'
+        : /\.gif(?:[?#]|$)/i.test(thumbnailUrl) ||
+          /^https:\/\/gifconvert\.vxtwitter\.com\/.+\.(?:gif|avif|webp)(?:[?#]|$)/i.test(thumbnailUrl) ? 'gif'
+        : embed.thumbnail ? 'image' : 'none';
       const expectationMet = entry.expect === 'unavailable' ? !inspection.ok &&
         ([404, 410].includes(response.status) || Boolean(inspection.providerError || canonicalError))
         : inspection.ok && (entry.expect === 'gif' ? ['video', 'gif'].includes(media) : entry.expect === 'video' ? media === 'video' : entry.expect === 'image' ? media !== 'none' : true);
