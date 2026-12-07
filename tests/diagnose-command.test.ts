@@ -145,7 +145,8 @@ test('reply diagnostics do not require Manage Messages or source attachment copy
   await execute(f.command, config, servers);
   const content = f.events[1].payload.content;
   assert.match(content, /Required permissions for a plain link are present/);
-  assert.doesNotMatch(content, /Manage Messages/);
+  assert.doesNotMatch(content, /Missing channel permissions:.*Manage Messages/);
+  assert.match(content, /Manage Messages in this channel: missing; Reply still posts/);
   assert.match(content, /Original attachments stay on the source/);
 });
 
@@ -301,4 +302,24 @@ test('replies-on diagnose names both missing thread permissions and clears the l
   const granted = interaction(null, plain | PermissionFlagsBits.ManageMessages | PermissionFlagsBits.CreatePublicThreads | PermissionFlagsBits.SendMessagesInThreads);
   await execute(granted.command, config, servers);
   assert.doesNotMatch(granted.events.at(-1)!.payload.content, /Missing channel permissions/);
+});
+
+test('diagnose reports effective Reply suppression and Manage Messages independently of ordinary Reply readiness', async () => {
+  const servers = new ServerSettings(file());
+  await servers.set(SERVER, true);
+  await servers.update(SERVER, { mode: 'reply', replySuppressEmbeds: true });
+  for (const allowed of [true, false]) {
+    const f = interaction(null, plain | (allowed ? PermissionFlagsBits.ManageMessages : 0n));
+    await execute(f.command, config, servers);
+    const content = f.events.at(-1)!.payload.content;
+    assert.match(content, /Hide native previews in Reply: On for eligible single-link messages/);
+    assert.match(content, allowed ? /Manage Messages in this channel: present/ : /Manage Messages in this channel: missing; Reply still posts/);
+    assert.match(content, /Required permissions for a plain link are present/);
+  }
+  await servers.set(SERVER, false);
+  const disabled = interaction(); await execute(disabled.command, config, servers);
+  assert.match(disabled.events.at(-1)!.payload.content, /Hide native previews in Reply: Off/);
+  await servers.update(SERVER, { mode: 'replace' });
+  const replace = interaction(); await execute(replace.command, config, servers);
+  assert.match(replace.events.at(-1)!.payload.content, /Off \(saved on; requires Reply mode\)/);
 });
