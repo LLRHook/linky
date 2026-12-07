@@ -2143,7 +2143,7 @@ test('Mastodon automatic cards honor Articles, disable mentions and preserve rej
     const lookupArticle = createArticleLookup({ resolve4: async () => ['1.1.1.1'], connect: async () => {
       calls++;
       return new Response(JSON.stringify({ id: '117746010667745733', url, visibility: scenario === 'unlisted' ? 'unlisted' : 'public',
-        sensitive: false, spoiler_text: '', account: { acct: 'Mastodon' }, content: '<p>Hello @everyone</p>',
+        sensitive: false, spoiler_text: '', reblog: null, account: { acct: 'Mastodon' }, content: '<p>Hello @everyone</p>',
         media_attachments: [{ type: 'image', url: 'https://files.mastodon.social/media/photo.jpg' }] }),
       { headers: { 'content-type': 'application/json' } });
     } });
