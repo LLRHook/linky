@@ -311,7 +311,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** open
 
 ### [FEAT-1796648647] Respect provider-marked sensitive media in X previews
-- [ ] **Priority:** high
+- [x] **Priority:** high
 - **Area:** social, media, safety
 - **File(s):** src/services/TweetTranslation.ts, src/services/TweetPanel.ts, src/services/SocialLinkService.ts, src/commands/fix.ts, src/services/PreviewRecovery.ts
 - **Req:** none (proposed capability from the December 2026 competitive review)
@@ -327,7 +327,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Test plan:** Fixture positive/clear/missing/conflicting labels across all normal X entry points and verify no untrusted URL gets a new fetch or preview when blocked. Use synthetic labeled media in client checks.
 - **Out of scope:** Universal moderation, sensitive-content detection without source labels, age-gate bypass or a permission to reveal sensitive media.
 - **Bump:** minor
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** Carry explicit FxTwitter sensitive/clear/unknown labels through automatic, manual, panel and recovery delivery snapshots; positive outer or quoted labels withhold all preview output and preserve sources, with quiet manual original links.
+- **Docs:** README.md, docs/provider-checks.md, docs/delivery-reliability.md
 
 ### [FEAT-1796648648] Add per-server role exclusions for automatic previews
 - [ ] **Priority:** med

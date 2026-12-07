@@ -24,7 +24,7 @@ import {
   rewriteSocialLinks,
 } from '../src/services/SocialLinkService';
 
-import type { TweetTranslation } from '../src/services/TweetTranslation';
+import { fetchTweetStatus, type TweetTranslation } from '../src/services/TweetTranslation';
 import type { ServerPreferences } from '../src/services/ServerSettings';
 import { mapLinks } from '../src/services/LinkTokens';
 import { parseProviderUrl } from '../src/services/SocialProviders';
@@ -368,6 +368,75 @@ function fixture(translateTweet?: (statusId: string) => Promise<TweetTranslation
   return { source, replacement, handler, log, logs, permissions, events, sent, referenceLookup,
     run: () => handler(source as unknown as Message) };
 }
+
+test('positive X labels keep automatic Replace, Reply and explicit Retry sources without publishing or fetching media', async () => {
+  for (const retry of [false, true]) for (const mode of ['replace', 'reply'] as const) {
+    for (const multi of [false, true]) {
+      const f = fixture();
+      f.source.content = 'https://x.com/user/status/1' + (multi ? ' https://vm.tiktok.com/abc' : '');
+      let lookups = 0;
+      const handler = createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+        serverPreferences: () => ({ mode }),
+        lookupTweetStatus: async (id, options) => {
+          lookups++;
+          assert.equal(id, '1');
+          assert.equal(options.translate, false);
+          return fetchTweetStatus(id, options, async url => {
+            assert.equal(url, 'https://api.fxtwitter.com/2/status/1');
+            return new Response(JSON.stringify({ code: 200, status: multi
+              ? { possibly_sensitive: false, quote: { possibly_sensitive: true, text: 'Synthetic quote', media: { url: 'https://untrusted.example/a' } } }
+              : { possibly_sensitive: true, text: 'Synthetic caption', poll: {} } }));
+          });
+        },
+        normalizeMobileLinks: forbidden.forbid('no new URL resolution'),
+        probeMedia: forbidden.forbid('no media fetch'),
+        verifyPreview: forbidden.forbid('no preview verification or fallback'),
+        isOptedOut: () => retry,
+      });
+      await handler(f.source as unknown as Message, { manualRetry: retry, forceReply: retry });
+      assert.equal(lookups, 1);
+      assert.deepEqual(f.sent, []);
+      assert(!f.events.includes('delete original'));
+    }
+  }
+});
+
+test('conflicting X caption and panel adapters cannot override a positive label in automatic delivery', async () => {
+  for (const panelSensitive of [false, true]) {
+    const f = fixture();
+    f.source.content = 'https://x.com/user/status/1';
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+      lookupTweet: async () => ({ ...JAPANESE, sensitivity: panelSensitive ? 'sensitive' : 'clear' }),
+      translateTweet: async () => ({ ...JAPANESE, sensitivity: panelSensitive ? 'clear' : 'sensitive' }),
+      verifyPreview: forbidden.forbid('sensitive content must not reach a fixer'),
+    })(f.source as unknown as Message);
+    assert.equal(f.sent.length, 0);
+    assert(!f.events.includes('delete original'));
+  }
+});
+
+test('clear and unknown X metadata retain native fallback policy and carry the label to recovery', async () => {
+  for (const sensitivity of ['clear', 'unknown'] as const) {
+    const f = fixture();
+    f.source.content = 'https://x.com/user/status/1';
+    let checks = 0;
+    const labels: unknown[] = [], urls: string[] = [];
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+      lookupTweetStatus: async () => ({ post: null, translation: null, sensitivity }),
+      verifyPreview: async (_message, expected) => {
+        checks++;
+        labels.push(expected[0].sensitivity);
+        urls.push(expected[0].url);
+        return { ok: checks > 1, missing: checks > 1 ? [] : [...expected], videoMetadata: false };
+      },
+    })(f.source as unknown as Message);
+    assert.equal(checks, 2);
+    assert.deepEqual(labels, [sensitivity, sensitivity]);
+    assert(urls[1].includes('vxtwitter.com'));
+    assert(f.events.includes('delete original'));
+    assert(!f.replacement.content.includes('verified safe'));
+  }
+});
 
 test('Instagram shows the caption-free gallery without any caption when X translation is disabled', async () => {
   const f = fixture();

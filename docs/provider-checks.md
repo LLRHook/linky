@@ -1,5 +1,15 @@
 # Preview providers and verification
 
+## X source sensitivity labels
+
+On December 7, 2026, the public [FxTwitter v2 OpenAPI schema](https://api.fxtwitter.com/2/openapi.json) described `APITwitterStatus.possibly_sensitive` as a boolean and `quote` as another status or a tombstone. Linky reads this field on the outer status and its quote chain before deciding whether the post can form a panel or translation. `true` means **sensitive**, explicit `false` throughout the chain means **clear**, and missing, malformed or unavailable labels mean **unknown**. Clear records a provider label, not a content inspection or guarantee of safety.
+
+Every requested visible X status uses this bounded, cookie-free status lookup, including text-only posts, multiple links, translation-disabled requests, `/fix`, **Fix with Linky**, refresh and **Retry preview**. A positive label stops the whole delivery before other URL resolution, copied captions, thumbnails, media, native fixer publication or source deletion. A later adapter or recovery provider cannot override that decision. Manual requests receive only a quiet explanation and angle-bracketed original X links. Discord spoilers, suppressed links and code still skip lookup entirely.
+
+The direct URL rewriter has no status JSON or sensitivity labels of its own. Neither Discord embed confirmation nor the configured `fixupx.com` / `vxtwitter.com` HTML recovery path supplies a label to Linky. When the status API is unavailable, omits the label, or is absent from a custom integration, the decision stays unknown and the existing panel/rewrite/fallback policy continues. Unknown is never described as verified safe. No classifier, authenticated lookup or reveal override is provided. X reply filtering, Truth Social sensitive/CW handling and Bluesky labels remain independent provider rules.
+
+## Provider catalogue and verification
+
 Reviewed September 29, 2026. Provider availability changes independently of Linky. A successful HTML response, a Discord embed and actual video playback are separate observations. Dated samples below retain their original test dates.
 
 Linky's catalog accepts fixed HTTPS hosts and post-shaped paths. It does not fetch arbitrary URLs supplied by members. Discord generates previews; Linky checks the returned embed's post identity before removing the source. Known video paths and videos identified by translation metadata require a video reference. Caption-mode translated text is checked as delivered content rather than waiting for an intentionally suppressed native embed.
