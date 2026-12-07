@@ -14,6 +14,7 @@ import { parseTruthSocialUrl } from '../services/TruthSocial';
 import { isMastodonHost, parseMastodonUrl } from '../services/Mastodon';
 import { isLinkedInPostUrl } from '../services/LinkedIn';
 import { hasMobileShareLinks } from '../services/MobileShareLinks';
+import { roleExclusion } from '../services/RepostEligibility';
 import { effectivePreferences, PLATFORM_NAMES } from './settings';
 import { parseEromeUrl } from '../services/Erome';
 import { canPreviewErome } from '../services/EromeDelivery';
@@ -72,8 +73,13 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
   const member = interaction.guild?.members.me;
   const permissions = member && channel && 'permissionsFor' in channel ? channel.permissionsFor(member) : null;
   const missing = permissions ? required.filter(([, bit]) => !permissions.has(bit)).map(([name]) => name) : undefined;
+  const roles = await roleExclusion(interaction.guild, interaction.user.id, preferences.excludedRoleIds);
   const lines = [
     '**Linky diagnostics**', describeScope(scope),
+    `Role exclusions: ${preferences.excludedRoleIds?.length ? `${preferences.excludedRoleIds.length} configured in this server` : 'none configured'}.`,
+    `Your automatic previews: ${roles === 'excluded' ? 'excluded by a configured role' : roles === 'allowed'
+      ? 'not excluded by a configured role'
+      : 'role membership could not be verified; automatic previews stay off for you until it can be checked'}.`,
     `Mode: ${effective.mode === 'reply' ? 'Reply (keeps originals)' : 'Replace'}.`,
     `Hide native previews in Reply: ${effective.replySuppressEmbeds && scope.enabled ? 'On for eligible single-link messages' : 'Off'}${preferences.replySuppressEmbeds && effective.mode !== 'reply' ? ' (saved on; requires Reply mode)' : ''}.`,
     `Manage Messages in this channel: ${permissions ? permissions.has(PermissionFlagsBits.ManageMessages) ? 'present' : 'missing; Reply still posts, native preview stays' : 'unknown'}.`,

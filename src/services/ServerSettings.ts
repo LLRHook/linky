@@ -13,6 +13,8 @@ export interface ServerPreferences {
   replies?: boolean;
   /** Additional channel restriction; absent inherits scope, empty disables every channel. */
   channelIds?: string[];
+  /** Guild role deny list for automatic previews; empty is omitted on disk. */
+  excludedRoleIds?: string[];
   youtubeDisplay?: 'preview' | 'counts' | 'counts-and-comment';
   /** Absent keeps the existing age restriction; this never changes server or channel enablement. */
   eromeChannels?: 'age-restricted' | 'all';
@@ -28,8 +30,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 // Retired Instagram caption choices that saved settings may still hold; loading ignores them and the next save drops them.
 const RETIRED_FIELDS = ['translateInstagram', 'instagramPresentation'];
 
-function parseRecord(value: unknown, allowEnabled: boolean): ServerRecord {
-  const fields = ['replySuppressEmbeds', 'mode', 'platforms', 'translateTweets', 'replies', 'channelIds', 'youtubeDisplay', 'eromeChannels',
+function parseRecord(value: unknown, allowEnabled: boolean, guildId: string): ServerRecord {
+  const fields = ['replySuppressEmbeds', 'mode', 'platforms', 'translateTweets', 'replies', 'channelIds', 'excludedRoleIds', 'youtubeDisplay', 'eromeChannels',
     ...(allowEnabled ? ['enabled', ...RETIRED_FIELDS] : [])];
   if (!isRecord(value) || Reflect.ownKeys(value).some(key => typeof key !== 'string' || !fields.includes(key))) {
     throw new Error('Unknown server preference fields.');
@@ -75,6 +77,13 @@ function parseRecord(value: unknown, allowEnabled: boolean): ServerRecord {
     }
     result.channelIds = [...value.channelIds];
   }
+  if (Object.hasOwn(value, 'excludedRoleIds')) {
+    if (!Array.isArray(value.excludedRoleIds) || value.excludedRoleIds.length > 25 ||
+        [...value.excludedRoleIds].some(id => typeof id !== 'string' || DISCORD_ID.exec(id)?.[0] !== id || id === guildId)) {
+      throw new Error('Role exclusions require up to 25 Discord role IDs.');
+    }
+    if (value.excludedRoleIds.length || !allowEnabled) result.excludedRoleIds = [...new Set(value.excludedRoleIds)];
+  }
   if (Object.hasOwn(value, 'platforms')) {
     const platforms = value.platforms;
     if (!isRecord(platforms) || Reflect.ownKeys(platforms).some(key =>
@@ -105,7 +114,7 @@ export class ServerSettings {
       if (!isRecord(saved)) throw new Error('Expected a JSON object.');
       this.values = new Map(Object.entries(saved).map(([id, value]) => {
         if (!DISCORD_ID.test(id)) throw new Error('Invalid Discord server ID.');
-        return [id, typeof value === 'boolean' ? { enabled: value } : parseRecord(value, true)];
+        return [id, typeof value === 'boolean' ? { enabled: value } : parseRecord(value, true, id)];
       }));
     } catch (cause) {
       throw new Error(`Invalid server settings at ${this.path}: expected server IDs with booleans or preference records.`, { cause });
@@ -121,6 +130,7 @@ export class ServerSettings {
     return { ...preferences,
       ...(preferences.platforms ? { platforms: { ...preferences.platforms } } : {}),
       ...(preferences.channelIds ? { channelIds: [...preferences.channelIds] } : {}),
+      ...(preferences.excludedRoleIds ? { excludedRoleIds: [...preferences.excludedRoleIds] } : {}),
     };
   }
 
@@ -135,7 +145,7 @@ export class ServerSettings {
     let preferences: ServerPreferences;
     try {
       if (typeof serverId !== 'string' || !DISCORD_ID.test(serverId)) throw new Error('Server settings require a Discord server ID.');
-      preferences = parseRecord(patch, false);
+      preferences = parseRecord(patch, false, serverId);
     } catch (err) {
       return Promise.reject(err);
     }
@@ -158,7 +168,9 @@ export class ServerSettings {
 
   private change(serverId: string, update: (previous: ServerRecord) => ServerRecord): Promise<void> {
     const saved = this.pending.then(async () => {
-      const next = new Map(this.values).set(serverId, update(this.values.get(serverId) ?? {}));
+      const record = update(this.values.get(serverId) ?? {});
+      if (!record.excludedRoleIds?.length) delete record.excludedRoleIds;
+      const next = new Map(this.values).set(serverId, record);
       const serializable = Object.fromEntries([...next].map(([id, record]) =>
         [id, Object.keys(record).length === 1 && record.enabled !== undefined ? record.enabled : record]));
       await this.write(this.path, `${JSON.stringify(serializable, null, 2)}\n`);

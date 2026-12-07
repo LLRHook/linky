@@ -342,9 +342,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** README.md, docs/provider-checks.md (including shared eight-flight saturation and unknown behavior), docs/delivery-reliability.md
 
 ### [FEAT-1796648648] Add per-server role exclusions for automatic previews
-- [ ] **Priority:** med
+- [x] **Priority:** med
 - **Area:** settings, server scope
-- **File(s):** src/commands/settings.ts, src/commands/setupPanel.ts, src/commands/diagnose.ts, src/services/SocialLinkService.ts, src/bot.ts
+- **File(s):** src/commands/settings.ts, src/commands/setupPanel.ts, src/commands/diagnose.ts, src/services/SocialLinkService.ts, src/services/RepostEligibility.ts, src/services/ServerSettings.ts, src/bot.ts
 - **Req:** none (proposed capability from the December 2026 competitive review)
 - **Depends on:** none (competitive review)
 - **UI:** Private Manage Server role selector and effective diagnostic explanation.
@@ -358,7 +358,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Test plan:** Unit fixtures for role/config precedence, restart, thread inheritance, stale or missing member state, permission loss and edit/delete races. Check manual behavior and default compatibility.
 - **Out of scope:** Role allowlists, per-member admin lists, arbitrary keyword rules or bypassing moderator exclusions on automatic retries.
 - **Bump:** minor
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** Add bounded per-guild role exclusions through private setup, effective diagnostics, fresh Gateway membership checks and fail-safe REST rechecks before automatic publication, source deletion and Reply embed suppression; reject the guild everyone role; preserve owned suppressed Refresh/Retry role checks, manual fixes and legacy empty settings.
+- **Docs:** README.md, CONTRIBUTING.md, docs/DATA_CONTRACTS.md, docs/delivery-reliability.md, docs/product-roadmap.md
 
 ### [FEAT-1796648649] Publish dated preview support observations
 - [x] **Priority:** med
@@ -403,9 +406,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** open
 
 ### [FEAT-1796648651] Pilot a private media-only action for existing providers
-- [ ] **Priority:** med
+- [x] **Priority:** med
 - **Area:** manual, media, privacy
-- **File(s):** src/commands/fix.ts, src/commands/fixMedia.ts, src/services/InstagramPost.ts, src/services/BlueskyPost.ts, src/services/AttachmentLimits.ts
+- **File(s):** src/commands/fix.ts, src/commands/fixMedia.ts, src/services/PrivateMedia.ts, src/services/BlueskyPost.ts, src/services/VideoAttachment.ts, src/services/AttachmentLimits.ts
 - **Req:** none (proposed capability from the December 2026 competitive review)
 - **Depends on:** none (competitive review)
 - **UI:** Add an explicit private media action to the existing manual flow.
@@ -419,7 +422,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Test plan:** Automatic path exclusion, private guild/DM/user-install response fixtures, allowed media origins, oversize/cancel, not available and no public fallback. Verify file access and Discord-client behavior with a permitted test image.
 - **Out of scope:** Arbitrary URLs, cookies, animated/video extraction, changing existing cards, bulk downloading, persistent backups.
 - **Bump:** minor
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** Add explicit ephemeral-only /fix media_only static-image files for public Bluesky image posts, with pinned allowlisted transport, strict static-image decoding, ordered all-or-nothing attachment budgets, cancellation, provider redistribution evaluation, and no public fallback or source changes. Instagram excluded after 2026-12-07 Hostinger probe confirmed OGInstagram /offload/ 302-redirects to scontent.cdninstagram.com.
+- **Docs:** README.md, docs/delivery-reliability.md, docs/instagram-media.md, docs/self-hosting.md
 
 ### [FEAT-1796648652] Pilot one non-English X translation target
 - [ ] **Priority:** med

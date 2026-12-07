@@ -146,13 +146,25 @@ function probeArguments(path: string, strictStreams = false): string[] {
 export type OriginalVideoMetadata = { width: number; height: number; duration: number; fps: number };
 export type OriginalImageMetadata = { width: number; height: number };
 
-function staticPng(input: Buffer): boolean {
+const PNG_CRC_TABLE = Uint32Array.from({ length: 256 }, (_, index) => {
+  let value = index;
+  for (let bit = 0; bit < 8; bit++) value = (value >>> 1) ^ ((value & 1) ? 0xedb88320 : 0);
+  return value >>> 0;
+});
+function pngCrc(input: Buffer, start: number, end: number): number {
+  let value = 0xffffffff;
+  for (let index = start; index < end; index++) value = (value >>> 8) ^ PNG_CRC_TABLE[(value ^ input[index]) & 255];
+  return (value ^ 0xffffffff) >>> 0;
+}
+
+function staticPng(input: Buffer, strict = false): boolean {
   if (!input.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return false;
   let offset = 8, hasData = false;
   while (offset + 12 <= input.length) {
     const length = input.readUInt32BE(offset), type = input.toString('latin1', offset + 4, offset + 8);
     if (length > input.length - offset - 12 || !/^[A-Za-z]{2}[A-Z][A-Za-z]$/.test(type) || type === 'acTL' ||
         (offset === 8 ? type !== 'IHDR' || length !== 13 : type === 'IHDR')) return false;
+    if (strict && pngCrc(input, offset + 4, offset + 8 + length) !== input.readUInt32BE(offset + 8 + length)) return false;
     offset += length + 12;
     if (type === 'IEND') return length === 0 && hasData && offset === input.length;
     if (type === 'IDAT') hasData = true;
@@ -160,31 +172,77 @@ function staticPng(input: Buffer): boolean {
   return false;
 }
 
-/** Decode one bounded JPEG/PNG to validate it, while retaining the exact original bytes for delivery. */
-export function createOriginalImageInspector({ execute = run }: { execute?: Run } = {}) {
-  return async (input: Buffer, mimeType: 'image/jpeg' | 'image/png', { signal }: { signal?: AbortSignal } = {}): Promise<OriginalImageMetadata | null> => {
+/** Walk scan/segment boundaries so concatenated JPEG frames and trailing payloads cannot masquerade as one still. */
+function staticJpeg(input: Buffer): boolean {
+  if (input[0] !== 255 || input[1] !== 216) return false;
+  let offset = 2, scan = false, hasScan = false;
+  while (offset < input.length) {
+    if (scan) while (offset < input.length && input[offset] !== 255) offset++;
+    if (input[offset++] !== 255) return false;
+    while (input[offset] === 255) offset++;
+    const marker = input[offset++];
+    if (scan && (marker === 0 || marker >= 208 && marker <= 215)) continue;
+    scan = false;
+    if (marker === 217) return hasScan && offset === input.length;
+    if (marker === undefined || marker === 0 || marker === 216 || marker >= 208 && marker <= 215 || offset + 2 > input.length) return false;
+    const length = input.readUInt16BE(offset);
+    if (length < 2 || length > input.length - offset) return false;
+    offset += length;
+    if (marker === 218) { scan = true; hasScan = true; }
+  }
+  return false;
+}
+
+/** A single WebP image container: animation chunks/flags and trailing data are rejected. */
+function staticWebp(input: Buffer): boolean {
+  if (input.toString('ascii', 0, 4) !== 'RIFF' || input.toString('ascii', 8, 12) !== 'WEBP' ||
+      input.readUInt32LE(4) !== input.length - 8) return false;
+  let offset = 12, images = 0;
+  while (offset + 8 <= input.length) {
+    const type = input.toString('ascii', offset, offset + 4), length = input.readUInt32LE(offset + 4);
+    if (length > input.length - offset - 8 || !['VP8X', 'VP8 ', 'VP8L', 'ALPH', 'ICCP', 'EXIF', 'XMP '].includes(type) ||
+        (type === 'VP8X' && (offset !== 12 || length !== 10 || (input[offset + 8] & 2) !== 0))) return false;
+    if (type === 'VP8 ' || type === 'VP8L') images++;
+    offset += 8 + length + (length % 2);
+  }
+  return offset === input.length && images === 1;
+}
+
+export type StaticImageMime = 'image/jpeg' | 'image/png' | 'image/webp';
+
+/** Strict container/magic check before the decoder sees any input. */
+export function staticImageMagic(input: Buffer, mimeType: StaticImageMime): boolean {
+  if (input.length < 12) return false;
+  if (mimeType === 'image/png') return staticPng(input, true);
+  if (mimeType === 'image/webp') return staticWebp(input);
+  return staticJpeg(input);
+}
+
+/** Decode one bounded static image to validate it, while retaining the exact original bytes for delivery. */
+function createImageInspector(execute: Run, strict: boolean) {
+  return async (input: Buffer, mimeType: StaticImageMime, { signal }: { signal?: AbortSignal } = {}): Promise<OriginalImageMetadata | null> => {
     if (!Buffer.isBuffer(input) || input.length < 12 || input.length > 8 * 1024 * 1024 || signal?.aborted) return null;
-    const png = mimeType === 'image/png';
-    if (png ? !staticPng(input)
+    const png = mimeType === 'image/png', webp = mimeType === 'image/webp';
+    if (strict || webp ? !staticImageMagic(input, mimeType) : png ? !staticPng(input)
       : input[0] !== 255 || input[1] !== 216 || input[input.length - 2] !== 255 || input[input.length - 1] !== 217) return null;
     const deadline = signal ? AbortSignal.any([signal, AbortSignal.timeout(5_000)]) : AbortSignal.timeout(5_000);
     let directory: string | undefined;
     try {
       directory = await mkdtemp(join(tmpdir(), 'linky-original-image-'));
-      const path = join(directory, png ? 'input.png' : 'input.jpg');
+      const path = join(directory, png ? 'input.png' : webp ? 'input.webp' : 'input.jpg');
       await writeFile(path, input, { flag: 'wx', mode: 0o600, signal: deadline });
       const limits = ['-v', 'error', '-max_alloc', '134217728', '-protocol_whitelist', 'file,pipe',
-        '-format_whitelist', 'image2,jpeg_pipe,png_pipe', '-threads', '1'];
+        '-format_whitelist', 'image2,jpeg_pipe,png_pipe,webp_pipe', '-threads', '1'];
       const options = { cwd: directory, timeout: 5_000, env: processEnvironment(), signal: deadline };
-      const probe = JSON.parse(await execute('ffprobe', [...limits, '-show_entries',
-        'stream=codec_type,codec_name,width,height', '-of', 'json', path], options)) as { streams?: {
-          codec_type?: string; codec_name?: string; width?: number; height?: number;
+      const probe = JSON.parse(await execute('ffprobe', [...limits, ...(strict ? ['-count_frames'] : []), '-show_entries',
+        'stream=codec_type,codec_name,width,height,nb_read_frames', '-of', 'json', path], options)) as { streams?: {
+          codec_type?: string; codec_name?: string; width?: number; height?: number; nb_read_frames?: string;
         }[] };
       const image = probe.streams?.[0], width = image?.width ?? 0, height = image?.height ?? 0;
-      if (probe.streams?.length !== 1 || image?.codec_type !== 'video' || image.codec_name !== (png ? 'png' : 'mjpeg') ||
+      if (probe.streams?.length !== 1 || image?.codec_type !== 'video' || image.codec_name !== (png ? 'png' : webp ? 'webp' : 'mjpeg') || strict && image.nb_read_frames !== '1' ||
           !Number.isInteger(width) || !Number.isInteger(height) || width < 2 || height < 2 || width > 8192 || height > 8192 ||
           width * height > 33_554_432) return null;
-      await execute('ffmpeg', ['-nostdin', ...limits, '-xerror', '-i', path, '-map', '0:v:0', '-frames:v', '1', '-f', 'null', '-'], options);
+      await execute('ffmpeg', ['-nostdin', ...limits, '-xerror', ...(strict ? ['-err_detect', 'explode'] : []), '-i', path, '-map', '0:v:0', '-frames:v', '1', '-f', 'null', '-'], options);
       deadline.throwIfAborted();
       return { width, height };
     } catch { return null; }
@@ -194,6 +252,16 @@ export function createOriginalImageInspector({ execute = run }: { execute?: Run 
       }
     }
   };
+}
+
+/** Existing JPEG/PNG delivery retains its original validation behavior. */
+export function createOriginalImageInspector({ execute = run }: { execute?: Run } = {}) {
+  return createImageInspector(execute, false);
+}
+
+/** Private extraction requires a complete static container, exactly one frame and strict pixel decoding. */
+export function createStaticImageInspector({ execute = run }: { execute?: Run } = {}) {
+  return createImageInspector(execute, true);
 }
 
 /** Inspect complete source bytes without changing them; the caller establishes download integrity. */
