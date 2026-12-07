@@ -148,16 +148,19 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
   // Labels are checked even when translation is disabled, before resolving or fetching any other supplied URL.
   const requestedLinks = manualLinks(content, activeConfig, interaction.guildId);
   if (requestedLinks.some(link => parseSocialUrl(link.source)?.platform === 'x')) await defer();
-  const tweetDelivery = await prepareTweetDelivery(requestedLinks.map(link => link.source).join('\n'), activeConfig.rewritePlatforms.includes('x')
-    ? { lookupTweetStatus, lookupTweet, translateTweet } : {}, config.translateTweets && preferences.translateTweets !== false);
+  const tweetSources = activeConfig.rewritePlatforms.includes('x') ? { lookupTweetStatus, lookupTweet, translateTweet } : {};
+  const translate = config.translateTweets && preferences.translateTweets !== false;
+  let tweetDelivery = await prepareTweetDelivery(requestedLinks.map(link => link.source).join('\n'), tweetSources, translate);
+  const withholdSensitive = () => interaction.editReply({ content: sensitiveTweetNotice(tweetDelivery.sourceUrls),
+    embeds: [], components: [], attachments: [], flags: MessageFlags.SuppressEmbeds,
+    allowedMentions: { parse: [], repliedUser: false } });
   if (signal?.aborted || !preferencesCurrent() || !interaction.isChatInputCommand() &&
       (interaction.targetMessage.content !== sourceContent || interaction.targetMessage.editedTimestamp !== sourceEditedAt)) {
     await reject('The source or link settings changed, or preparation was cancelled. The original is unchanged; try again.');
     return;
   }
   if (tweetDelivery.blocked) {
-    await interaction.editReply({ content: sensitiveTweetNotice(tweetDelivery.sourceUrls), embeds: [], components: [], attachments: [],
-      flags: MessageFlags.SuppressEmbeds, allowedMentions: { parse: [], repliedUser: false } });
+    await withholdSensitive();
     return;
   }
   if (normalizeMobileLinks && hasMobileShareLinks(content, activeConfig.rewritePlatforms)) {
@@ -180,6 +183,15 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
   }
   const links = manualLinks(content, activeConfig, interaction.guildId, communityLinks.length ? 6 : 3)
     .filter(link => !parseYouTubeUrl(link.source) || preferences.platforms?.youtube !== false);
+  // Resolved share links can deduplicate and admit a previously out-of-window X post.
+  // Complete the snapshot against exactly the final links before any publication.
+  tweetDelivery = await prepareTweetDelivery(links.map(link => link.source).join('\n'), tweetSources, translate, tweetDelivery);
+  if (signal?.aborted || !preferencesCurrent() || !interaction.isChatInputCommand() &&
+      (interaction.targetMessage.content !== sourceContent || interaction.targetMessage.editedTimestamp !== sourceEditedAt)) {
+    await reject('The source or link settings changed, or preparation was cancelled. The original is unchanged; try again.');
+    return;
+  }
+  if (tweetDelivery.blocked) { await withholdSensitive(); return; }
   if (communityLinks.length && (communityLinks.length > 5 || links.length > 5)) {
     await reject('Choose at most five posts for one community preview. The original message is unchanged.');
     return;

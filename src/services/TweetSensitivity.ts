@@ -10,14 +10,26 @@ export interface TweetSources {
   translateTweet?: (id: string) => Promise<TweetTranslation | null>;
 }
 
+export interface TweetDeliverySnapshot {
+  blocked: boolean;
+  sensitivity: ReadonlyMap<string, XSensitivity>;
+  sourceUrls: string[];
+  lookupTweet?: (id: string) => Promise<TweetTranslation | null>;
+  translateTweet?: (id: string) => Promise<TweetTranslation | null>;
+}
+
+// Leave headroom below the shared status adapter's eight-flight capacity.
+const STATUS_CONCURRENCY = 4;
+
 /**
  * Resolve labels before any publication or media preparation, for all visible X posts (including multi-link and
  * untranslated deliveries). Each adapter is read once; these snapshots also supply the panel and captions. A positive
  * result is sticky for this delivery, and cannot be lost to an unsupported panel or a later native fallback.
  */
-export async function prepareTweetDelivery(content: string, sources: TweetSources, translate: boolean) {
+export async function prepareTweetDelivery(content: string, sources: TweetSources, translate: boolean,
+  previous?: TweetDeliverySnapshot): Promise<TweetDeliverySnapshot> {
   const ids = new Set<string>();
-  const sourceUrls = new Set<string>();
+  const sourceUrls = new Set<string>(previous?.sourceUrls);
   mapLinks(content, (url, position) => {
     const source = parseSocialUrl(url);
     if (source?.platform === 'x' && source.statusId && visibleLink(content, position)) {
@@ -28,8 +40,11 @@ export async function prepareTweetDelivery(content: string, sources: TweetSource
   });
   const posts = new Map<string, TweetTranslation | null>();
   const translations = new Map<string, TweetTranslation | null>();
-  const sensitivity = new Map<string, XSensitivity>();
-  await Promise.all([...ids].map(async id => {
+  // Extend the original delivery decision without re-reading or downgrading any checked ID.
+  const sensitivity = new Map<string, XSensitivity>(previous?.sensitivity);
+  const pendingIds = [...ids].filter(id => !sensitivity.has(id));
+  let cursor = 0;
+  const check = async (id: string) => {
     if (sources.lookupTweetStatus) {
       const status = await sources.lookupTweetStatus(id, { translate }).catch(() => null);
       posts.set(id, status?.post ?? null);
@@ -43,14 +58,23 @@ export async function prepareTweetDelivery(content: string, sources: TweetSource
       translations.set(id, translation);
       sensitivity.set(id, mergeSensitivity(tweetSensitivity(post), tweetSensitivity(translation)));
     }
+  };
+  await Promise.all(Array.from({ length: Math.min(STATUS_CONCURRENCY, pendingIds.length) }, async () => {
+    while (cursor < pendingIds.length) await check(pendingIds[cursor++]);
   }));
-  const blocked = [...sensitivity.values()].includes('sensitive');
+  const blocked = previous?.blocked === true || [...sensitivity.values()].includes('sensitive');
   return {
     blocked, sensitivity, sourceUrls: [...sourceUrls],
-    lookupTweet: sources.lookupTweetStatus || sources.lookupTweet
-      ? async (id: string) => blocked ? null : posts.get(id) ?? null : undefined,
-    translateTweet: translate && (sources.lookupTweetStatus || sources.translateTweet)
-      ? async (id: string) => blocked ? null : translations.get(id) ?? null : undefined,
+    lookupTweet: sources.lookupTweetStatus || sources.lookupTweet || previous?.lookupTweet
+      ? async (id: string) => {
+        if (blocked) return null;
+        return posts.has(id) ? posts.get(id) ?? null : await previous?.lookupTweet?.(id) ?? null;
+      } : undefined,
+    translateTweet: translate && (sources.lookupTweetStatus || sources.translateTweet || previous?.translateTweet)
+      ? async (id: string) => {
+        if (blocked) return null;
+        return translations.has(id) ? translations.get(id) ?? null : await previous?.translateTweet?.(id) ?? null;
+      } : undefined,
   };
 }
 

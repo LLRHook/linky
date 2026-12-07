@@ -329,8 +329,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Bump:** minor
 - **Assignee:** Victor Ivanov
 - **Status:** shipped-pending-migration
-- **Implementation:** Carry explicit FxTwitter sensitive/clear/unknown labels through automatic, manual, panel and recovery delivery snapshots; positive outer or quoted labels withhold all preview output and preserve sources, with quiet manual original links.
-- **Docs:** README.md, docs/provider-checks.md, docs/delivery-reliability.md
+- **Implementation:** Carry explicit FxTwitter sensitive/clear/unknown labels through automatic, manual, panel and recovery delivery snapshots; positive outer or quoted labels withhold output and preserve sources with quiet manual links. Complete the final manual link window after share deduplication, cap each delivery at four concurrent status lookups, preserve the plain-message diagnostic fast path, and discard intentionally withheld attempts.
+- **Docs:** README.md, docs/provider-checks.md (including shared eight-flight saturation and unknown behavior), docs/delivery-reliability.md
 
 ### [FEAT-1796648648] Add per-server role exclusions for automatic previews
 - [ ] **Priority:** med
