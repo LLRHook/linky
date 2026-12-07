@@ -11,6 +11,7 @@ import { parseYouTubeUrl } from '../services/YouTube';
 import { parseYouTubeCommunityUrl } from '../services/YouTubeCommunity';
 import { parseArticleUrl } from '../services/ArticlePreview';
 import { parseTruthSocialUrl } from '../services/TruthSocial';
+import { isMastodonHost, parseMastodonUrl } from '../services/Mastodon';
 import { isLinkedInPostUrl } from '../services/LinkedIn';
 import { hasMobileShareLinks } from '../services/MobileShareLinks';
 import { effectivePreferences, PLATFORM_NAMES } from './settings';
@@ -94,6 +95,9 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
     if (!platform) lines.push('Link format: unsupported. Use an HTTPS post link for a listed platform.');
     else {
       lines.push(platform === 'articles' ? parseTruthSocialUrl(link) ? 'Link format: recognized Truth Social post; the post has not been fetched.'
+        : isMastodonHost(new URL(link).hostname) ? parseMastodonUrl(link)
+          ? 'Link format: recognized Mastodon status on a supported instance; eligibility has not been fetched.'
+          : 'Link format: supported Mastodon instance, but not a supported status URL; no article fallback is allowed.'
         : isLinkedInPostUrl(link) ? 'Link format: recognized LinkedIn post; the post has not been fetched.'
         : 'Link format: public article candidate; metadata has not been fetched.' : `Link format: recognized ${PLATFORM_NAMES[platform]} URL.`);
       if (hasMobileShareLinks(link, [platform])) lines.push('This mobile/share URL shape is recognized. Redirect shares require a public destination before previewing; direct Reddit aliases already contain the post ID. No link was resolved or fetched by this check.');
@@ -107,6 +111,8 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
             : 'This channel meets the server’s age restriction for Erome.');
           lines.push('When enabled here, automatic Erome previews follow Replace or Reply mode and retain full-album access through Original post. Failed previews, manual fixes and retries keep the source. Video limits: 64 MiB input and 5 minutes; hosted originals fit 24 MiB. JPEG/PNG images fit 8 MiB. Eligible channel members can use hosted Load next item; anyone viewing a public preview can open Details for private delivery timings. Remove remains owner-only. No media was fetched by this check.');
         } else lines.push('Erome previews require an age-restricted server channel or a thread in one under this server’s setting. An admin can change /settings erome_channels. No media was fetched.');
+      } else if (platform === 'articles' && isMastodonHost(new URL(link).hostname)) {
+        lines.push('Mastodon supports only mastodon.social and hachyderm.io under the Articles setting. A local public status with sensitive:false and no content warning can show author, text, first approved static image, counts and time. Unlisted, private, direct, sensitive, warned, boosted, remote, deleted or unverified statuses and non-status pages keep the source, without an article fallback. Audio and video are excluded. No post was fetched by this check.');
       } else if (platform === 'articles' && parseTruthSocialUrl(link)) {
         lines.push('Public Truth Social posts use a Linky card with the author, text and, when available, the first image or video poster, counts and post time. Videos get a Play video link when the operator’s Truth Social relay or the @realDonaldTrump archive supplies one; otherwise they play on Truth Social. Private, sensitive or content-warning posts keep the original. The Articles setting controls these cards. No post was fetched by this check.');
       } else if (platform === 'articles' && isLinkedInPostUrl(link)) {

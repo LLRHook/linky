@@ -1341,6 +1341,30 @@ test('manual video panels revoke media when source, settings or cancellation cha
 });
 
 const TRUTH_URL = 'https://truthsocial.com/@realDonaldTrump/117497314507062631';
+test('Mastodon manual slash and Apps cards preserve sources and follow Articles eligibility', async () => {
+  const url = 'https://hachyderm.io/@hachyderm/116081447576381423';
+  for (const context of [false, true]) for (const scenario of ['public', 'sensitive', 'disabled'] as const) {
+    const f = communityCommand(url, context);
+    let calls = 0;
+    const lookupArticle = createArticleLookup({ resolve4: async () => ['1.1.1.1'], connect: async () => {
+      calls++;
+      return new Response(JSON.stringify({ id: '116081447576381423', url, visibility: 'public', sensitive: scenario === 'sensitive',
+        spoiler_text: '', reblog: null, account: { acct: 'hachyderm' }, content: '<p>Hello @everyone</p>',
+        media_attachments: [{ type: 'image', url: 'https://media.hachyderm.io/media/photo.png' }] }),
+      { headers: { 'content-type': 'application/json' } });
+    } });
+    await execute(f.interaction, articleConfig, { lookupArticle,
+      serverPreferences: () => ({ platforms: { articles: scenario !== 'disabled' } }) });
+    assert.equal(calls, scenario === 'disabled' ? 0 : 1);
+    const published = f.events.find(event => event.name === 'edit' && event.payload.embeds?.length)?.payload;
+    assert.equal(Boolean(published), scenario === 'public');
+    if (published) {
+      assert.deepEqual(published.allowedMentions.parse, []);
+      assert.equal(f.response.embeds[0].toJSON().url, url);
+      assert.doesNotMatch(f.response.embeds[0].toJSON().description!, /@everyone/);
+    }
+  }
+});
 const truthImage = 'https://static-assets-1.truthsocial.com/tmtg:prime-ts-assets/media_attachments/files/117/497/original/d2c8ca4d0b00e832.jpg';
 const truthPost = (source: string): ArticlePreview => ({ source, url: source, title: 'Truth Social post', publisher: 'Truth Social', truthSocial: {
   url: source, author: { name: 'Donald J. Trump', handle: 'realDonaldTrump' }, text: 'Hello', image: truthImage, video: false, mediaCount: 1,
