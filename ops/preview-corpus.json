@@ -9,5 +9,9 @@
   { "source": "https://www.reddit.com/r/aww/comments/1wkbubh/", "expect": "image", "note": "public single image post" },
   { "source": "https://clips.twitch.tv/SeductiveHedonisticEelWholeWheat-_z75h_guvIl-kXEL", "expect": "video", "note": "public clip" },
   { "source": "https://www.facebook.com/share/r/1DTK3shLVM/", "expect": "video", "note": "reported Facebook Reel mobile share" },
-  { "source": "https://www.reddit.com/r/ColumbiaMD/comments/1x3j1s3/to_all_my_luxury_car_driving_neighbors/#lightbox", "expect": "image", "note": "reported Reddit component-preview regression; legacy embed delivery" }
+  { "source": "https://www.reddit.com/r/ColumbiaMD/comments/1x3j1s3/to_all_my_luxury_car_driving_neighbors/#lightbox", "expect": "image", "note": "reported Reddit component-preview regression; legacy embed delivery" },
+  {"source": "https://x.com/pdxdylan/status/2017012886430769609", "expect": "gif", "note": "public GIF fixture from BetterTwitFix vx_testdata.py; recheck live availability and animation"},
+  {"source": "https://www.instagram.com/p/LinkyMissingPost20260912/", "expect": "unavailable", "note": "synthetic unavailable shortcode; never a customer post"},
+  {"source": "https://x.com/jack/status/20 !nolinky", "expect": "text", "note": "intentional automatic-preview suppression; no provider request or Discord publication"},
+  {"source": "https://www.nasa.gov/humans-in-space/view-the-best-images-from-nasas-artemis-i-mission/", "expect": "text", "note": "public article candidate; article metadata is required"}
 ]

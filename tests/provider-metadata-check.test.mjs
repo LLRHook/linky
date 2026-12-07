@@ -127,3 +127,51 @@ test('the TikTok corpus separates unavailable share resolution from the confirme
   assert.match(share.note, /7686471409861659936/);
   assert.equal(video.expect, 'video');
 });
+
+test('extended corpus covers GIF, synthetic unavailable, suppression and a public article', async () => {
+  const corpus = parseCorpus(await readFile(new URL('../ops/preview-corpus.json', import.meta.url), 'utf8'));
+  assert(corpus.some(entry => entry.expect === 'gif'));
+  assert(corpus.some(entry => entry.expect === 'unavailable' && /LinkyMissingPost/.test(entry.source)));
+  assert(corpus.some(entry => /!nolinky/.test(entry.source)));
+  assert(corpus.some(entry => /www.nasa.gov/.test(entry.source)));
+  const noFetch = async () => { throw Error('must not fetch'); };
+  const suppressed = await assessSource({ source: 'https://x.com/jack/status/20 !nolinky', expect: 'text' }, services,
+    { fetch: noFetch });
+  assert.equal(suppressed.suppressed, true); assert.equal(suppressed.ok, true); assert.deepEqual(suppressed.providers, []);
+  const gif = { source: 'https://x.com/pdxdylan/status/2017012886430769609', expect: 'gif' };
+  const image = await assessSource(gif, services, { fetch: async () => respond(200, page({ 'og:url': gif.source, 'og:image': 'https://cdn.example/image.jpg' })) });
+  assert.equal(image.ok, false);
+  const animation = await assessSource(gif, services, { fetch: async () => respond(200, page({ 'og:url': gif.source, 'og:video': 'https://cdn.example/animation.mp4' })) });
+  assert.equal(animation.ok, true);
+  const gifImage = await assessSource(gif, services, { fetch: async () => respond(200, page({ 'og:url': gif.source, 'og:image': 'https://cdn.example/animation.gif' })) });
+  assert.equal(gifImage.ok, true, 'a GIF image URL is metadata evidence, while actual animation remains a client check');
+  const vxGifAvif = await assessSource(gif, services, { fetch: async () => respond(200, page({ 'og:url': gif.source,
+    'og:image': 'https://gifconvert.vxtwitter.com/tweet_video/G_3egKWWUAACB0w.avif' })) });
+  assert.equal(vxGifAvif.ok, true, 'vxtwitter GIF-converted animated AVIF satisfies gif metadata');
+  const failed = await assessSource({ source: 'https://x.com/jack/status/20', expect: 'unavailable' }, services, { fetch: noFetch });
+  assert.equal(failed.ok, false, 'a setup/network error is not an unavailable post observation');
+  for (const status of [403, 500]) {
+    const blocked = await assessSource({ source: 'https://x.com/jack/status/20', expect: 'unavailable' }, services,
+      { fetch: async () => respond(status, page({ 'og:title': 'Challenge' })) });
+    assert.equal(blocked.ok, false, `HTTP ${status} challenge or server error cannot pass an unavailable control`);
+  }
+  const unrecognized = await assessSource({ source: 'https://x.com/not-a-post', expect: 'unavailable' }, services);
+  assert.equal(unrecognized.ok, false, 'an empty provider list cannot pass an unavailable control');
+});
+
+test('article stage uses the real article lookup and exact card matcher with injected fetch', async () => {
+  const source = 'https://www.nasa.gov/news/public-story/';
+  const requests = [];
+  const options = { articleOptions: { resolve4: async () => ['1.1.1.1'] }, fetch: async url => {
+    requests.push(url);
+    return new Response('<html><head>' + page({ 'og:type': 'article', 'og:title': 'A public NASA story',
+      'og:url': source, 'og:image': 'https://www.nasa.gov/image.jpg' }) + '</head></html>', { headers: { 'content-type': 'text/html' } });
+  } };
+  const article = await assessSource({ source, expect: 'image' }, services, options);
+  assert.equal(article.platform, 'articles'); assert.equal(article.ok, true);
+  assert.equal(article.providers[0].providerId, 'article-metadata');
+  assert.equal(article.providers[0].satisfied, true); assert.deepEqual(requests, [source]);
+  const nonarticle = await assessSource({ source, expect: 'text' }, services, { ...options,
+    fetch: async () => new Response('<title>Index</title>', { headers: { 'content-type': 'text/html' } }) });
+  assert.equal(nonarticle.ok, false);
+});
