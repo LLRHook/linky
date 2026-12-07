@@ -431,3 +431,17 @@ test('invalid Erome channel policies cannot update state or load from disk', asy
   assert.deepEqual(servers.getPreferences(FIRST), {});
 });
 
+
+test('Reply suppression survives legacy loading and concurrent writes while rejecting non-booleans', async () => {
+  const path = file(), servers = new ServerSettings(path);
+  await servers.set(FIRST, false);
+  await Promise.all([servers.update(FIRST, { replySuppressEmbeds: true }), servers.update(FIRST, { mode: 'reply' })]);
+  const saved = new ServerSettings(path);
+  assert.equal(saved.get(FIRST), false);
+  assert.deepEqual(saved.getPreferences(FIRST), { replySuppressEmbeds: true, mode: 'reply' });
+  for (const value of [null, 1, 'true']) {
+    await assert.rejects(servers.update(FIRST, { replySuppressEmbeds: value } as unknown as ServerPreferences));
+    writeFileSync(path, JSON.stringify({ [FIRST]: { replySuppressEmbeds: value } }));
+    assert.throws(() => new ServerSettings(path));
+  }
+});
