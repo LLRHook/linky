@@ -1349,7 +1349,7 @@ test('Mastodon manual slash and Apps cards preserve sources and follow Articles 
     const lookupArticle = createArticleLookup({ resolve4: async () => ['1.1.1.1'], connect: async () => {
       calls++;
       return new Response(JSON.stringify({ id: '116081447576381423', url, visibility: 'public', sensitive: scenario === 'sensitive',
-        spoiler_text: '', account: { acct: 'hachyderm' }, content: '<p>Hello @everyone</p>',
+        spoiler_text: '', reblog: null, account: { acct: 'hachyderm' }, content: '<p>Hello @everyone</p>',
         media_attachments: [{ type: 'image', url: 'https://media.hachyderm.io/media/photo.png' }] }),
       { headers: { 'content-type': 'application/json' } });
     } });
