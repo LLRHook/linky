@@ -64,7 +64,7 @@ export function parseMastodonStatus(value: unknown, link: MastodonLink): Mastodo
   const canonical = typeof status.url === 'string' ? parseMastodonUrl(status.url) : null;
   if (!requested || requested.host !== link.host || requested.id !== link.id || requested.handle !== link.handle ||
       !ID.test(link.id) || status.id !== link.id || status.visibility !== 'public' || status.sensitive !== false ||
-      typeof status.spoiler_text !== 'string' || status.spoiler_text.trim() || status.reblog != null ||
+      status.spoiler_text !== '' || status.reblog !== null ||
       typeof account.acct !== 'string' || !HANDLE.test(account.acct) || account.acct !== link.handle ||
       !canonical || canonical.host !== link.host || canonical.id !== link.id || canonical.handle !== account.acct) return null;
   const text = statusText(status.content), media = status.media_attachments ?? [];
@@ -90,6 +90,14 @@ function literal(value: string, limit: number): string {
   return boundedEscapedText(clean.replace(/[\\`*_{}\[\]()<>~|#+\-]/g, '\\$&').replace(/@/g, '@\u200b'), limit, true);
 }
 
+/** Embed author names do not render Markdown; remove controls/links/mentions without stray backslashes. */
+function authorName(value: string, limit: number): string {
+  const clean = value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f]/g, ' ')
+    .replace(/(?:https?:\/\/|www\.|\bdiscord\.gg\/|\bdiscord(?:app)?\.com\/invite\/)\S+/gi, '[link]')
+    .replace(/\s+/g, ' ').trim().replace(/@/g, '@\u200b');
+  return boundedPlainText(clean, limit);
+}
+
 /** One confirmable card; additional approved images remain on the original post. */
 export function formatMastodonPost(post: MastodonPost): APIEmbed[] {
   const link = parseMastodonUrl(post?.url ?? '');
@@ -101,8 +109,7 @@ export function formatMastodonPost(post: MastodonPost): APIEmbed[] {
   const footer = [`Mastodon · ${link.host}`, `${compact.format(count(counts?.replies))} replies`,
     `${compact.format(count(counts?.reposts))} boosts`, `${compact.format(count(counts?.likes))} favourites`,
     post.imageCount > 1 ? `First of ${post.imageCount} images` : ''].filter(Boolean).join(' · ');
-  // Author fields are plain text in embeds; use the same inert treatment for consistency and future reuse.
-  const name = boundedPlainText(literal(post.author.name, 160), 160);
+  const name = authorName(post.author.name, 160);
   return [{ title: 'Mastodon post', url: post.url, author: { name: `${name} (@\u200b${post.author.handle}@\u200b${link.host})`,
     url: `https://${link.host}/@${post.author.handle}` }, footer: { text: footer },
     ...(post.text ? { description: literal(post.text, 4096) } : {}), ...(post.image ? { image: { url: post.image } } : {}),

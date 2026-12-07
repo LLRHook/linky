@@ -74,7 +74,8 @@ test('Mastodon status identity and public-only labels fail closed without any ge
     { account: { acct: 'Mastodon@remote.example' } }, { account: { acct: 'other' } },
     { visibility: 'unlisted' }, { visibility: 'private' }, { visibility: 'direct' }, { visibility: undefined },
     { sensitive: true }, { sensitive: undefined }, { sensitive: 'false' }, { sensitive: 0 },
-    { spoiler_text: 'CW' }, { spoiler_text: undefined }, { spoiler_text: false }, { reblog: status() }, { reblog: false },
+    { spoiler_text: 'CW' }, { spoiler_text: ' \t\n' }, { spoiler_text: '\u00a0' }, { spoiler_text: '\u3000' }, { spoiler_text: '\ufeff' },
+    { spoiler_text: undefined }, { spoiler_text: false }, { reblog: status() }, { reblog: false }, { reblog: undefined },
     { content: 3 }, { content: '', media_attachments: [] }, { media_attachments: 'bad' }];
   for (const overrides of rejected) {
     assert.equal(parseMastodonStatus(status(overrides), link), null, JSON.stringify(overrides));
@@ -82,7 +83,8 @@ test('Mastodon status identity and public-only labels fail closed without any ge
     assert.equal(await prepareArticlePosts([source], f.lookup), null, JSON.stringify(overrides));
     assert.equal(f.calls.length, 1, 'unsafe status must never request the OG page');
   }
-  assert.ok(parseMastodonStatus(status({ spoiler_text: ' \t\n', reblog: undefined }), link));
+  const plainAuthorPost = parseMastodonStatus(status({ account: { acct: handle, display_name: 'Jane_Doe - Admin (she/her)' } }), link)!;
+  assert.equal(formatMastodonPost(plainAuthorPost)[0].author!.name, `Jane_Doe - Admin (she/her) (@\u200b${handle}@\u200bmastodon.social)`);
 });
 
 test('Mastodon media is static image only on the owning instance CDN; remote_url and video posters are ignored', () => {
