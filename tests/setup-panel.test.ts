@@ -333,3 +333,18 @@ test('readiness uses thread send permission and current saved posting mode', asy
   context.permissions.add(PermissionFlagsBits.SendMessages);
   assert.match(setupReadiness(context, config, servers).summary, /Send Messages in Threads/);
 });
+
+test('setup explains the effective Reply suppression option, persistence after Remove and restoration limits', async () => {
+  const servers = new ServerSettings(file());
+  let view = panelView(buildSetupPanel({ guildId: SERVER, channelId: CHANNEL }, config, servers));
+  assert.match(view.text, /Hide native previews in Reply:\*\* Off \(default\)/);
+  await servers.update(SERVER, { mode: 'reply', replySuppressEmbeds: true });
+  view = panelView(buildSetupPanel({ guildId: SERVER, channelId: CHANNEL }, config, servers));
+  assert.match(view.text, /Hide native previews in Reply:\*\* On/);
+  assert.match(view.text, /\/settings reply_suppress_embeds/);
+  assert.match(view.text, /native preview stays hidden after Remove/);
+  assert.match(view.text, /Linky has no undo; repost with this off/);
+  await servers.update(SERVER, { mode: 'replace' });
+  view = panelView(buildSetupPanel({ guildId: SERVER, channelId: CHANNEL }, config, servers));
+  assert.match(view.text, /Hide native previews in Reply:\*\* Off \(saved on; requires Reply mode\)/);
+});
