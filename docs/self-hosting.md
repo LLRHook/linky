@@ -8,6 +8,16 @@ Self-hosting provides the implemented platforms and configuration controls; it d
 
 `REWRITE_PLATFORMS` controls the operator platform ceiling. `EROME_GUILD_IDS` can restrict Erome further: omit it for the self-hosted default, set it to `none` to disable Erome everywhere, or supply a comma-separated allowlist of server IDs. Server administrators cannot override that restriction. Published media cleanup and owner removal remain active when new Erome processing is disabled; do not disable the media server just to stop new requests.
 
+The December 7, 2026 [bounded rewrite registry evaluation](rewrite-registry-evaluation.md)
+records a **DEFER** decision and reproducible offline fixtures. It adds no
+runtime registry or operator setting; custom mappings have no source deletion
+authority in the proposed Reply-only design.
+
+The [approved bot feed replies evaluation](approved-bot-feeds-evaluation.md)
+also records **DEFER**: Linky demand is unproven and moderation, identity and
+durable cleanup costs remain. Its offline Reply-only model adds no production
+bot/webhook handling and grants no authority over the source message.
+
 ## Optional coding requests
 
 In a server approved by the bot operator, an **Administrator** can type
