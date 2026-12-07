@@ -105,6 +105,7 @@ export function buildSetupPanel(context: PanelContext, config: Config, servers: 
     .addTextDisplayComponents(text('**Posting mode**\n' +
       '**Reply example:** your original link stays; Linky adds an attributed reply with the available preview.\n' +
       '**Replace example:** Linky posts an attributed replacement, checks the preview, then removes your original. If it cannot verify delivery, your original stays.\n' +
+      `**Hide native previews in Reply:** ${effective.replySuppressEmbeds ? 'On' : 'Off (default)'}. Use /settings reply_suppress_embeds to change it. Needs Manage Messages; only confirmed single-link replies qualify. The native preview stays hidden after Remove. Linky has no undo; repost with this off for a new preview.\n` +
       '-# Examples only. Original post opens the source; Remove stays with the original sharer.'))
     .addActionRowComponents(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(mode))
     .addTextDisplayComponents(text(`**Platforms** · ${effective.platforms.length} enabled`))

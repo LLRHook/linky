@@ -239,6 +239,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     observePreview: (expected, result) => health.record(expected, result),
     rememberRepost: record => registry?.remember(record) ?? Promise.resolve(false),
     findRepost: id => registry?.findByReplacement(id),
+    suppressReplyEmbeds: (source, replacementId) => registry?.suppressSourceEmbeds(source, replacementId) ?? Promise.resolve(false),
     removeRepost: record => registry?.queueRemoval(record) ?? Promise.resolve(false),
     publishYouTube: (message, embeds, singleVideo) => youtubeStats?.publish(message, embeds, singleVideo) ?? Promise.resolve(null),
   });

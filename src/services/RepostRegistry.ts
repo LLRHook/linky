@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { atomicWrite } from './AtomicWrite';
 import { cleanupFailure, type CleanupFailure } from './CleanupFailure';
@@ -30,6 +31,7 @@ export interface SourceMessage {
   editedTimestamp?: number | null;
   flags?: { bitfield: number };
   attachments?: { values(): IterableIterator<{ id: string; name?: string | null; size?: number; description?: string | null; spoiler?: boolean }> };
+  reference?: unknown;
 }
 
 export interface RepostMessage extends SourceMessage {
@@ -79,6 +81,13 @@ const missing = (error: unknown) => {
 const sameSource = (record: RepostRecord, source: SourceMessage) =>
   record.sourceId === source.id && record.guildId === source.guildId && record.channelId === source.channelId;
 
+function suppressionFingerprint(source: SourceMessage, flags = source.flags?.bitfield ?? 0): string {
+  return createHash('sha256').update(JSON.stringify({ content: source.content, editedTimestamp: source.editedTimestamp,
+    flags: flags & ~MessageFlags.ShouldShowLinkNotDiscordWarning, reference: source.reference,
+    attachments: [...(source.attachments?.values() ?? [])].map(a => [a.id, a.name, a.size, a.description, a.spoiler]),
+  })).digest('hex');
+}
+
 function validRecord(value: unknown): value is RepostRecord {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
@@ -107,6 +116,9 @@ export class RepostRegistry {
   private permissionFailures: Record<string, number> = {};
   private pending: Promise<unknown> = Promise.resolve();
   private sources = new Map<string, Promise<unknown>>();
+  // Bounded hashes recognize only the exact flag transition we requested, including delayed duplicate events.
+  // Ownership journals remain unchanged; no message content or suppression retry is persisted.
+  private embedSuppressions = new Map<string, { replacementId: string; before: string; after: string }>();
   private timer?: ReturnType<typeof setInterval>;
   private sweepPending?: Promise<void>;
   private cursor = 0;
@@ -213,6 +225,33 @@ export class RepostRegistry {
   /** Pending deletion is no longer eligible for controls that create related resources. */
   isActive(replacementId: string): boolean {
     return Boolean(this.findByReplacement(replacementId)) && !this.journal.remove.includes(replacementId);
+  }
+
+  async suppressSourceEmbeds(source: SourceMessage & { suppressEmbeds(suppress: boolean): Promise<unknown> }, replacementId: string): Promise<boolean> {
+    const record = this.findByReplacement(replacementId);
+    if (!record || record.mode !== 'reply' || !sameSource(record, source) || source.author?.id !== record.authorId ||
+      !this.isActive(replacementId) || this.sources.has(source.id) || this.journal.refresh.includes(replacementId) ||
+      source.partial || typeof source.content !== 'string' || !source.flags || source.flags.bitfield & MessageFlags.SuppressEmbeds) return false;
+    const retained = new Set(this.journal.records.map(entry => entry.replacementId));
+    for (const [id, entry] of this.embedSuppressions) if (!retained.has(entry.replacementId)) this.embedSuppressions.delete(id);
+    if (this.embedSuppressions.size >= CAPACITY) return false;
+    this.embedSuppressions.set(source.id, { replacementId, before: suppressionFingerprint(source),
+      after: suppressionFingerprint(source, source.flags.bitfield | MessageFlags.SuppressEmbeds) });
+    try {
+      // discord.js 14 copies the entire current flags bitfield, adds SuppressEmbeds, then edits only flags.
+      await source.suppressEmbeds(true);
+      return true;
+    } catch {
+      // An ambiguous REST failure can still produce a Gateway update. Keep the bounded marker, never retry.
+      return false;
+    }
+  }
+
+  private ownEmbedSuppression(before: SourceMessage, after: SourceMessage, record: RepostRecord): boolean {
+    const entry = this.embedSuppressions.get(after.id);
+    if (!entry) return false;
+    return entry.replacementId === record.replacementId && suppressionFingerprint(after) === entry.after &&
+      (before.partial || typeof before.content !== 'string' || [entry.before, entry.after].includes(suppressionFingerprint(before)));
   }
 
   async remember(record: RepostRecord): Promise<boolean> {
@@ -432,6 +471,8 @@ export class RepostRegistry {
   handleSourceUpdate(before: SourceMessage, after: SourceMessage, regenerate: Regenerate): Promise<void> {
     return this.forSource(after.id, async () => {
       const record = this.findBySource(after.id);
+      if (record && sameSource(record, before) && sameSource(record, after) && after.author?.id === record.authorId &&
+        this.ownEmbedSuppression(before, after, record)) return;
       if (!record || record.mode !== 'reply' || !sameSource(record, before) || !sameSource(record, after) ||
         after.author?.id !== record.authorId || (!this.journal.refresh.includes(record.replacementId) && !changed(before, after, record))) return;
       await this.schedule(record, true);

@@ -68,12 +68,39 @@ test('settings is restricted to server installs and Manage Server with optional 
   assert.deepEqual(command.contexts, [InteractionContextType.Guild]);
   assert.deepEqual(command.integration_types, [ApplicationIntegrationType.GuildInstall]);
   assert.equal(command.default_member_permissions, PermissionFlagsBits.ManageGuild.toString());
-  assert.deepEqual(command.options?.map(option => option.name), ['mode', 'instagram', 'tiktok', 'x', 'youtube', 'bluesky', 'reddit', 'twitch', 'facebook', 'articles', 'erome', 'erome_channels', 'replies', 'translate_tweets', 'youtube_display']);
+  assert.deepEqual(command.options?.map(option => option.name), ['mode', 'reply_suppress_embeds', 'instagram', 'tiktok', 'x', 'youtube', 'bluesky', 'reddit', 'twitch', 'facebook', 'articles', 'erome', 'erome_channels', 'replies', 'translate_tweets', 'youtube_display']);
   const eromeChannels = command.options?.find(option => option.name === 'erome_channels');
   assert(eromeChannels && 'choices' in eromeChannels);
   assert.deepEqual(eromeChannels.choices?.map(({ name, value }) => ({ name, value })), [{ name: 'Age-restricted channels', value: 'age-restricted' },
     { name: 'All enabled channels', value: 'all' }]);
   assert.equal(command.options?.some(option => option.required), false);
+});
+
+test('Reply suppression defaults off, saves privately per server without enabling it, and is effective only in Reply mode', async () => {
+  const path = file(), servers = new ServerSettings(path);
+  assert.equal(effectivePreferences(config, {}).replySuppressEmbeds, false);
+  const f = interaction({ mode: 'reply', reply_suppress_embeds: true });
+  await execute(f.command, config, servers);
+  const saved = new ServerSettings(path);
+  assert.equal(saved.get(SERVER), undefined);
+  assert.deepEqual(saved.getPreferences(SERVER), { mode: 'reply', replySuppressEmbeds: true });
+  assert.equal(saved.getPreferences('222222222222222222').replySuppressEmbeds, undefined);
+  assert.equal(f.events[0].payload.flags, MessageFlags.Ephemeral);
+  assert.match(f.events[1].payload.content, /Hide native previews in Reply: On \(needs Manage Messages\)/);
+  assert.match(f.events[1].payload.content, /Stays hidden after Remove\. No Linky undo; repost with this off/);
+  await execute(interaction({ mode: 'replace' }).command, config, servers);
+  assert.equal(effectivePreferences(config, servers.getPreferences(SERVER)).replySuppressEmbeds, false);
+  assert.equal(servers.getPreferences(SERVER).replySuppressEmbeds, true);
+  await execute(interaction({ reply_suppress_embeds: false }).command, config, servers);
+  assert.equal(new ServerSettings(path).getPreferences(SERVER).replySuppressEmbeds, false);
+});
+
+test('ordinary members cannot enable Reply suppression', async () => {
+  const servers = new ServerSettings(file());
+  const f = interaction({ mode: 'reply', reply_suppress_embeds: true }, SERVER, 0n);
+  await execute(f.command, config, servers);
+  assert.deepEqual(servers.getPreferences(SERVER), {});
+  assert.equal(f.events[0].payload.flags, MessageFlags.Ephemeral);
 });
 
 for (const [name, guildId, permissions] of [
@@ -323,4 +350,16 @@ test('E75 help worst case enables server and every long option within Discord li
 test('replies option description names all public thread providers literally', () => {
   assert.equal(data.toJSON().options?.find(option => option.name === 'replies')?.description,
     'Offer X/Bluesky replies and YouTube/LinkedIn comments (off by default).');
+});
+
+test('settings suppression guidance fits Discord for all enabled and operator-disabled platforms', async () => {
+  const servers = new ServerSettings(file());
+  for (const rewritePlatforms of [REWRITE_PLATFORMS, []]) {
+    for (const mode of ['reply', 'replace'] as const) {
+      await servers.update(SERVER, { mode, replySuppressEmbeds: true, replies: true });
+      const f = interaction();
+      await execute(f.command, { ...config, rewritePlatforms: [...rewritePlatforms] }, servers);
+      assert(f.events.at(-1)!.payload.content.length <= 2000, f.events.at(-1)!.payload.content.length);
+    }
+  }
 });
