@@ -2327,3 +2327,128 @@ test('multi-video partial statistics success never qualifies for comments', asyn
   })(f.source as unknown as Message);
   assert.equal(singleVideo, false);
 });
+
+const EXCLUDED_ROLE = '333333333333333333';
+function withRoleMembership(f: ReturnType<typeof fixture>) {
+  let roleIds: string[] = [], fetches = 0, unavailable = false;
+  const member = () => ({ id: f.source.author.id, guild: { id: f.source.guildId }, partial: false,
+    roles: { cache: new Collection(roleIds.map(id => [id, { id }])) } });
+  Object.assign(f.source.guild, { id: f.source.guildId });
+  Object.assign(f.source.guild.members, { fetch: async () => {
+    fetches++;
+    if (unavailable) throw new Error('membership unavailable');
+    return member();
+  } });
+  Object.defineProperty(f.source, 'member', { get: member, configurable: true });
+  return { setRoles: (ids: string[]) => { roleIds = ids; }, fetches: () => fetches,
+    unavailable: () => { unavailable = true; } };
+}
+
+test('role exclusions stop automatic posts in governed channels and inherited threads, including explicit Retry and refresh', async () => {
+  for (const thread of [false, true]) for (const mode of ['replace', 'reply'] as const)
+    for (const options of [{ gatewayMember: true }, { refresh: true, forceReply: true },
+      { refresh: true, forceReply: true, manualRetry: true }]) {
+      const f = fixture(), roles = withRoleMembership(f);
+      roles.setRoles([EXCLUDED_ROLE]);
+      if (thread) Object.assign(f.source.channel, { isThread: () => true, parentId: CHANNEL_ID });
+      await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+        serverPreferences: () => ({ mode, excludedRoleIds: [EXCLUDED_ROLE] }),
+        lookupTweet: forbid('excluded role requested provider metadata'),
+      })(f.source as unknown as Message, options);
+      assert.deepEqual(f.events, [], `${thread}, ${mode}, ${JSON.stringify(options)}`);
+      assert.equal(roles.fetches(), 'gatewayMember' in options ? 0 : 1);
+    }
+});
+
+test('role exclusions preserve unexcluded delivery, while absent or empty lists need no member fetch', async () => {
+  for (const excludedRoleIds of [undefined, [], [EXCLUDED_ROLE]]) {
+    const f = fixture(), roles = withRoleMembership(f);
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, { serverPreferences: () => ({ excludedRoleIds }) })
+      (f.source as unknown as Message, { gatewayMember: true });
+    assert(f.events.includes('delete original'));
+    assert.equal(f.sent.length, 1);
+    assert.equal(roles.fetches(), excludedRoleIds?.length ? 2 : 0);
+  }
+});
+
+test('configured role exclusions fail safe on stale or unavailable author membership, and Retry cannot bypass them', async () => {
+  for (const options of [{}, { gatewayMember: true }, { refresh: true, forceReply: true, manualRetry: true }]) {
+    const f = fixture(), roles = withRoleMembership(f);
+    roles.unavailable();
+    // A cached message member is not current evidence on refresh, retry or catch-up.
+    if ('gatewayMember' in options) Object.defineProperty(f.source, 'member', { value: null });
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+      serverPreferences: () => ({ excludedRoleIds: [EXCLUDED_ROLE] }),
+    })(f.source as unknown as Message, options);
+    assert.deepEqual(f.events, []);
+    assert.equal(roles.fetches(), 1);
+  }
+});
+
+test('a role change or membership failure during ownership persistence prevents source deletion', async () => {
+  for (const change of ['excluded', 'unavailable', 'preferences']) {
+    const f = fixture(), roles = withRoleMembership(f);
+    let preferences: ServerPreferences = { excludedRoleIds: [EXCLUDED_ROLE] };
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+      serverPreferences: () => preferences, rememberRepost: async () => {
+        if (change === 'excluded') roles.setRoles([EXCLUDED_ROLE]);
+        if (change === 'unavailable') roles.unavailable();
+        if (change === 'preferences') preferences = { excludedRoleIds: [EXCLUDED_ROLE, AUTHOR_ID] };
+        return true;
+      },
+    })(f.source as unknown as Message, { gatewayMember: true });
+    assert(f.events.includes('send'), change);
+    assert(!f.events.includes('delete original'), change);
+    assert(f.events.includes('delete replacement'), change);
+  }
+});
+
+test('role checks retain channel, platform, personal and permission restrictions', async () => {
+  for (const restriction of ['channel', 'platform', 'personal', 'permission']) {
+    const f = fixture(), roles = withRoleMembership(f);
+    if (restriction === 'permission') f.permissions.remove([PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageMessages]);
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+      serverPreferences: () => ({ excludedRoleIds: [EXCLUDED_ROLE],
+        ...(restriction === 'channel' ? { channelIds: [] } : {}),
+        ...(restriction === 'platform' ? { platforms: { x: false } } : {}) }),
+      isOptedOut: () => restriction === 'personal',
+    })(f.source as unknown as Message, { gatewayMember: true });
+    assert(!f.events.includes('send'), restriction);
+    assert(!f.events.includes('delete original'), restriction);
+    assert.equal(roles.fetches(), 0);
+  }
+});
+
+test('roles granted during provider preparation prevent publication and configured membership is refreshed on catch-up', async () => {
+  const f = fixture(), roles = withRoleMembership(f);
+  await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+    serverPreferences: () => ({ excludedRoleIds: [EXCLUDED_ROLE] }),
+    lookupTweet: async () => { roles.setRoles([EXCLUDED_ROLE]); return null; },
+  })(f.source as unknown as Message, { gatewayMember: true });
+  assert.equal(f.sent.length, 0);
+  assert(!f.events.includes('delete original'));
+  assert.equal(roles.fetches(), 1);
+
+  const old = fixture(), stale = withRoleMembership(old);
+  stale.setRoles([EXCLUDED_ROLE]);
+  Object.defineProperty(old.source, 'member', { value: { id: old.source.author.id, guild: { id: old.source.guildId },
+    partial: false, roles: { cache: new Collection() } } });
+  await createLinkRepostHandler(CHANNEL_ID, old.log, undefined, {
+    serverPreferences: () => ({ excludedRoleIds: [EXCLUDED_ROLE] }),
+  })(old.source as unknown as Message);
+  assert.deepEqual(old.events, []);
+  assert.equal(stale.fetches(), 1);
+});
+
+test('configured role exclusions do not fetch members for plain, unsupported or disabled-platform messages', async () => {
+  for (const content of ['Plain message', 'https://x.com/public', 'https://x.com/public/status/1']) {
+    const f = fixture(), roles = withRoleMembership(f);
+    f.source.content = content;
+    roles.unavailable();
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+      serverPreferences: () => ({ excludedRoleIds: [EXCLUDED_ROLE], platforms: { x: false } }),
+    })(f.source as unknown as Message);
+    assert.equal(roles.fetches(), 0);
+    assert.deepEqual(f.events, []);
+  }
+});

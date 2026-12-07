@@ -13,6 +13,7 @@ import { parseArticleUrl } from '../services/ArticlePreview';
 import { parseTruthSocialUrl } from '../services/TruthSocial';
 import { isLinkedInPostUrl } from '../services/LinkedIn';
 import { hasMobileShareLinks } from '../services/MobileShareLinks';
+import { roleExclusion } from '../services/RepostEligibility';
 import { effectivePreferences, PLATFORM_NAMES } from './settings';
 import { parseEromeUrl } from '../services/Erome';
 import { canPreviewErome } from '../services/EromeDelivery';
@@ -71,8 +72,13 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
   const member = interaction.guild?.members.me;
   const permissions = member && channel && 'permissionsFor' in channel ? channel.permissionsFor(member) : null;
   const missing = permissions ? required.filter(([, bit]) => !permissions.has(bit)).map(([name]) => name) : undefined;
+  const roles = await roleExclusion(interaction.guild, interaction.user.id, preferences.excludedRoleIds);
   const lines = [
     '**Linky diagnostics**', describeScope(scope),
+    `Role exclusions: ${preferences.excludedRoleIds?.length ? `${preferences.excludedRoleIds.length} configured in this server` : 'none configured'}.`,
+    `Your automatic previews: ${roles === 'excluded' ? 'excluded by a configured role' : roles === 'unknown'
+      ? 'role membership could not be verified; automatic previews stay off for you until it can be checked'
+      : 'not excluded by a configured role'}.`,
     `Mode: ${effective.mode === 'reply' ? 'Reply (keeps originals)' : 'Replace'}.`,
     `Platforms: ${effective.platforms.map(platform => PLATFORM_NAMES[platform]).join(', ') || 'none'}.`,
     isEromeAvailable(config, interaction.guildId)

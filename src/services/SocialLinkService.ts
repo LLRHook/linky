@@ -51,7 +51,7 @@ import { hasMobileShareLinks, type MobileShareLinkNormalizer } from './MobileSha
 import { findArticleLinks, type ArticleLookup } from './ArticlePreview';
 import { ARTICLE_MIXED_GUIDANCE, articleAttachments, articleEmbeds, fitArticleFiles, hasMixedArticleLinks,
   articleVideoComponents, isArticleVideo, messageHasArticleVideo, prepareArticlePosts } from './ArticlePosts';
-import { bypassLinky, canCopy, sourceVersion } from './RepostEligibility';
+import { bypassLinky, canCopy, roleExclusion, sourceVersion } from './RepostEligibility';
 import { canonicalRepostLinks, instagramShortcodes, repostExpectations, requiredRepostPermissions } from './RepostDelivery';
 
 export { REWRITE_PLATFORMS, parseRewritePlatforms, parseDiscordIds } from './LinkConfiguration';
@@ -110,12 +110,12 @@ export function createLinkRepostHandler(
     verifyErome = verifyEromeAttachment,
     verifyPreview = waitForPreviews, observePreview, rememberRepost, removeRepost, findRepost, diagnostics, armPreview, providerHealth, albums,
     normalizeMobileLinks, isOptedOut, signal }: LinkRepostOptions = {}
-): (message: Message, options?: { refresh?: boolean; forceReply?: boolean; manualRetry?: boolean }) => Promise<RepostRefreshResult> {
+): (message: Message, options?: { refresh?: boolean; forceReply?: boolean; manualRetry?: boolean; gatewayMember?: boolean }) => Promise<RepostRefreshResult> {
   const allowedChannelIds = typeof channelIds === 'string' ? [channelIds] : channelIds;
   const inFlight = new Set<string>();
   const reposted = new Set<string>();
 
-  return async (message, { refresh = false, forceReply = false, manualRetry = false } = {}) => {
+  return async (message, { refresh = false, forceReply = false, manualRetry = false, gatewayMember = false } = {}) => {
     if (!message.inGuild()) return;
     const preferences = serverPreferences?.(message.guildId) ?? {};
     const preferenceVersion = JSON.stringify(preferences);
@@ -134,6 +134,9 @@ export function createLinkRepostHandler(
       operatorChannelIds: allowedChannelIds, operatorServerIds: serverIds,
     }).enabled &&
       JSON.stringify(serverPreferences?.(message.guildId) ?? {}) === preferenceVersion;
+    const rolesAllowed = async (useGateway = false) =>
+      await roleExclusion(message.guild, message.author.id, preferences.excludedRoleIds,
+        useGateway ? message.member : undefined) === 'allowed' && enabled();
     const activePlatforms = platforms.filter(platform => preferences.platforms?.[platform] !== false &&
       (platform !== 'erome' || eromePermitted));
     const mixedCommunity = hasMixedYouTubeCommunityLinks(inputContent, activePlatforms);
@@ -170,6 +173,7 @@ export function createLinkRepostHandler(
       if (rewritten === inputContent && !youtubeLinks.length && !communityLinks.length && !articleLinks.length && !eromeSource &&
           !hasMobileShareLinks(inputContent, activePlatforms)) return;
       if (!mixedCommunity && (communityLinks.length > 5 || communityLinks.length && !lookupYouTubeCommunity)) return;
+      if (preferences.excludedRoleIds?.length && !await rolesAllowed(gatewayMember && !refresh)) return;
       const delivery = createDeliveryAttempt({ requesterId: message.author.id, channelId, guildId: message.guildId,
         mode: 'automatic', platform: deliveryPlatform(inputContent) }, diagnostics,
         event => progress?.update(event), signal);
@@ -227,7 +231,7 @@ export function createLinkRepostHandler(
       });
       const failureNotice = async (text: string, retry = true) => {
         await progress!.stop();
-        if (!rememberRepost || !enabled()) return;
+        if (!rememberRepost || !enabled() || preferences.excludedRoleIds?.length && !await rolesAllowed()) return;
         const current = await message.fetch(true);
         if (!enabled() || !canCopy(current) || sourceVersion(current) !== version) return;
         const initial = { content: text, components: repostControls(inputContent, { remove: false }),
@@ -429,6 +433,7 @@ export function createLinkRepostHandler(
       // The block carries its own media; no native card is requested.
       if (inlinePost) expected = [];
       await progress.stop();
+      if (preferences.excludedRoleIds?.length && !await rolesAllowed()) return;
       if (!enabled() || sourceVersion(message) !== version) return refresh ? 'retry' : undefined;
       if (delivery.context.signal?.aborted) {
         delivery.finish('timeout');
@@ -639,7 +644,9 @@ export function createLinkRepostHandler(
       // State may have changed while the durable ownership record was written.
       const confirmed = rememberRepost ? await message.fetch(true) : latest;
       if (await stopExpired()) return;
-      if (!enabled() || !canCopy(confirmed) || sourceVersion(confirmed) !== version) {
+      const rolePermitted = !preferences.excludedRoleIds?.length || await rolesAllowed();
+      if (await stopExpired()) return;
+      if (!rolePermitted || !enabled() || !canCopy(confirmed) || sourceVersion(confirmed) !== version || sourceVersion(message) !== version) {
         await removeReplacement();
         if (enabled() && canCopy(confirmed) && refresh) return 'retry';
         return;

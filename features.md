@@ -333,7 +333,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** README.md, docs/provider-checks.md (including shared eight-flight saturation and unknown behavior), docs/delivery-reliability.md
 
 ### [FEAT-1796648648] Add per-server role exclusions for automatic previews
-- [ ] **Priority:** med
+- [x] **Priority:** med
 - **Area:** settings, server scope
 - **File(s):** src/commands/settings.ts, src/commands/setupPanel.ts, src/commands/diagnose.ts, src/services/SocialLinkService.ts, src/bot.ts
 - **Req:** none (proposed capability from the December 2026 competitive review)
@@ -349,7 +349,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Test plan:** Unit fixtures for role/config precedence, restart, thread inheritance, stale or missing member state, permission loss and edit/delete races. Check manual behavior and default compatibility.
 - **Out of scope:** Role allowlists, per-member admin lists, arbitrary keyword rules or bypassing moderator exclusions on automatic retries.
 - **Bump:** minor
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** Add bounded per-guild role exclusions through private setup, effective diagnostics, fresh Gateway membership checks and fail-safe REST rechecks before automatic publication and source deletion; preserve manual fixes and legacy empty settings.
+- **Docs:** README.md, CONTRIBUTING.md, docs/DATA_CONTRACTS.md, docs/delivery-reliability.md, docs/product-roadmap.md
 
 ### [FEAT-1796648649] Publish dated preview support observations
 - [ ] **Priority:** med
