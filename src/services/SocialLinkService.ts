@@ -13,6 +13,7 @@ import {
 import type { Logger } from 'pino';
 import type { APIEmbed } from 'discord.js';
 import type { TweetLookup, TweetTranslation } from './TweetTranslation';
+import { prepareTweetDelivery, withTweetSensitivity, type TweetSources } from './TweetSensitivity';
 import type { InstagramPost } from './InstagramPost';
 import type { BlueskyLookup } from './BlueskyPost';
 import { blueskyPanelComponents, blueskyPostPanel } from './BlueskyPanel';
@@ -46,7 +47,7 @@ import type { EromeAlbumSessions } from './EromeAlbumSessions';
 import { REWRITE_PLATFORMS, type RewritePlatform } from './LinkConfiguration';
 import { formatLinkRepost, repostControls } from './RepostPresentation';
 import { sourceMentionUsers } from './SourceMentions';
-import type { MobileShareLinkNormalizer } from './MobileShareLinks';
+import { hasMobileShareLinks, type MobileShareLinkNormalizer } from './MobileShareLinks';
 import { findArticleLinks, type ArticleLookup } from './ArticlePreview';
 import { ARTICLE_MIXED_GUIDANCE, articleAttachments, articleEmbeds, fitArticleFiles, hasMixedArticleLinks,
   articleVideoComponents, isArticleVideo, messageHasArticleVideo, prepareArticlePosts } from './ArticlePosts';
@@ -62,7 +63,7 @@ export { bypassLinky } from './RepostEligibility';
 const MAX_CONTENT_LENGTH = 2_000;
 const RECENT_MESSAGE_LIMIT = 1_000;
 
-export interface LinkRepostOptions {
+export interface LinkRepostOptions extends TweetSources {
   platforms?: readonly RewritePlatform[];
   translateTweet?: (statusId: string) => Promise<TweetTranslation | null>;
   /** The lone X post a one-post block shows; needs only the X platform, not tweet translation. */
@@ -103,7 +104,7 @@ export function createLinkRepostHandler(
   channelIds: readonly string[] | string | undefined,
   log: Pick<Logger, 'info' | 'warn' | 'error'>,
   copyAttachment: (attachment: Attachment) => Promise<AttachmentBuilder> = downloadAttachment,
-  { platforms = REWRITE_PLATFORMS, translateTweet, lookupTweet, lookupInstagram, lookupBluesky, probeMedia, serverIds = [], serverEnabled, serverPreferences,
+  { platforms = REWRITE_PLATFORMS, translateTweet, lookupTweet, lookupTweetStatus, lookupInstagram, lookupBluesky, probeMedia, serverIds = [], serverEnabled, serverPreferences,
     lookupYouTube, lookupYouTubeCommunity, lookupArticle, publishYouTube, prepareErome, prepareEromeMedia, bindEromeMedia, releaseEromeMedia, cancelMediaReservation,
     eromeAvailable = () => true,
     verifyErome = verifyEromeAttachment,
@@ -160,19 +161,14 @@ export function createLinkRepostHandler(
     const providerAttempts: ProviderAttempt[] = [];
     let cleanupDelivery: ReturnType<typeof createDeliveryAttempt> | undefined;
     try {
-      if (normalizeMobileLinks && !mixedCommunity) {
-        inputContent = (await normalizeMobileLinks(inputContent, activePlatforms, signal)).content;
-        if (!enabled() || !canCopy(message) || bypassLinky(message.content) || sourceVersion(message) !== version) {
-          return refresh && enabled() ? 'retry' : undefined;
-        }
-      }
-      const rewritten = rewriteSocialLinks(inputContent, activePlatforms);
+      let rewritten = rewriteSocialLinks(inputContent, activePlatforms);
       const youtubeLinks = activePlatforms.includes('youtube') && lookupYouTube && publishYouTube &&
         !message.flags.has(MessageFlags.SuppressEmbeds) ? findYouTubeLinks(inputContent).slice(0, 3) : [];
       const communityLinks = activePlatforms.includes('youtube') ? findYouTubeCommunityLinks(inputContent, 6) : [];
       const articleLinks = activePlatforms.includes('articles') && lookupArticle ? findArticleLinks(inputContent, 4) : [];
       if (articleLinks.length > 3) return;
-      if (rewritten === inputContent && !youtubeLinks.length && !communityLinks.length && !articleLinks.length && !eromeSource) return;
+      if (rewritten === inputContent && !youtubeLinks.length && !communityLinks.length && !articleLinks.length && !eromeSource &&
+          !hasMobileShareLinks(inputContent, activePlatforms)) return;
       if (!mixedCommunity && (communityLinks.length > 5 || communityLinks.length && !lookupYouTubeCommunity)) return;
       const delivery = createDeliveryAttempt({ requesterId: message.author.id, channelId, guildId: message.guildId,
         mode: 'automatic', platform: deliveryPlatform(inputContent) }, diagnostics,
@@ -189,6 +185,21 @@ export function createLinkRepostHandler(
         log.warn(context, 'Skipping link replacement: missing channel permissions');
         return;
       }
+
+      const eromeBudget = guildAttachmentBudget(message.guild.premiumTier);
+      const tweetDelivery = !mixedCommunity && !mixedArticles && activePlatforms.includes('x') && (lookupTweetStatus || lookupTweet || translateTweet)
+        ? await prepareTweetDelivery(inputContent, { lookupTweetStatus, lookupTweet, translateTweet },
+          Boolean(translateTweet) && preferences.translateTweets !== false)
+        : { blocked: false, sensitivity: new Map(), lookupTweet: undefined, translateTweet: undefined };
+      // Keep the complete source, including attachments, before any media fetch, publication or fallback.
+      if (tweetDelivery.blocked) { delivery.discard(); return; }
+      if (normalizeMobileLinks && !mixedCommunity) {
+        inputContent = (await normalizeMobileLinks(inputContent, activePlatforms, signal)).content;
+        if (!enabled() || !canCopy(message) || bypassLinky(message.content) || sourceVersion(message) !== version) {
+          return refresh && enabled() ? 'retry' : undefined;
+        }
+      }
+      rewritten = rewriteSocialLinks(inputContent, activePlatforms);
 
       const nonce = refresh ? randomBytes(12).toString('hex') : message.id;
       const silentFlag = message.flags.has(MessageFlags.SuppressNotifications) ? MessageFlags.SuppressNotifications : 0;
@@ -268,7 +279,6 @@ export function createLinkRepostHandler(
         return;
       }
       if (eromeSource) progress.update({ stage: 'resolve', state: 'running' });
-      const eromeBudget = guildAttachmentBudget(message.guild.premiumTier);
       originalMedia = eromeSource && enabled() && prepareEromeMedia && bindEromeMedia && releaseEromeMedia &&
         (reply || !message.attachments.size) && onlyEromeLinks(message.content)
         ? await prepareEromeMedia(eromeSource, { context: delivery.context }).catch(() => null) : null;
@@ -310,9 +320,9 @@ export function createLinkRepostHandler(
       const replyContext = await findReplyContext(message, findRepost);
       if (!enabled() || sourceVersion(message) !== version) return refresh ? 'retry' : undefined;
       const body = formatLinkRepost(rewritten, message.author.id, replyContext);
-      const tweetPresentation = translateTweet && preferences.translateTweets !== false && activePlatforms.includes('x') &&
+      const tweetPresentation = tweetDelivery.translateTweet && preferences.translateTweets !== false && activePlatforms.includes('x') &&
         !message.flags.has(MessageFlags.SuppressEmbeds)
-        ? await translateRepost(inputContent, activePlatforms, translateTweet,
+        ? await translateRepost(inputContent, activePlatforms, tweetDelivery.translateTweet,
           MAX_CONTENT_LENGTH - (body.length - rewritten.length)) : { content: rewritten };
       if (!tweetPresentation) {
         log.warn(context, 'Keeping original: source context and every media link exceed the message limit');
@@ -321,8 +331,8 @@ export function createLinkRepostHandler(
       // A lone X post is one block in any language; the translation setting decides only which words it shows.
       let repliesTweet: TweetTranslation | undefined;
       let repliesBluesky: BlueskyPost | undefined;
-      const tweetPanel = lookupTweet && activePlatforms.includes('x') && !message.flags.has(MessageFlags.SuppressEmbeds)
-        ? await tweetPostPanel(inputContent, activePlatforms, async (id, options) => { const tweet = await lookupTweet(id, options); repliesTweet = tweet ?? undefined; return tweet; },
+      const tweetPanel = tweetDelivery.lookupTweet && activePlatforms.includes('x') && !message.flags.has(MessageFlags.SuppressEmbeds)
+        ? await tweetPostPanel(inputContent, activePlatforms, async (id) => { const tweet = await tweetDelivery.lookupTweet!(id); repliesTweet = tweet ?? undefined; return tweet; },
           Boolean(translateTweet) && preferences.translateTweets !== false) : undefined;
       // A lone Bluesky post with images is one block too, read from the public AppView.
       const blueskyPanel = !tweetPanel && lookupBluesky && activePlatforms.includes('bluesky') &&
@@ -374,8 +384,8 @@ export function createLinkRepostHandler(
       const videoStatusIds = new Set(translated.videoStatusIds);
       const instagramIds = instagramShortcodes(usedFormatted ? translated.instagramSources : []);
       const instagramVideos = instagramShortcodes(translated.instagramVideos);
-      const expectations = () => repostExpectations(`${inputContent}\n${translated.mediaSources ?? ''}`, content, community, articles,
-        { textStatusIds, videoStatusIds, captionFreeInstagram: instagramIds, videoInstagram: instagramVideos });
+      const expectations = () => withTweetSensitivity(repostExpectations(`${inputContent}\n${translated.mediaSources ?? ''}`, content, community, articles,
+        { textStatusIds, videoStatusIds, captionFreeInstagram: instagramIds, videoInstagram: instagramVideos }), tweetDelivery.sensitivity);
       if (providerHealth) {
         const current = expectations();
         const preferred = mapLinks(content, (url, position) => {

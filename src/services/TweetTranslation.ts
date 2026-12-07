@@ -6,6 +6,8 @@ import { escapePlainText, inlineLink } from './MaskedLink';
 export interface TweetMedia { type: 'photo' | 'video' | 'gif'; url: string; width?: number; height?: number }
 
 export interface TweetTranslation {
+  /** Source label for this post and its quotes; absent in legacy adapters means unknown. */
+  sensitivity?: XSensitivity;
   text: string;
   /**
    * The source language of translated text. Null for an empty post, which can still carry translated quotes and media,
@@ -127,7 +129,7 @@ function parseStatus(value: unknown, fallbackId?: string, depth = 0, translate =
   const handle = typeof author.screen_name === 'string' && /^[A-Za-z0-9_]{1,15}$/.test(author.screen_name)
     ? author.screen_name : undefined;
   return {
-    text, url,
+    text, url, sensitivity: statusSensitivity(status),
     ...(Number.isSafeInteger(status.replies) && Number(status.replies) >= 0 ? { replies: Number(status.replies) } : {}),
     language: translate && !empty && language ? languageNames.of(language) ?? language : null,
     author: {
@@ -148,13 +150,41 @@ function parseStatus(value: unknown, fallbackId?: string, depth = 0, translate =
   };
 }
 
-/** One status as written, and with English translations when they were requested and some part needs one. */
-export interface TweetStatus { post: TweetTranslation | null; translation: TweetTranslation | null }
+/** A provider decision, never a classification of the content by Linky. */
+export type XSensitivity = 'sensitive' | 'clear' | 'unknown';
+
+/** A true label anywhere in the quote chain wins, even when the post cannot be rendered. */
+export function statusSensitivity(value: unknown): XSensitivity {
+  let result: XSensitivity = 'clear';
+  for (let status = record(value); ; status = record(status.quote)) {
+    if (status.possibly_sensitive === true) return 'sensitive';
+    if (status.possibly_sensitive !== false) result = 'unknown';
+    if (status.quote == null) return result;
+  }
+}
+
+/** Merge provider decisions without allowing an alternate to erase a positive label. */
+export function mergeSensitivity(...values: XSensitivity[]): XSensitivity {
+  return values.includes('sensitive') ? 'sensitive' : values.includes('clear') ? 'clear' : 'unknown';
+}
+
+export function tweetSensitivity(tweet: TweetTranslation | null): XSensitivity {
+  if (!tweet) return 'unknown';
+  const own = tweet.sensitivity ?? 'unknown';
+  if (!tweet.quote) return own;
+  const quoted = tweetSensitivity(tweet.quote);
+  return own === 'sensitive' || quoted === 'sensitive' ? 'sensitive'
+    : own === 'unknown' || quoted === 'unknown' ? 'unknown' : 'clear';
+}
+
+/** Labels survive even when text, media or translations cannot be parsed into a usable post. */
+export interface TweetStatus { post: TweetTranslation | null; translation: TweetTranslation | null; sensitivity: XSensitivity }
+export type TweetStatusLookup = (statusId: string, options: { translate: boolean }) => Promise<TweetStatus>;
 
 /** Look up one public status by ID for a one-post block; `translate` asks for English translations as well. */
 export type TweetLookup = (statusId: string, options: { translate: boolean }) => Promise<TweetTranslation | null>;
 
-const NO_STATUS: TweetStatus = { post: null, translation: null };
+const NO_STATUS: TweetStatus = { post: null, translation: null, sensitivity: 'unknown' };
 
 /**
  * Fetch one public status. `post` is what a one-post block shows: the translation when one was requested and a part is
@@ -170,18 +200,20 @@ export async function fetchTweetStatus(
     const signal = AbortSignal.timeout(5_000);
     // Only the public status ID is sent; the language parameter is added only when a translation is wanted.
     const response = await fetchJson(`https://api.fxtwitter.com/2/status/${statusId}${translate ? '?lang=en' : ''}`, {
-      signal, redirect: 'error',
+      signal, redirect: 'error', credentials: 'omit',
     });
     if (!response.ok) { void response.body?.cancel().catch(() => {}); return NO_STATUS; }
     const json = record(await readBoundedJson(response, 1024 * 1024, signal));
     if (json.code !== 200) return NO_STATUS;
+    const sensitivity = statusSensitivity(json.status);
+    if (sensitivity === 'sensitive') return { post: null, translation: null, sensitivity };
     const translated = translate ? parseStatus(json.status, statusId) : null;
     let foreign = false;
     for (let post = translated; post && !foreign; post = post.quote ?? null) {
       foreign = Boolean(post.language && post.language !== 'English');
     }
-    return foreign ? { post: translated, translation: translated }
-      : { post: parseStatus(json.status, statusId, 0, false), translation: null };
+    return foreign ? { post: translated, translation: translated, sensitivity }
+      : { post: parseStatus(json.status, statusId, 0, false), translation: null, sensitivity };
   } catch {
     return NO_STATUS;
   }
