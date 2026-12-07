@@ -11,6 +11,8 @@ Visit the [Linky website](https://linkybot.dev) for setup guides and troubleshoo
 
 See the [product roadmap](docs/product-roadmap.md) for planned improvements and the [dated competitor research](docs/growth-research-2026-09-17.md) for the evidence behind them. Planned features are not available until marked shipped.
 
+The [dated preview support observations](docs/provider-checks.md#dated-preview-support-snapshot) separate URL recognition, provider metadata, Discord confirmation and desktop/iOS/Android playback. This static snapshot applies a 14-day review window as of its recorded review date, marking missing or expired observations Unknown until regenerated.
+
 ## Add to Discord
 
 **[Add Linky to your server](https://discord.com/oauth2/authorize?client_id=1491240385031311470&permissions=311385254912&integration_type=0&scope=bot+applications.commands)**
@@ -49,6 +51,8 @@ Reply keeps native previews by default. With **Manage Server**, use `/settings m
 Each platform has a `/settings` switch, such as `/settings instagram:false`. `translate_tweets` controls English tweet translation. `youtube_display` selects **preview**, **counts**, or **counts-and-comment**. Preview-only leaves native YouTube video messages untouched and makes no video API calls; counts skips comment requests. Existing servers retain Replace mode and counts plus comment until an admin changes them. A server cannot enable an operator-disabled feature.
 
 Use `/autofix enabled:false` to stop automatic fixing of your messages in this server, including its threads. The response is private and the preference survives restarts. `/autofix enabled:true` restores automatic fixing wherever the server allows it. Manual `/fix`, Apps → Fix with Linky and an explicit Retry remain available; turning automatic fixing back on does not scan old messages.
+
+In the private `/setup` panel, use **Excluded roles** to select up to 25 server roles. Members with any selected role keep their original messages without automatic previews, including in inherited threads. Remove roles from the selection or clear it to allow those members again. Deleted roles no longer match members. These choices never enable the server. `/settings` shows the configured count, and `/diagnose` requires **Manage Server** and privately checks whether the invoking administrator’s roles exclude them. If configured role membership cannot be verified, Linky leaves the source untouched. Automatic refreshes and **Retry preview** respect these moderator exclusions; if an author becomes excluded after Linky hid their source message’s native preview in Reply mode, the next edit or Retry removes Linky’s reply while the original keeps its hidden preview flag. Deliberate `/fix` and **Apps → Fix with Linky** remain available.
 
 Put `!nolinky` in a message to skip automatic fixing. Links inside `<angle brackets>`, code or spoilers are also left alone. Anyone who can see a preview can open its **Original post** link and **Details**; the details response is private to the person who clicks. Only the original sharer can use **Remove** on an automatic preview; only the requester can remove a manual preview. This also applies to moderators and administrators using the button. Discord's native moderation remains available. **Retry preview** and **Load next item** are available to channel members with current view/send permission who are not timed out. Using them does not transfer ownership of Remove. Replies follow edits and deletions of their source while their ownership record is retained (up to 30 days).
 

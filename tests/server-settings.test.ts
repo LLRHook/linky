@@ -308,7 +308,7 @@ test('setup without an option opens a private panel without changing legacy enab
   const { command, events } = interaction(null);
   await execute(command, servers);
   assert.equal(events[0].payload.flags, MessageFlags.Ephemeral);
-  assert.equal(setupView(events[1].payload).rows.length, 4);
+  assert.equal(setupView(events[1].payload).rows.length, 5);
   assert.match(setupView(events[1].payload).text, /Active in this channel/);
   assert.equal(events[1].payload.flags, MessageFlags.IsComponentsV2);
   assert.equal(events[1].payload.content, null);
@@ -431,6 +431,41 @@ test('invalid Erome channel policies cannot update state or load from disk', asy
   assert.deepEqual(servers.getPreferences(FIRST), {});
 });
 
+test('role exclusions are bounded, strictly validated, deduplicated, copied and omitted after clearing', async () => {
+  const path = file(), servers = new ServerSettings(path);
+  await servers.set(FIRST, false);
+  const roleIds = [SECOND, SECOND];
+  await servers.update(FIRST, { excludedRoleIds: roleIds });
+  roleIds.push(FIRST);
+  servers.getPreferences(FIRST).excludedRoleIds!.push(FIRST);
+  assert.deepEqual(new ServerSettings(path).getPreferences(FIRST), { excludedRoleIds: [SECOND] });
+  assert.deepEqual(servers.getPreferences(FIRST), { excludedRoleIds: [SECOND] });
+  assert.equal(servers.get(FIRST), false);
+  for (const excludedRoleIds of [null, 'all', ['bad'], [SECOND + '\n'], ['0' + SECOND], [123], new Array(1),
+    Array.from({ length: 26 }, (_, i) => String(100000000000000000n + BigInt(i)))]) {
+    await assert.rejects(servers.update(FIRST, { excludedRoleIds } as ServerPreferences), /Role exclusions/);
+    const invalidPath = file();
+    writeFileSync(invalidPath, JSON.stringify({ [FIRST]: { excludedRoleIds } }));
+    assert.throws(() => new ServerSettings(invalidPath), /Invalid server settings/);
+  }
+  await servers.update(FIRST, { excludedRoleIds: [] });
+  assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { [FIRST]: false });
+  assert.deepEqual(new ServerSettings(path).getPreferences(FIRST), {});
+  writeFileSync(path, JSON.stringify({ [FIRST]: { excludedRoleIds: [] } }));
+  assert.deepEqual(new ServerSettings(path).getPreferences(FIRST), {});
+});
+
+
+test('server settings reject the guild ID as an excluded role on update and load', async () => {
+  const path = file(), servers = new ServerSettings(path);
+  await servers.set(FIRST, true);
+  await servers.update(FIRST, { excludedRoleIds: [SECOND], replySuppressEmbeds: true });
+  await assert.rejects(servers.update(FIRST, { excludedRoleIds: [FIRST] }), /Role exclusions/);
+  assert.deepEqual(new ServerSettings(path).getPreferences(FIRST), { excludedRoleIds: [SECOND], replySuppressEmbeds: true });
+  assert.equal(servers.get(FIRST), true);
+  writeFileSync(path, JSON.stringify({ [FIRST]: { excludedRoleIds: [FIRST] } }));
+  assert.throws(() => new ServerSettings(path), /Invalid server settings/);
+});
 
 test('Reply suppression survives legacy loading and concurrent writes while rejecting non-booleans', async () => {
   const path = file(), servers = new ServerSettings(path);

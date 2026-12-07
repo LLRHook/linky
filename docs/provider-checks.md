@@ -156,3 +156,164 @@ Recent provider observations in `/diagnose` describe a last check, not global se
 On September 18, public Google community gallery and Veritasium text posts passed exact Discord echo checks and a Discord client rendering check. A two-message control used identical content with the Google link suppressed and the public Jack X post visible. Without explicit cards, the X preview appeared immediately. With the two explicit Google image cards, the X preview was absent from send, Gateway and REST checks through 20 seconds while both community cards matched. Both temporary controls were removed. This supports the bounded separate-message rule for community/native mixtures; it does not establish behavior for every Discord client or provider.
 
 The same release check visually confirmed a standalone X preview, a Compact Instagram caption with an OGInstagram image, a Media-first caption-free OGInstagram image, and a manual Instagram mobile share resolved to its canonical post with its Original post control. The mobile share's caption lookup was unavailable, so the provider's untranslated caption remained as documented. The public Reel `DdFKS1ABmK4` had matching Instagram7 metadata, a video URL and Discord proxy URL, but the checked Chrome client still showed a blurred placeholder. That Reel observation confirms metadata only; playback was not verified.
+
+## Controlled corpus stages
+
+Run each stage separately after `npm run build`. Provider metadata, Discord confirmation and client playback have independent dates. Offline URL recognition is a fourth observation in the support snapshot below.
+
+| Controlled case | Metadata (date/result) | Discord embed (date/result) | Client playback (date/result per client) |
+| --- | --- | --- | --- |
+| Instagram Reel | 2026-10-07: Instagram7 video metadata; OGInstagram HTTP 403 | 2026-11-18: OGInstagram component video fetched; four controls across Reel/image and normal/gallery forms | Desktop: Unknown; iOS: Unknown; Android: Unknown. The 2026-09-18 Chrome check showed a blurred placeholder, without verified playback. |
+| Reddit reported app share | 2026-09-29: bounded redirect resolved on the host | 2026-09-29: matching vxReddit video before replacement | Desktop Chrome: 2026-09-29 played to completion; iOS: Unknown; Android: Unknown |
+| Facebook Reel | 2026-10-14: proxy returned MP4 bytes (separate from provider HTML) | 2026-10-14: matching Facebed video embed | Desktop Chrome: 2026-10-14 played; iOS: Unknown; Android: Unknown |
+| Added GIF, synthetic unavailable, `!nolinky`, NASA article controls | 2026-12-07: GIF (`fixvx` animated `.avif`; `fixupx` lacked media tags), synthetic unavailable (`oginstagram` HTTP 200 `Post unavailable` from Hostinger; HTTP 403 from local IP), `!nolinky` suppressed, NASA article HTTP 200 metadata | Unknown: runner implemented; no live run recorded | Desktop: Unknown; iOS: Unknown; Android: Unknown |
+
+Historical observations above keep their original dates and do not count as current evidence after the review window.
+
+### Metadata stage
+
+Use `npm run check:providers -- --json`. `gif` accepts video metadata, an explicit `.gif` image URL, or `gifconvert.vxtwitter.com` animated GIF-converted assets; it does not prove animation in a client. Unavailable controls require an explicit not-found response or a matching known error card from every candidate; network failures, HTTP 403/5xx challenges and unrecognized URLs cannot pass them. `!nolinky` suppresses normalization and requests. Article candidates use the existing bounded `ArticlePreview` lookup and authored-card matcher, rather than accepting arbitrary Open Graph titles as articles.
+
+### Discord embed stage
+
+Use a separate bot in a dedicated channel that you are authorized to test. Set `LINKY_PREVIEW_BOT_TOKEN` in the process environment using the existing credential mechanism, then run `npm run check:embeds -- --channel AUTHORIZED_TEST_CHANNEL`. The command requires both explicit inputs and never reads `.env`. Do not put a token on the command line or save it in a report. Build first. No login runs from `npm test` or CI.
+
+The runner posts the first configured candidate for each eligible corpus entry (authored metadata cards for articles), with mentions disabled, and arms `PreviewWatcher` before sending. It uses the same 4/8/10-second Gateway windows and bounded REST reconciliation as delivery. It records dated `confirmed`, `unconfirmed`, `unavailable-met`, `unexpected-preview`, `skipped`, `suppressed`, or `aborted` rows. `observedIdentity` is a SHA-256 digest of the normalized identity accepted by the matcher; neither raw post URLs nor Discord identifiers are published. Confirmation describes matching metadata only. An unavailable control passes (`unavailable-met`) when no useful preview appears and fails (`unexpected-preview`) if one appears. Suppression posts nothing. The runner deletes only its own messages in `finally`, retries a failed deletion once, closes the client on errors and SIGINT/SIGTERM, and reports unresolved cleanup (including ambiguous send failures/timeouts where Discord may have created a message) as `cleanup: failed` (`cleanupFailed: true`). Verify the channel is clean if the process is forcibly killed or Discord refuses deletion; no process can guarantee remote deletion while its credentials/network are unavailable.
+
+### Client playback stage (manual)
+
+Entry state: use the same controlled public corpus and authorized test channel, a signed-in Discord desktop client and willing operators with iOS and Android devices. Repost a single eligible candidate with mentions disabled for inspection; the embed runner removes its messages immediately and is not a persistent playback fixture.
+
+1. Record the UTC date, corpus label, provider, expected shape, client and client version in a private operator worksheet. Keep message/channel IDs and media URLs private.
+2. On desktop, open the matched preview. For video/GIF, press Play if needed and watch through completion or a full animation loop. For images/galleries, open and inspect the expected items in order. For text/articles, inspect the title, text and Original post destination. A thumbnail/player outline or proxy HTTP response alone cannot pass playback.
+3. Repeat on iOS and Android independently. An unavailable control must not show useful media, and intentional `!nolinky` must not cause an automatic Linky post. Record each attempted/observed count, including failures and missing clients. Mark a client Unknown if it was not inspected.
+4. Delete the temporary messages and verify cleanup. PASS means the expected content was visibly rendered/played on the named client; FAIL means an attempted controlled check did not meet that expectation. Do not infer mobile behavior from desktop.
+
+No client playback has been added by implementing this tooling. Publish only reviewed, sanitized aggregates. The GIF corpus source is the maintainer's [testGifTweet fixture](https://github.com/dylanpdx/BetterTwitFix/blob/main/vx_testdata.py); this establishes fixture selection, not a new live observation.
+
+On December 7, 2026, the extended 15-entry corpus was probed with a five-second provider deadline. From the local operator network, 13 of 15 entries met their expectation (including X GIF via `vxtwitter`'s animated `gifconvert.vxtwitter.com` `.avif`, `!nolinky` suppression, and the NASA article); OGInstagram returned HTTP 403 for both the Reel and synthetic unavailable control, so the local run returned exit 1 (a challenge cannot establish an unavailable post). A read-only probe from the Hostinger bot host on the same date confirmed both OGInstagram entries returned HTTP 200 (`og:video` 720×956 for the Reel; `og:title="Post unavailable"` for the synthetic unavailable control), meeting all 15 corpus metadata expectations on the bot network. This is a scoped HTTP metadata observation, not a Discord or playback result. Existing entries and expectations remain intact.
+
+## Dated preview support snapshot
+
+This static snapshot is reviewed by an operator before publication. It covers only controlled corpus shapes, with a minimum of one attempted sample per provider/shape/stage/client. It contains no customer traffic, server or channel identifiers, source URLs, delivery records, credentials or quotas. No live availability badge or cross-stage aggregate is produced.
+
+The **14-day review window** runs from each recorded UTC observation date, not the generation date. Exactly 14 days remains current; older observations display **Unknown**, retaining their last date and sample counts. Missing, zero-sample, incomplete and uncontrolled observations also stay Unknown. Desktop, iOS and Android are independent cells. The date in the heading is the snapshot review date; it never refreshes the dates of saved observations. A static published page must be regenerated for a later review date before relying on its displayed freshness.
+
+`unavailable` and `unavailable-share` are negative controls: an Observed metadata cell means an explicit unavailable response met the control, not that useful media was delivered. `suppression` tests intentional bypass. Share recognition identifies a supported URL form only; canonical resolution is a separate online operation.
+
+The December 7 metadata cells combine the controlled local run (13/15 passed; `fixvx` returned an animated `gifconvert.vxtwitter.com` `.avif` for the X GIF while `fixupx` emitted no media tags, and `fxbluesky` lacked an image tag while `vixbluesky` passed) with the same-day read-only Hostinger bot-host probe confirming HTTP 200 `og:video` and `Post unavailable` responses for the two OGInstagram controls. These are bounded sample results. No new Discord or playback checks were performed. Historical Discord dates below come from the Instagram recovery, Reddit app-share recovery and Facebook Reel observations above; the two desktop records are explicitly Chrome Discord. The remaining clients/stages are untested.
+
+### Regeneration and operator review
+
+1. Build with `npm run build`. Run the metadata stage independently and review its controlled public corpus output. The Discord stage requires explicit test-channel authority and credentials; the playback checklist requires a separate observation on each named client.
+2. Aggregate controlled observations into `ops/preview-observations.json`. Each record accepts only `date`, `stage`, `provider`, `shape`, integer `attempted`/`observed`, boolean `complete`/`controlled`, and `client` for playback. The provider and shape must be known vocabulary. Counts describe samples meeting that stage's corpus expectation. Challenges, auth failures, deadlines and setup errors make an observation incomplete, rather than a known provider failure. Mark untested clients absent and record actual failure counts. Do not copy the raw embed/delivery report into this file.
+3. Run `npm run report:support -- --as-of YYYY-MM-DD --recognition` (or `--json`) with the actual review date. The explicit `--recognition` option performs only the real offline recognition checks on the current corpus; it never fetches or resolves shares. Without it, recognition has no new observation. The command writes to stdout only and never publishes. Dates must be valid, observations cannot be in the future, and duplicate aggregates for the same cell/date are rejected.
+4. Review every row against its controlled evidence. A fresh metadata result cannot populate a Discord or playback cell. Copy only the rendered Markdown between the snapshot markers below, then run `npm test`; its snapshot test pins this initial review to the reviewed input. For a later review, update that test's explicit review date alongside the snapshot. Commit the aggregate data and documentation together.
+
+The validator rejects unknown fields and any identifier/URL/token/free-text value outside its closed public vocabulary; dates, counts and booleans are also validated. Rendered Markdown and JSON contain only the allowed public fields. Raw server/customer data remains in the private operator workspace and is never an accepted input to this renderer.
+
+<!-- support-snapshot:start -->
+Snapshot reviewed 2026-12-07; review window 14 days.
+Unit: controlled corpus samples per provider, shape and stage. Observed means the recorded stage expectation was met for every attempted sample.
+Failed describes only the attempted samples. Unknown covers missing, incomplete, zero-sample, uncontrolled or expired observations; dates and counts remain historical.
+Coverage gaps: discord: 16 Unknown cells; client-playback/desktop: 16 Unknown cells; client-playback/ios: 16 Unknown cells; client-playback/android: 16 Unknown cells; metadata: 1 Unknown cells. See rows for provider and shape.
+
+| Last recorded date | Stage | Provider | Supported shape | Attempted / observed | Client | Observation |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-07 | recognition | article-metadata | article | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | article-metadata | article | 1 / 1 | - | Observed |
+| none | discord | article-metadata | article | 0 / 0 | - | Unknown |
+| none | client-playback | article-metadata | article | 0 / 0 | desktop | Unknown |
+| none | client-playback | article-metadata | article | 0 / 0 | ios | Unknown |
+| none | client-playback | article-metadata | article | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | facebed | share | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | facebed | share | 1 / 1 | - | Observed |
+| 2026-10-14 | discord | facebed | share | 1 / 1 | - | Unknown |
+| 2026-10-14 | client-playback | facebed | share | 1 / 1 | desktop | Unknown |
+| none | client-playback | facebed | share | 0 / 0 | ios | Unknown |
+| none | client-playback | facebed | share | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | fixupx | gif | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | fixupx | gif | 1 / 0 | - | Failed |
+| none | discord | fixupx | gif | 0 / 0 | - | Unknown |
+| none | client-playback | fixupx | gif | 0 / 0 | desktop | Unknown |
+| none | client-playback | fixupx | gif | 0 / 0 | ios | Unknown |
+| none | client-playback | fixupx | gif | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | fixupx | text | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | fixupx | text | 1 / 1 | - | Observed |
+| none | discord | fixupx | text | 0 / 0 | - | Unknown |
+| none | client-playback | fixupx | text | 0 / 0 | desktop | Unknown |
+| none | client-playback | fixupx | text | 0 / 0 | ios | Unknown |
+| none | client-playback | fixupx | text | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | fixvx | gif | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | fixvx | gif | 1 / 1 | - | Observed |
+| none | discord | fixvx | gif | 0 / 0 | - | Unknown |
+| none | client-playback | fixvx | gif | 0 / 0 | desktop | Unknown |
+| none | client-playback | fixvx | gif | 0 / 0 | ios | Unknown |
+| none | client-playback | fixvx | gif | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | fixvx | text | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | fixvx | text | 1 / 1 | - | Observed |
+| none | discord | fixvx | text | 0 / 0 | - | Unknown |
+| none | client-playback | fixvx | text | 0 / 0 | desktop | Unknown |
+| none | client-playback | fixvx | text | 0 / 0 | ios | Unknown |
+| none | client-playback | fixvx | text | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | fxbluesky | image | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | fxbluesky | image | 1 / 0 | - | Failed |
+| none | discord | fxbluesky | image | 0 / 0 | - | Unknown |
+| none | client-playback | fxbluesky | image | 0 / 0 | desktop | Unknown |
+| none | client-playback | fxbluesky | image | 0 / 0 | ios | Unknown |
+| none | client-playback | fxbluesky | image | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | fxtwitch | video | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | fxtwitch | video | 1 / 1 | - | Observed |
+| none | discord | fxtwitch | video | 0 / 0 | - | Unknown |
+| none | client-playback | fxtwitch | video | 0 / 0 | desktop | Unknown |
+| none | client-playback | fxtwitch | video | 0 / 0 | ios | Unknown |
+| none | client-playback | fxtwitch | video | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | none | suppression | 1 / 1 | - | Observed |
+| none | metadata | none | suppression | 0 / 0 | - | Unknown |
+| none | discord | none | suppression | 0 / 0 | - | Unknown |
+| none | client-playback | none | suppression | 0 / 0 | desktop | Unknown |
+| none | client-playback | none | suppression | 0 / 0 | ios | Unknown |
+| none | client-playback | none | suppression | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | oginstagram | unavailable | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | oginstagram | unavailable | 1 / 1 | - | Observed |
+| 2026-09-12 | discord | oginstagram | unavailable | 1 / 1 | - | Unknown |
+| none | client-playback | oginstagram | unavailable | 0 / 0 | desktop | Unknown |
+| none | client-playback | oginstagram | unavailable | 0 / 0 | ios | Unknown |
+| none | client-playback | oginstagram | unavailable | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | oginstagram | video | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | oginstagram | video | 1 / 1 | - | Observed |
+| 2026-11-18 | discord | oginstagram | video | 2 / 2 | - | Unknown |
+| none | client-playback | oginstagram | video | 0 / 0 | desktop | Unknown |
+| none | client-playback | oginstagram | video | 0 / 0 | ios | Unknown |
+| none | client-playback | oginstagram | video | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | tnktok | unavailable-share | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | tnktok | unavailable-share | 1 / 1 | - | Observed |
+| none | discord | tnktok | unavailable-share | 0 / 0 | - | Unknown |
+| none | client-playback | tnktok | unavailable-share | 0 / 0 | desktop | Unknown |
+| none | client-playback | tnktok | unavailable-share | 0 / 0 | ios | Unknown |
+| none | client-playback | tnktok | unavailable-share | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | tnktok | video | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | tnktok | video | 1 / 1 | - | Observed |
+| none | discord | tnktok | video | 0 / 0 | - | Unknown |
+| none | client-playback | tnktok | video | 0 / 0 | desktop | Unknown |
+| none | client-playback | tnktok | video | 0 / 0 | ios | Unknown |
+| none | client-playback | tnktok | video | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | vixbluesky | image | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | vixbluesky | image | 1 / 1 | - | Observed |
+| none | discord | vixbluesky | image | 0 / 0 | - | Unknown |
+| none | client-playback | vixbluesky | image | 0 / 0 | desktop | Unknown |
+| none | client-playback | vixbluesky | image | 0 / 0 | ios | Unknown |
+| none | client-playback | vixbluesky | image | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | vxreddit | image | 3 / 3 | - | Observed |
+| 2026-12-07 | metadata | vxreddit | image | 3 / 3 | - | Observed |
+| none | discord | vxreddit | image | 0 / 0 | - | Unknown |
+| none | client-playback | vxreddit | image | 0 / 0 | desktop | Unknown |
+| none | client-playback | vxreddit | image | 0 / 0 | ios | Unknown |
+| none | client-playback | vxreddit | image | 0 / 0 | android | Unknown |
+| 2026-12-07 | recognition | vxreddit | video | 1 / 1 | - | Observed |
+| 2026-12-07 | metadata | vxreddit | video | 1 / 1 | - | Observed |
+| 2026-09-29 | discord | vxreddit | video | 1 / 1 | - | Unknown |
+| 2026-09-29 | client-playback | vxreddit | video | 1 / 1 | desktop | Unknown |
+| none | client-playback | vxreddit | video | 0 / 0 | ios | Unknown |
+| none | client-playback | vxreddit | video | 0 / 0 | android | Unknown |
+<!-- support-snapshot:end -->
