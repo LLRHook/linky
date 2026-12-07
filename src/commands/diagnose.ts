@@ -77,9 +77,9 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
   const lines = [
     '**Linky diagnostics**', describeScope(scope),
     `Role exclusions: ${preferences.excludedRoleIds?.length ? `${preferences.excludedRoleIds.length} configured in this server` : 'none configured'}.`,
-    `Your automatic previews: ${roles === 'excluded' ? 'excluded by a configured role' : roles === 'unknown'
-      ? 'role membership could not be verified; automatic previews stay off for you until it can be checked'
-      : 'not excluded by a configured role'}.`,
+    `Your automatic previews: ${roles === 'excluded' ? 'excluded by a configured role' : roles === 'allowed'
+      ? 'not excluded by a configured role'
+      : 'role membership could not be verified; automatic previews stay off for you until it can be checked'}.`,
     `Mode: ${effective.mode === 'reply' ? 'Reply (keeps originals)' : 'Replace'}.`,
     `Hide native previews in Reply: ${effective.replySuppressEmbeds && scope.enabled ? 'On for eligible single-link messages' : 'Off'}${preferences.replySuppressEmbeds && effective.mode !== 'reply' ? ' (saved on; requires Reply mode)' : ''}.`,
     `Manage Messages in this channel: ${permissions ? permissions.has(PermissionFlagsBits.ManageMessages) ? 'present' : 'missing; Reply still posts, native preview stays' : 'unknown'}.`,

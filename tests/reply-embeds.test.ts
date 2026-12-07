@@ -154,6 +154,96 @@ test('owned suppressed Refresh and Retry still enforce source author role exclus
   }
 });
 
+test('transient member lookup failures on suppressed-source refresh keep the record queued and recover on sweep', async t => {
+  const f = await fixture(t, true);
+  const roles = roleMembership(f);
+  const member = { id: TEST_USER_ID, guild: { id: TEST_GUILD_ID }, partial: false, roles: { cache: roles } };
+  let failLookup: Error | null = null;
+  Object.assign(f.source.guild.members, { fetch: async () => {
+    if (failLookup) throw failLookup;
+    return member;
+  } });
+  await f.run({ gatewayMember: true });
+  assert.equal(f.source.flags.has(MessageFlags.SuppressEmbeds), true);
+  assert.equal(f.counts().sends, 1);
+  // Transient 503 during source edit refresh removes the old reply but retains the record for sweep retry.
+  failLookup = Object.assign(new Error('Service Unavailable'), { status: 503 });
+  await f.editSource(`Edited ${LINK}`);
+  assert.equal(f.counts().sends, 1);
+  assert.equal(f.counts().deletes, 1);
+  assert.equal(f.registry.findBySource(TEST_SOURCE_ID)?.sourceEmbedsSuppressed, true);
+  // Once Discord member fetch recovers, sweep regenerates the reply without re-suppressing.
+  failLookup = null;
+  await f.registry.sweep();
+  assert.equal(f.counts().sends, 2);
+  assert.equal(f.sourceEdits.length, 1);
+  assert.equal(f.registry.findBySource(TEST_SOURCE_ID)?.sourceEmbedsSuppressed, true);
+  // Transient 503 during failureNotice on an unconfirmed refresh also keeps the record queued instead of dropping it.
+  f.unconfirm();
+  let fetchCount = 0;
+  Object.assign(f.source.guild.members, { fetch: async () => {
+    fetchCount++;
+    // Initial + pre-pub succeed; failureNotice check hits 503.
+    if (fetchCount === 3) throw Object.assign(new Error('Service Unavailable'), { status: 503 });
+    return member;
+  } });
+  await f.editSource(`Edited again ${LINK}`);
+  assert.equal(f.registry.findBySource(TEST_SOURCE_ID)?.sourceEmbedsSuppressed, true);
+  f.confirm();
+  fetchCount = 0;
+  await f.registry.sweep();
+  assert.equal(f.registry.findBySource(TEST_SOURCE_ID)?.sourceEmbedsSuppressed, true);
+});
+
+test('departed (10007) and definitely excluded authors stop suppressed-source refresh without retrying', async t => {
+  for (const kind of ['departed', 'excluded'] as const) {
+    const f = await fixture(t, true);
+    const roles = roleMembership(f);
+    const member = { id: TEST_USER_ID, guild: { id: TEST_GUILD_ID }, partial: false, roles: { cache: roles } };
+    let departed = false;
+    Object.assign(f.source.guild.members, { fetch: async () => {
+      if (departed) throw Object.assign(new Error('Unknown Member'), { code: 10007 });
+      return member;
+    } });
+    await f.run({ gatewayMember: true });
+    assert.equal(f.source.flags.has(MessageFlags.SuppressEmbeds), true);
+    if (kind === 'departed') departed = true;
+    else roles.add(EXCLUDED_ROLE);
+    await f.editSource(`Edited ${LINK}`);
+    assert.equal(f.counts().sends, 1);
+    assert.equal(f.counts().deletes, 1);
+    assert.equal(f.registry.findBySource(TEST_SOURCE_ID), undefined);
+    assert.equal(f.source.flags.has(MessageFlags.SuppressEmbeds), true);
+  }
+});
+
+test('unrelated preference change during Reply control write keeps the confirmed reply and skips source suppression', async t => {
+  const f = await fixture(t);
+  roleMembership(f);
+  f.hooks.replyEdit = async () => {
+    f.preferences({ mode: 'reply', replySuppressEmbeds: true, excludedRoleIds: [EXCLUDED_ROLE], youtubeDisplay: 'preview' });
+  };
+  await f.run();
+  assert.equal(f.counts().sends, 1);
+  assert.equal(f.counts().deletes, 0, 'unrelated preference change must not remove an already-delivered reply');
+  assert.equal(f.sourceEdits.length, 0, 'suppression still respects the unchanged-preference guard');
+});
+
+test('non-suppressing Reply and refresh skip redundant post-control member checks', async t => {
+  for (const refresh of [false, true]) {
+    const f = await fixture(t);
+    const roles = roleMembership(f);
+    const member = { id: TEST_USER_ID, guild: { id: TEST_GUILD_ID }, partial: false, roles: { cache: roles } };
+    let fetches = 0;
+    Object.assign(f.source.guild.members, { fetch: async () => { fetches++; return member; } });
+    f.preferences({ mode: 'reply', excludedRoleIds: [EXCLUDED_ROLE] });
+    await f.run(refresh ? { refresh: true, forceReply: true } : { gatewayMember: true });
+    assert.equal(f.counts().sends, 1);
+    assert.equal(f.counts().deletes, 0);
+    assert.equal(fetches, refresh ? 3 : 2);
+  }
+});
+
 test('confirmed opt-in Reply preserves source ID, content, attachments and every existing flag using the real SDK method', async t => {
   const f = await fixture(t), original = { id: f.source.id, content: f.source.content, attachments: f.source.attachments,
     flags: f.source.flags.bitfield };
