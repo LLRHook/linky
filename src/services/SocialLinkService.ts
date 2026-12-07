@@ -51,7 +51,7 @@ import { hasMobileShareLinks, type MobileShareLinkNormalizer } from './MobileSha
 import { findArticleLinks, type ArticleLookup } from './ArticlePreview';
 import { ARTICLE_MIXED_GUIDANCE, articleAttachments, articleEmbeds, fitArticleFiles, hasMixedArticleLinks,
   articleVideoComponents, isArticleVideo, messageHasArticleVideo, prepareArticlePosts } from './ArticlePosts';
-import { bypassLinky, canCopy, sourceVersion } from './RepostEligibility';
+import { bypassLinky, canCopy, roleExclusion, sourceVersion } from './RepostEligibility';
 import { canonicalRepostLinks, instagramShortcodes, repostExpectations, requiredRepostPermissions } from './RepostDelivery';
 import { hideReplySourceEmbeds, singleSourceLink } from './ReplyEmbeds';
 
@@ -112,12 +112,12 @@ export function createLinkRepostHandler(
     verifyErome = verifyEromeAttachment,
     verifyPreview = waitForPreviews, observePreview, rememberRepost, removeRepost, findRepost, diagnostics, armPreview, providerHealth, albums,
     normalizeMobileLinks, isOptedOut, signal, suppressReplyEmbeds }: LinkRepostOptions = {}
-): (message: Message, options?: { refresh?: boolean; forceReply?: boolean; manualRetry?: boolean; allowSuppressedSource?: true }) => Promise<RepostRefreshResult> {
+): (message: Message, options?: { refresh?: boolean; forceReply?: boolean; manualRetry?: boolean; gatewayMember?: boolean; allowSuppressedSource?: true }) => Promise<RepostRefreshResult> {
   const allowedChannelIds = typeof channelIds === 'string' ? [channelIds] : channelIds;
   const inFlight = new Set<string>();
   const reposted = new Set<string>();
 
-  return async (message, { refresh = false, forceReply = false, manualRetry = false, allowSuppressedSource = false } = {}) => {
+  return async (message, { refresh = false, forceReply = false, manualRetry = false, gatewayMember = false, allowSuppressedSource = false } = {}) => {
     if (!message.inGuild()) return;
     const preferences = serverPreferences?.(message.guildId) ?? {};
     const preferenceVersion = JSON.stringify(preferences);
@@ -136,6 +136,9 @@ export function createLinkRepostHandler(
       operatorChannelIds: allowedChannelIds, operatorServerIds: serverIds,
     }).enabled &&
       JSON.stringify(serverPreferences?.(message.guildId) ?? {}) === preferenceVersion;
+    const checkRoles = (useGateway = false) =>
+      roleExclusion(message.guild, message.author.id, preferences.excludedRoleIds,
+        useGateway ? message.member : undefined);
     const activePlatforms = platforms.filter(platform => preferences.platforms?.[platform] !== false &&
       (platform !== 'erome' || eromePermitted));
     const mixedCommunity = hasMixedYouTubeCommunityLinks(inputContent, activePlatforms);
@@ -174,6 +177,12 @@ export function createLinkRepostHandler(
       if (rewritten === inputContent && !youtubeLinks.length && !communityLinks.length && !articleLinks.length && !eromeSource &&
           !hasMobileShareLinks(inputContent, activePlatforms)) return;
       if (!mixedCommunity && (communityLinks.length > 5 || communityLinks.length && !lookupYouTubeCommunity)) return;
+      if (preferences.excludedRoleIds?.length) {
+        const verdict = await checkRoles(gatewayMember && !refresh);
+        if (verdict === 'excluded' || verdict === 'absent') return;
+        if (verdict === 'unknown') return refresh && enabled() ? 'retry' : undefined;
+        if (!enabled()) return;
+      }
       const delivery = createDeliveryAttempt({ requesterId: message.author.id, channelId, guildId: message.guildId,
         mode: 'automatic', platform: deliveryPlatform(inputContent) }, diagnostics,
         event => progress?.update(event), signal);
@@ -229,11 +238,17 @@ export function createLinkRepostHandler(
           return matches.size === 1 ? matches.first()! : null;
         });
       });
-      const failureNotice = async (text: string, retry = true) => {
+      const failureNotice = async (text: string, retry = true): Promise<'retry' | undefined> => {
         await progress!.stop();
-        if (!rememberRepost || !enabled()) return;
+        if (!rememberRepost || !enabled()) return undefined;
+        if (preferences.excludedRoleIds?.length) {
+          const verdict = await checkRoles();
+          if (verdict === 'excluded' || verdict === 'absent') return undefined;
+          if (verdict === 'unknown') return refresh && enabled() ? 'retry' : undefined;
+          if (!enabled()) return undefined;
+        }
         const current = await message.fetch(true);
-        if (!enabled() || !canCopy(current) || sourceVersion(current) !== version) return;
+        if (!enabled() || !canCopy(current) || sourceVersion(current) !== version) return undefined;
         const initial = { content: text, components: repostControls(inputContent, { remove: false }),
           allowedMentions: { parse: [] as never[], repliedUser: false } };
         const notice = progressMessage ? await progressMessage.edit(initial) : await channel.send({ ...initial,
@@ -246,10 +261,10 @@ export function createLinkRepostHandler(
           ...(ownedSuppressedRefresh && message.flags.has(MessageFlags.SuppressEmbeds) ? { sourceEmbedsSuppressed: true } : {}) })) {
           await notice.delete(); rollback = undefined;
           if (refresh) throw Error('Could not save regenerated retry notice ownership.');
-          return;
+          return undefined;
         }
         const latest = await message.fetch(true);
-        if (!enabled() || !canCopy(latest) || sourceVersion(latest) !== version) { await notice.delete(); rollback = undefined; return; }
+        if (!enabled() || !canCopy(latest) || sourceVersion(latest) !== version) { await notice.delete(); rollback = undefined; return undefined; }
         const retainGuidance = async () => {
           const current = await message.fetch(true).catch(() => null);
           if (current && enabled() && !delivery.context.signal?.aborted && canCopy(current) && sourceVersion(current) === version) return true;
@@ -257,14 +272,15 @@ export function createLinkRepostHandler(
           return false;
         };
         const details = await delivery.controls(notice.id);
-        if (!retry && !await retainGuidance()) return;
+        if (!retry && !await retainGuidance()) return undefined;
         await notice.edit({ components: [...repostControls(inputContent, { retry }), ...details], allowedMentions: { parse: [] } });
         if (!retry) {
-          if (!await retainGuidance()) return;
+          if (!await retainGuidance()) return undefined;
           reposted.add(message.id);
           if (reposted.size > RECENT_MESSAGE_LIMIT) reposted.delete(reposted.values().next().value!);
         }
         rollback = undefined;
+        return undefined;
       };
       const articleStage = articleLinks.length ? delivery.context.trace?.startStage('resolve') : undefined;
       const prepared = articleLinks.length ? await prepareArticlePosts(articleLinks, lookupArticle, delivery.context.signal, preferences.replies === true) : [];
@@ -280,8 +296,7 @@ export function createLinkRepostHandler(
       if (mixedCommunity || articles.length && hasMixedArticleLinks(inputContent, activePlatforms)) {
         delivery.context.trace?.setPath('explicit');
         delivery.finish('unsupported');
-        await failureNotice(articles.length ? ARTICLE_MIXED_GUIDANCE : COMMUNITY_MIXED_GUIDANCE, false);
-        return;
+        return await failureNotice(articles.length ? ARTICLE_MIXED_GUIDANCE : COMMUNITY_MIXED_GUIDANCE, false);
       }
       if (eromeSource) progress.update({ stage: 'resolve', state: 'running' });
       originalMedia = eromeSource && enabled() && prepareEromeMedia && bindEromeMedia && releaseEromeMedia &&
@@ -292,15 +307,13 @@ export function createLinkRepostHandler(
         ? await prepareErome!(eromeSource, undefined, { maxBytes: eromeBudget, context: delivery.context }).catch(() => null) : null;
       if (delivery.context.signal?.aborted) {
         delivery.finish('timeout');
-        await failureNotice('This media preparation reached its time limit. Your original is still here; try again later.');
-        return;
+        return await failureNotice('This media preparation reached its time limit. Your original is still here; try again later.');
       }
       if (!enabled() || sourceVersion(message) !== version) return refresh ? 'retry' : undefined;
       if (eromeSource && !originalMedia && (!erome || !fitsAttachmentBudget(erome.file, eromeBudget))) {
         delivery.finish(delivery.context.signal?.aborted ? 'timeout' : 'unavailable');
         log.warn(context, 'Erome video unavailable or outside processing limits; kept original');
-        await failureNotice('The Erome preview could not be prepared within its limits. Your original is still here. Retry later if the source is busy or unavailable.');
-        return;
+        return await failureNotice('The Erome preview could not be prepared within its limits. Your original is still here. Retry later if the source is busy or unavailable.');
       }
       const community = communityLinks.length
         ? await prepareYouTubeCommunityPosts(communityLinks, lookupYouTubeCommunity, delivery.context.signal) : [];
@@ -434,11 +447,15 @@ export function createLinkRepostHandler(
       // The block carries its own media; no native card is requested.
       if (inlinePost) expected = [];
       await progress.stop();
+      if (preferences.excludedRoleIds?.length) {
+        const verdict = await checkRoles();
+        if (verdict === 'excluded' || verdict === 'absent') return;
+        if (verdict === 'unknown') return refresh && enabled() ? 'retry' : undefined;
+      }
       if (!enabled() || sourceVersion(message) !== version) return refresh ? 'retry' : undefined;
       if (delivery.context.signal?.aborted) {
         delivery.finish('timeout');
-        await failureNotice('This media preparation reached its time limit. Your original is still here; try again later.');
-        return;
+        return await failureNotice('This media preparation reached its time limit. Your original is still here; try again later.');
       }
       const nativeExpected = expected.filter(item => !item.explicitEmbeds);
       previewWatch = nativeExpected.length ? armPreview?.(channelId, nativeExpected, delivery.context) : undefined;
@@ -499,12 +516,13 @@ export function createLinkRepostHandler(
         if (originalMedia) await releaseEromeMedia?.(replacement.id);
       };
       // Until the source is deleted, an expired attempt can safely discard its copy.
+      let expiredOutcome: 'retry' | undefined;
       const stopExpired = async () => {
         if (!delivery.context.signal?.aborted) return false;
         delivery.finish('timeout');
         await removeReplacement();
         rollback = undefined;
-        await failureNotice('This preview reached its time limit. Your original is still here; try again later.');
+        expiredOutcome = await failureNotice('This preview reached its time limit. Your original is still here; try again later.');
         return true;
       };
       rollback = removeReplacement;
@@ -593,14 +611,13 @@ export function createLinkRepostHandler(
         providerAttempts.push({ expected, result: preview });
         observePreview?.(expected, preview);
       }
-      if (await stopExpired()) return;
+      if (await stopExpired()) return expiredOutcome;
       if (!preview.ok) {
         await removeReplacement();
         log.warn({ ...resultContext, providers: providerAttempts.flatMap(attempt => attempt.expected.map(item => item.providerId)) },
           'Keeping original: no useful preview appeared');
         delivery.finish('metadata-unconfirmed');
-        await failureNotice('Linky could not confirm a preview. Your original is still here. You can retry or check Details.');
-        return;
+        return await failureNotice('Linky could not confirm a preview. Your original is still here. You can retry or check Details.');
       }
       log.info({ ...resultContext, providers: preview.matchedProviders ?? ['unattributed'], videoMetadata: preview.videoMetadata,
         playbackChecked: false, translatedTextPosts: textStatusIds.size },
@@ -615,7 +632,7 @@ export function createLinkRepostHandler(
           return;
         }
       }
-      if (await stopExpired()) return;
+      if (await stopExpired()) return expiredOutcome;
       let latest: Message;
       try {
         latest = await message.fetch(true);
@@ -627,7 +644,7 @@ export function createLinkRepostHandler(
         }
         throw err;
       }
-      if (await stopExpired()) return;
+      if (await stopExpired()) return expiredOutcome;
       if (!enabled() || !canCopy(latest) || sourceVersion(latest) !== version) {
         log.warn(resultContext, 'Keeping original: message changed or link fixing was disabled while reposting');
         await removeReplacement();
@@ -644,10 +661,12 @@ export function createLinkRepostHandler(
       }
       // State may have changed while the durable ownership record was written.
       const confirmed = rememberRepost ? await message.fetch(true) : latest;
-      if (await stopExpired()) return;
-      if (!enabled() || !canCopy(confirmed) || sourceVersion(confirmed) !== version) {
+      if (await stopExpired()) return expiredOutcome;
+      const roleVerdict = preferences.excludedRoleIds?.length ? await checkRoles() : 'allowed';
+      if (await stopExpired()) return expiredOutcome;
+      if (roleVerdict !== 'allowed' || !enabled() || !canCopy(confirmed) || sourceVersion(confirmed) !== version || sourceVersion(message) !== version) {
         await removeReplacement();
-        if (enabled() && canCopy(confirmed) && refresh) return 'retry';
+        if (roleVerdict !== 'excluded' && roleVerdict !== 'absent' && enabled() && canCopy(confirmed) && refresh) return 'retry';
         return;
       }
       let restricted: number | undefined;
@@ -699,9 +718,9 @@ export function createLinkRepostHandler(
           : [...finalControls(), ...publication?.controls ?? [], ...details], allowedMentions,
       });
       if ((originalMedia || inlineErome || explicitCards.length) && reply) {
-        if (await stopExpired()) return;
+        if (await stopExpired()) return expiredOutcome;
         const current = await message.fetch(true);
-        if (await stopExpired()) return;
+        if (await stopExpired()) return expiredOutcome;
         if (!enabled() || !canCopy(current) || sourceVersion(current) !== version) {
           await removeReplacement();
           rollback = undefined;
@@ -710,15 +729,26 @@ export function createLinkRepostHandler(
         }
         rollback = undefined;
       }
+      const canSuppressReply = !delivery.context.signal?.aborted && reply && preferences.mode === 'reply' &&
+        preferences.replySuppressEmbeds === true && !refresh && !forceReply && !manualRetry &&
+        !originalMedia && singleSourceLink(message.content) && Boolean(suppressReplyEmbeds);
+      // Controls and other Reply writes may await Discord after the ownership check above.
+      // Recheck immediately before optional source suppression so a newly excluded author keeps the source untouched.
+      if (canSuppressReply && preferences.excludedRoleIds?.length) {
+        if (await checkRoles() !== 'allowed') {
+          await removeReplacement();
+          rollback = undefined;
+          return;
+        }
+      }
       // Record the delivered outcome before optional cleanup can consume the remaining deadline.
       delivery.finish(delivery.context.signal?.aborted ? 'timeout' : restricted ? 'permission' : 'confirmed');
       // Last optional operation: no source-version comparisons or reply rollback may follow our flag edit.
-      if (!delivery.context.signal?.aborted && reply && preferences.mode === 'reply' && preferences.replySuppressEmbeds === true &&
-          !refresh && !forceReply && !manualRetry && !originalMedia && singleSourceLink(message.content) && suppressReplyEmbeds) {
+      if (canSuppressReply && !delivery.context.signal?.aborted) {
         rollback = undefined;
         inFlight.delete(message.id);
         await hideReplySourceEmbeds(message, replacement, version,
-          () => !delivery.context.signal?.aborted && enabled(), suppressReplyEmbeds);
+          () => !delivery.context.signal?.aborted && enabled(), suppressReplyEmbeds!);
       }
     } catch (err) {
       cleanupDelivery?.finish(cleanupDelivery.context.signal?.aborted ? 'timeout' : 'discord-failure');

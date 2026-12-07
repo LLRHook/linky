@@ -5,9 +5,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 ## Open
 
 ### [FEAT-1790270880] Discord embed and client playback stages for the preview corpus
-- [ ] **Priority:** high
+- [x] **Priority:** high
 - **Area:** previews, providers, tests, ops
-- **File(s):** ops/preview-corpus.json, ops/provider-metadata-check.mjs, ops/delivery-archive-report.mjs, docs/provider-checks.md
+- **File(s):** ops/preview-corpus.json, ops/provider-metadata-check.mjs, ops/preview-embed-check.mjs, package.json, tests/provider-metadata-check.test.mjs, tests/preview-embed-check.test.mjs, docs/provider-checks.md, docs/product-roadmap.md
 - **Req:** OPS-FR-028
 - **Depends on:** none (source: OPS-FR-028)
 - **UI:** CLI — opt-in corpus embed runner
@@ -21,7 +21,13 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Test plan:** Unit tests for the new corpus expectations and article assessment with injected fetch (extend `tests/provider-metadata-check.test.mjs`); a unit test that the embed stage refuses to run without an explicit channel and cleans up on failure; no live Discord calls in CI.
 - **Out of scope:** Automated client playback detection (Discord exposes no playback signal); changing provider order; the hosted archive's retention.
 - **Bump:** minor
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** Extend controlled corpus, assess articles with existing lookup, honor suppression and explicit unavailable evidence, add opt-in Discord runner with dated identity digests and finally cleanup; add offline tests and mutation proof.
+- **Docs:** docs/provider-checks.md, docs/product-roadmap.md
+- **Log:**
+  - 2026-12-07 Verification: Local public metadata control on 2026-12-07 returned exit 1: 12/15 expectations met; OGInstagram challenged Reel and synthetic unavailable controls with HTTP 403, and the X GIF fixture lacked GIF/video HTML tags through both candidates. Existing entries/expectations preserved. No Discord or client playback checks executed by L7; live acceptance requires driver/operator review.
+  - 2026-12-07: 2026-12-07: Added gifconvert.vxtwitter.com animated GIF asset matcher; local run met 13/15 (OGInstagram 403 from local IP) and read-only Hostinger bot-host probe confirmed both OGInstagram controls HTTP 200 (og:video 720x956 Reel + Post unavailable card), clearing all 15 metadata corpus expectations on the bot network; resolved R7 B1/B2/M1-M5.
 
 ### [FEAT-1790270881] Latency guard for the ordinary link-rewrite hot path
 - [ ] **Priority:** med
@@ -317,9 +323,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** README.md, docs/provider-checks.md (including shared eight-flight saturation and unknown behavior), docs/delivery-reliability.md
 
 ### [FEAT-1796648648] Add per-server role exclusions for automatic previews
-- [ ] **Priority:** med
+- [x] **Priority:** med
 - **Area:** settings, server scope
-- **File(s):** src/commands/settings.ts, src/commands/setupPanel.ts, src/commands/diagnose.ts, src/services/SocialLinkService.ts, src/bot.ts
+- **File(s):** src/commands/settings.ts, src/commands/setupPanel.ts, src/commands/diagnose.ts, src/services/SocialLinkService.ts, src/services/RepostEligibility.ts, src/services/ServerSettings.ts, src/bot.ts
 - **Req:** none (proposed capability from the December 2026 competitive review)
 - **Depends on:** none (competitive review)
 - **UI:** Private Manage Server role selector and effective diagnostic explanation.
@@ -333,17 +339,20 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Test plan:** Unit fixtures for role/config precedence, restart, thread inheritance, stale or missing member state, permission loss and edit/delete races. Check manual behavior and default compatibility.
 - **Out of scope:** Role allowlists, per-member admin lists, arbitrary keyword rules or bypassing moderator exclusions on automatic retries.
 - **Bump:** minor
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** Add bounded per-guild role exclusions through private setup, effective diagnostics, fresh Gateway membership checks and fail-safe REST rechecks before automatic publication, source deletion and Reply embed suppression; reject the guild everyone role; preserve owned suppressed Refresh/Retry role checks, manual fixes and legacy empty settings.
+- **Docs:** README.md, CONTRIBUTING.md, docs/DATA_CONTRACTS.md, docs/delivery-reliability.md, docs/product-roadmap.md
 
 ### [FEAT-1796648649] Publish dated preview support observations
-- [ ] **Priority:** med
+- [x] **Priority:** med
 - **Area:** providers, support, ops
-- **File(s):** ops/preview-corpus.json, docs/provider-checks.md, README.md
+- **File(s):** ops/preview-support-report.mjs, ops/preview-observations.json, ops/preview-corpus.json, tests/preview-support-report.test.mjs, package.json, docs/provider-checks.md, README.md
 - **Req:** none (proposed capability from the December 2026 competitive review)
 - **Depends on:** FEAT-1790270880
 - **UI:** Public, read-only support table linked from the README.
 - **Why:** FixEmbed provides /status. Linky already has /diagnose, Detail traces, controlled provider checks and a private operator report. The missing surface is public, dated evidence of which advertised post shapes were recently seen working. Evidence: docs/competitive-research-2026-12-07.md.
-- **Approach:** Publish a static operator-reviewed snapshot from the existing corpus, with stage-specific results per provider and post shape. Begin with X, Instagram, TikTok and Reddit. Add the deterministic offline URL-recognition stage (via LinkConfiguration/LinkTokens) alongside the metadata, Discord confirmation and manual client playback stages supplied by FEAT-1790270880; show counts, coverage and freshness rather than inferring an outage or uptime. Snapshot metric — Unit: controlled corpus entries; Scope: per provider, supported post shape and stage (recognition, metadata, Discord confirmation, client playback); Baseline: expected media kind and identity defined in ops/preview-corpus.json; Minimum sample: at least 1 controlled corpus entry per advertised shape and stage (any untested shape or client stays Unknown); Freshness threshold: 14-day review window from the recorded observation date (observations older than 14 days display Unknown with the last recorded date); Noise floor: deterministic stage result excluding harness/setup errors; Abstain: display Unknown with last date when missing, untested, incomplete or older than 14 days.
+- **Approach:** Publish a static operator-reviewed dated snapshot of controlled corpus shapes with separate recognition, metadata, Discord and desktop/iOS/Android playback observations. Reuse SocialProviders, rewriteSocialLinks, parseArticleUrl, bypassLinky and hasMobileShareLinks for deterministic offline recognition; do not resolve shares or fetch metadata in that stage. Minimum sample: one controlled complete sample per provider/shape/stage/client. Review window: 14 days from the observation date, inclusive; missing, incomplete, zero-sample, uncontrolled and older observations display Unknown with the last date. Closed-vocabulary input and rendering validators exclude raw identifiers, URLs, delivery records, tokens and quotas. No cross-stage, provider-wide availability or uptime inference.
 - **Library / dependency notes:** Reuse corpus work in FEAT-1790270880. No new public telemetry or automated publishing. Use only public or synthetic sample labels and define a review window in the runbook.
 - **Acceptance criteria:**
   - Each row includes date, stage, provider, supported shape, observations attempted/observed and client when relevant. Exclude server identifiers, customer URLs, raw delivery records and quotas from public output.
@@ -352,7 +361,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Test plan:** Fixture fresh, stale, zero, partial and failed input; check public output for private identifiers and misleading stage labels. Review one dated snapshot against the raw controlled results.
 - **Out of scope:** Public real-time status dashboard, synthetic production SLA, per-customer analytics or exposing the operator log.
 - **Bump:** minor
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** Add deterministic four-stage public support snapshot with real offline recognition, closed-vocabulary privacy validation, per-client coverage, dated controlled aggregates and 14-day abstention; publish reviewed initial snapshot with exact historical dates and current scoped metadata observations. Add offline fixtures and mutation proof.
+- **Docs:** README.md, docs/provider-checks.md
 
 ### [FEAT-1796648650] Pilot order-preserving public Pixiv artwork previews
 - [ ] **Priority:** med

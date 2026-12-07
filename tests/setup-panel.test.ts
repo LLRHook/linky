@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import { ChannelType, Collection, ComponentType, MessageFlags, PermissionFlagsBits, PermissionsBitField,
   type APIMessageTopLevelComponent,
-  type ButtonInteraction, type ChannelSelectMenuInteraction, type StringSelectMenuInteraction } from 'discord.js';
+  type RoleSelectMenuInteraction, type ButtonInteraction, type ChannelSelectMenuInteraction, type StringSelectMenuInteraction } from 'discord.js';
 import type { Config } from '../src/config';
 import { ServerSettings } from '../src/services/ServerSettings';
 import { buildSetupPanel, handleSetupComponent, isSetupComponent, SETUP_ACTIONS, setupReadiness } from '../src/commands/setupPanel';
@@ -40,7 +40,7 @@ function component(customId: string, values: string[] = [], permission = Permiss
     customId, values, guildId: SERVER as string | null, channelId: CHANNEL,
     memberPermissions: new PermissionsBitField(permission),
     channels: new Collection(values.map(id => [id, { id, type: ChannelType.GuildText, guildId: SERVER }])),
-    isButton: () => !menu && !channels, isStringSelectMenu: () => menu, isChannelSelectMenu: () => channels,
+    isButton: () => !menu && !channels, isStringSelectMenu: () => menu, isChannelSelectMenu: () => channels, isRoleSelectMenu: () => false,
     reply: async (payload: unknown) => { events.push({ name: 'reply', payload }); },
     deferUpdate: async () => { events.push({ name: 'defer' }); },
     editReply: async (payload: unknown) => { events.push({ name: 'edit', payload }); },
@@ -52,7 +52,7 @@ test('private panel renders mode, effective platforms, channel selection and exp
   const servers = new ServerSettings(file(), async () => assert.fail('Panel wrote settings'));
   const panel = buildSetupPanel({ guildId: SERVER, channelId: CHANNEL }, config, servers);
   const { rows, text } = panelView(panel);
-  assert.equal(rows.length, 4);
+  assert.equal(rows.length, 5);
   assert.match(text, /Active in this channel/);
   assert.match(text, /Access is limited to the bot’s configured channels/);
   assert.match(text, /Selections save automatically\. They never enable the server\./);
@@ -67,10 +67,10 @@ test('V2 migration explicitly clears legacy content and embeds while preserving 
   assert.deepEqual(panel.embeds, []);
   assert.equal(panel.flags, MessageFlags.IsComponentsV2);
   const { rows, container, text } = panelView(panel);
-  assert.equal(rows.length, 4);
+  assert.equal(rows.length, 5);
   const controls = rows.flatMap(row => row.components);
   assert.deepEqual(controls.map(control => 'custom_id' in control ? control.custom_id : '').sort(), Object.values(SETUP_ACTIONS).sort());
-  assert.deepEqual(rows.map(row => row.components.length), [1, 1, 1, 4]);
+  assert.deepEqual(rows.map(row => row.components.length), [1, 1, 1, 1, 4]);
   assert(1 + container.components.length + controls.length <= 40, 'nested controls remain within the V2 component limit');
   assert(text.length <= 4000);
   for (const control of controls) {
@@ -99,7 +99,7 @@ test('panel status distinguishes current-channel activity from enablement and ex
       { ...config, channelIds: entry.operator ? [CHANNEL] : [] }, servers);
     const view = panelView(panel);
     assert(view.text.split('\n').includes(`**${entry.expected}**`), entry.name);
-    const buttons = view.rows[3].components;
+    const buttons = view.rows[4].components;
     assert.equal(buttons.find(button => 'custom_id' in button && button.custom_id === SETUP_ACTIONS.enable)?.disabled, entry.enabled === true);
     assert.equal(buttons.find(button => 'custom_id' in button && button.custom_id === SETUP_ACTIONS.disable)?.disabled, entry.enabled === false);
     assert.equal(servers.get(SERVER), entry.enabled, `${entry.name}: rendering cannot change enablement`);
@@ -332,6 +332,77 @@ test('readiness uses thread send permission and current saved posting mode', asy
   context.permissions.remove(PermissionFlagsBits.SendMessagesInThreads);
   context.permissions.add(PermissionFlagsBits.SendMessages);
   assert.match(setupReadiness(context, config, servers).summary, /Send Messages in Threads/);
+});
+
+function roleComponent(values: string[], resolveRole: (id: string) => Promise<unknown> = async id => ({ id, guild: { id: SERVER } })) {
+  const f = component(SETUP_ACTIONS.roles, values);
+  const input = Object.assign(f.input, { isRoleSelectMenu: () => true, isButton: () => false,
+    guild: { members: { me: null }, roles: { fetch: resolveRole, cache: new Collection(values.map(id => [id, { id }])) } } });
+  return { ...f, input, interaction: input as unknown as RoleSelectMenuInteraction };
+}
+
+test('role selector adds, removes and clears exclusions privately without enabling an inactive server', async () => {
+  const path = file(), servers = new ServerSettings(path);
+  await servers.set(SERVER, false);
+  const secondRole = '333333333333333333';
+  for (const values of [[CHANNEL, secondRole], [secondRole], []]) {
+    const f = roleComponent(values);
+    await handleSetupComponent(f.interaction, config, servers);
+    assert.deepEqual(f.events.map(event => event.name), ['defer', 'edit']);
+    assert.deepEqual(servers.getPreferences(SERVER).excludedRoleIds ?? [], values);
+    assert.equal(new ServerSettings(path).get(SERVER), false);
+    assert.deepEqual(f.events.at(-1)!.payload.allowedMentions, { parse: [] });
+    const view = panelView(f.events.at(-1)!.payload);
+    const menu = view.rows[3].components[0];
+    assert.equal(menu.type, ComponentType.RoleSelect);
+    assert.equal('max_values' in menu && menu.max_values, 25);
+    assert.equal('min_values' in menu && menu.min_values, 0);
+    assert.deepEqual('default_values' in menu ? menu.default_values?.map(role => role.id) ?? [] : [], values);
+  }
+  assert.deepEqual(new ServerSettings(path).getPreferences(SERVER), {});
+});
+
+test('role selector rejects the guild ID even when the everyone role resolves in the same guild', async () => {
+  const servers = new ServerSettings(file());
+  await servers.set(SERVER, true);
+  await servers.update(SERVER, { excludedRoleIds: [CHANNEL] });
+  const f = roleComponent([SERVER]);
+  await handleSetupComponent(f.interaction, config, servers);
+  assert.deepEqual(servers.getPreferences(SERVER).excludedRoleIds, [CHANNEL]);
+  assert.equal(servers.get(SERVER), true);
+  assert.match(panelView(f.events.at(-1)!.payload).text, /Nothing was saved/);
+});
+
+test('role selector rejects malformed, cross-guild, deleted and unavailable roles and rechecks Manage Server', async () => {
+  for (const reason of ['invalid', 'newline', 'cross-guild', 'deleted', 'fetch-error', 'permission-lost', 'too-many']) {
+    const servers = new ServerSettings(file());
+    await servers.update(SERVER, { excludedRoleIds: [CHANNEL] });
+    const f = roleComponent(reason === 'invalid' ? ['bad'] : reason === 'newline' ? [CHANNEL + '\n'] : reason === 'too-many'
+      ? Array.from({ length: 26 }, (_, i) => String(100000000000000000n + BigInt(i))) : ['333333333333333333'], async id => {
+      if (reason === 'fetch-error') throw new Error('unavailable');
+      if (reason === 'permission-lost') f.input.memberPermissions = new PermissionsBitField(0n);
+      return reason === 'deleted' ? null : { id, guild: { id: reason === 'cross-guild' ? CHANNEL : SERVER } };
+    });
+    await handleSetupComponent(f.interaction, config, servers);
+    assert.deepEqual(servers.getPreferences(SERVER), { excludedRoleIds: [CHANNEL] }, reason);
+    assert.match(panelView(f.events.at(-1)!.payload).text, /Nothing was saved/, reason);
+  }
+  const servers = new ServerSettings(file());
+  const f = roleComponent([CHANNEL]);
+  f.input.memberPermissions = new PermissionsBitField(0n);
+  await handleSetupComponent(f.interaction, config, servers);
+  assert.equal(f.events[0].payload.flags, MessageFlags.Ephemeral);
+  assert.deepEqual(servers.getPreferences(SERVER), {});
+});
+
+test('deleted configured roles are omitted from setup defaults without losing the saved exclusion list', async () => {
+  const servers = new ServerSettings(file());
+  await servers.update(SERVER, { excludedRoleIds: [CHANNEL] });
+  const view = panelView(buildSetupPanel({ guildId: SERVER, channelId: CHANNEL, roleIds: [] }, config, servers));
+  const menu = view.rows[3].components[0];
+  assert.equal(menu.type, ComponentType.RoleSelect);
+  assert.deepEqual('default_values' in menu ? menu.default_values ?? [] : [], []);
+  assert.deepEqual(servers.getPreferences(SERVER).excludedRoleIds, [CHANNEL]);
 });
 
 test('setup explains the effective Reply suppression option, persistence after Remove and restoration limits', async () => {

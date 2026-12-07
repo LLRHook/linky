@@ -107,6 +107,7 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
         !config.translateTweets ? 'Off (disabled by the bot operator)' :
           !effective.platforms.includes('x') ? 'Off (X link fixing is disabled)' : 'Off'}.`,
       `Replies: ${effective.replies ? 'On (eligible X, Bluesky, YouTube and LinkedIn posts)' : 'Off'}.`,
+      `Role exclusions: ${preferences.excludedRoleIds?.length ?? 0} configured. Use /setup to select or clear excluded roles.`,
       'Instagram posts show their author and media without the caption.',
       `YouTube display: ${effective.youtubeDisplay === 'preview' ? 'Preview only' :
         effective.youtubeDisplay === 'counts' ? 'Counts only' : 'Counts and top comment'}${effective.platforms.includes('youtube') ? '.' : ' (YouTube is currently off).'}`,

@@ -1,0 +1,214 @@
+[
+  {
+    "date": "2026-11-18",
+    "stage": "discord",
+    "provider": "oginstagram",
+    "shape": "video",
+    "attempted": 2,
+    "observed": 2,
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-09-12",
+    "stage": "discord",
+    "provider": "oginstagram",
+    "shape": "unavailable",
+    "attempted": 1,
+    "observed": 1,
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-09-29",
+    "stage": "discord",
+    "provider": "vxreddit",
+    "shape": "video",
+    "attempted": 1,
+    "observed": 1,
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-09-29",
+    "stage": "client-playback",
+    "provider": "vxreddit",
+    "shape": "video",
+    "attempted": 1,
+    "observed": 1,
+    "client": "desktop",
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-10-14",
+    "stage": "discord",
+    "provider": "facebed",
+    "shape": "share",
+    "attempted": 1,
+    "observed": 1,
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-10-14",
+    "stage": "client-playback",
+    "provider": "facebed",
+    "shape": "share",
+    "attempted": 1,
+    "observed": 1,
+    "client": "desktop",
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-12-07",
+    "stage": "metadata",
+    "provider": "fixupx",
+    "shape": "text",
+    "attempted": 1,
+    "observed": 1,
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-12-07",
+    "stage": "metadata",
+    "provider": "fixvx",
+    "shape": "text",
+    "attempted": 1,
+    "observed": 1,
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-12-07",
+    "stage": "metadata",
+    "provider": "oginstagram",
+    "shape": "video",
+    "attempted": 1,
+    "observed": 1,
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-12-07",
+    "stage": "metadata",
+    "provider": "tnktok",
+    "shape": "unavailable-share",
+    "attempted": 1,
+    "observed": 1,
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-12-07",
+    "stage": "metadata",
+    "provider": "tnktok",
+    "shape": "video",
+    "attempted": 1,
+    "observed": 1,
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-12-07",
+    "stage": "metadata",
+    "provider": "vixbluesky",
+    "shape": "image",
+    "attempted": 1,
+    "observed": 1,
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-12-07",
+    "stage": "metadata",
+    "provider": "fxbluesky",
+    "shape": "image",
+    "attempted": 1,
+    "observed": 0,
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-12-07",
+    "stage": "metadata",
+    "provider": "vxreddit",
+    "shape": "video",
+    "attempted": 1,
+    "observed": 1,
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-12-07",
+    "stage": "metadata",
+    "provider": "vxreddit",
+    "shape": "image",
+    "attempted": 3,
+    "observed": 3,
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-12-07",
+    "stage": "metadata",
+    "provider": "fxtwitch",
+    "shape": "video",
+    "attempted": 1,
+    "observed": 1,
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-12-07",
+    "stage": "metadata",
+    "provider": "facebed",
+    "shape": "share",
+    "attempted": 1,
+    "observed": 1,
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-12-07",
+    "stage": "metadata",
+    "provider": "fixupx",
+    "shape": "gif",
+    "attempted": 1,
+    "observed": 0,
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-12-07",
+    "stage": "metadata",
+    "provider": "fixvx",
+    "shape": "gif",
+    "attempted": 1,
+    "observed": 1,
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-12-07",
+    "stage": "metadata",
+    "provider": "oginstagram",
+    "shape": "unavailable",
+    "attempted": 1,
+    "observed": 1,
+    "complete": true,
+    "controlled": true
+  },
+  {
+    "date": "2026-12-07",
+    "stage": "metadata",
+    "provider": "article-metadata",
+    "shape": "article",
+    "attempted": 1,
+    "observed": 1,
+    "complete": true,
+    "controlled": true
+  }
+]
