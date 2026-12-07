@@ -6,12 +6,15 @@ import { parseYouTubeUrl } from './YouTube';
 import { parseYouTubeCommunityUrl, type PreparedCommunityPost } from './YouTubeCommunity';
 import { parseArticleUrl } from './ArticlePreview';
 import type { PreparedArticle } from './ArticlePosts';
+import type { XSensitivity } from './TweetTranslation';
 
 export interface ExpectedPreview {
   source: string;
   url: string;
   platform: SocialPlatform | 'youtube' | 'articles';
   providerId: string;
+  /** Source labels survive provider changes; a positive label can never confirm a replacement. */
+  sensitivity?: XSensitivity;
   /** A trusted metadata lookup identified this post as a video. */
   requireVideo?: boolean;
   /** Linky hides this post's caption; the media embed must not show it. */
@@ -130,6 +133,7 @@ function samePost(embed: APIEmbed, expected: ExpectedPreview): boolean {
 }
 
 function matches(embed: APIEmbed, expected: ExpectedPreview): boolean {
+  if (expected.sensitivity === 'sensitive') return false;
   if (expected.explicitEmbeds || !samePost(embed, expected)) return false;
   const card = componentPreview(embed);
   if (expected.captionFree && (card ? card.text : embed.description?.trim())) return false;
@@ -147,6 +151,7 @@ function matches(embed: APIEmbed, expected: ExpectedPreview): boolean {
 }
 
 function matchesExpectation(embeds: readonly APIEmbed[], expected: ExpectedPreview): boolean {
+  if (expected.sensitivity === 'sensitive') return false;
   if (!expected.explicitEmbeds) return embeds.some(embed => matches(embed, expected));
   if (expected.platform === 'articles') return matchesArticle(embeds, expected);
   const source = parseYouTubeCommunityUrl(expected.source), cards = expected.explicitEmbeds;
@@ -230,6 +235,7 @@ export interface PublishedPreview {
 export async function verifyPublishedPreviews(message: PublishedPreview, expected: readonly ExpectedPreview[], {
   verifyNative, contentVerified = false,
 }: { verifyNative: (expected: readonly ExpectedPreview[]) => Promise<PreviewResult>; contentVerified?: boolean }): Promise<PreviewResult> {
+  if (expected.some(item => item.sensitivity === 'sensitive')) return inspectPreviews([], expected);
   const native = expected.filter(item => !item.explicitEmbeds), explicit = expected.filter(item => item.explicitEmbeds);
   const observed = native.length ? await verifyNative(native)
     : { ok: explicit.length > 0 || contentVerified, missing: [], videoMetadata: false };
@@ -246,6 +252,7 @@ export async function waitForPreviews(message: PublishedPreview, expected: reado
   { intervals = [1_000, 2_000, 3_000], sleep = delay }: {
     intervals?: readonly number[]; sleep?: (ms: number) => Promise<unknown>;
   } = {}): Promise<PreviewResult> {
+  if (expected.some(item => item.sensitivity === 'sensitive')) return inspectPreviews([], expected);
   let current: { readonly embeds: PublishedPreview['embeds'] } = message;
   let result = inspectPreviews(current.embeds.map(embed => embed.toJSON()), expected);
   for (const ms of intervals) {
@@ -260,7 +267,12 @@ export async function waitForPreviews(message: PublishedPreview, expected: reado
 export function nextProviderContent(content: string, missing: readonly ExpectedPreview[], attempted: Set<string>,
   orderCandidates: (candidates: readonly ProviderCandidate[], item: ExpectedPreview) => readonly ProviderCandidate[] = candidates => candidates): string {
   let next = content;
+  const blocked = new Set(missing.filter(item => item.sensitivity === 'sensitive').map(item => previewIdentity(item.source)));
   for (const item of missing) {
+    if (blocked.has(previewIdentity(item.source))) {
+      next = mapLinks(next, (url, position) => visibleLink(next, position) && previewIdentity(url) === previewIdentity(item.source) ? `<${item.source}>` : url);
+      continue;
+    }
     attempted.add(`${item.source}:${item.providerId}`);
     const candidates = getProviderCandidates(item.source, { captionFree: item.captionFree });
     const candidate = orderCandidates(candidates, item)

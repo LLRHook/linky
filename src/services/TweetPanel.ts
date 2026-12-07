@@ -3,6 +3,7 @@ import { galleryItems, type MediaMessage } from './MediaWatch';
 import { escapeAuthorText } from './MaskedLink';
 import { mapLinks } from './LinkTokens';
 import type { TweetMedia, TweetTranslation } from './TweetTranslation';
+import { tweetSensitivity } from './TweetTranslation';
 
 // Discord's limit for all text displays in one Components V2 message, and for one gallery.
 export const MAX_COMPONENT_TEXT = 4000;
@@ -28,6 +29,7 @@ const playable = (item: TweetMedia): boolean => item.type === 'photo' || /\.mp4$
  * Null when any media-bearing part lacks its media list, uses another host or a non-MP4 video, or the set does not fit.
  */
 export function tweetPanelMedia(tweet: TweetTranslation): TweetMedia[] | null {
+  if (tweetSensitivity(tweet) === 'sensitive') return null;
   const media: TweetMedia[] = [];
   for (const part of parts(tweet)) {
     if (part.hasMedia && !part.media?.length) return null;
