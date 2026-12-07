@@ -435,9 +435,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** open
 
 ### [FEAT-1796648653] Pilot public Mastodon status previews on known instances
-- [ ] **Priority:** med
+- [x] **Priority:** med
 - **Area:** social, federation, providers
-- **File(s):** src/services/LinkConfiguration.ts, src/services/ArticlePreview.ts, src/services/TruthSocial.ts, src/commands/diagnose.ts
+- **File(s):** src/services/Mastodon.ts, src/services/ArticlePreview.ts, src/commands/diagnose.ts
 - **Req:** none (proposed capability from the December 2026 competitive review)
 - **Depends on:** none (competitive review)
 - **UI:** Treat supported instance URLs as Mastodon posts and expose eligibility in /diagnose.
@@ -451,7 +451,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Test plan:** Injected status and media fixtures for each visibility state, exact origin identity, redirects and labels. Record signed-out first-party sample reachability and client confirmation.
 - **Out of scope:** Federation discovery, arbitrary instances on the hosted bot, private posts, forwarding boosts, threading, audio and video.
 - **Bump:** minor
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** Add fixed-instance public Mastodon status cards for mastodon.social and hachyderm.io through Articles, with strict local identity, public/non-sensitive/no-CW eligibility, owned static media, exclusive routing, diagnostics, offline delivery and mutation coverage.
+- **Docs:** README.md, docs/article-previews.md, docs/provider-checks.md
 
 ### [FEAT-1796648654] Evaluate a bounded self-hosted rewrite registry
 - [ ] **Priority:** low
