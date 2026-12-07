@@ -587,7 +587,8 @@ test('failed owned refresh retains suppression ownership on its Retry notice and
   assert.equal(f.sourceEdits.length, 1);
 });
 
-test('hosted Erome Reply skips source embed suppression so album buttons remain allowed by policy', async () => {
+for (const suppressedRefresh of [false, true]) test(suppressedRefresh ? 'hosted Erome owned suppressed refresh never registers a refused album control' :
+  'hosted Erome Reply skips source embed suppression so album buttons remain allowed by policy', async () => {
   const client = new Client({ intents: [] }); Object.assign(client, { user: { id: TEST_BOT_ID } });
   const media = { id: 'a'.repeat(32), size: 20, sha256: 'b'.repeat(64), videoCount: 1,
     url: `https://media.example.test/media/${'a'.repeat(32)}.mp4`,
@@ -616,7 +617,8 @@ test('hosted Erome Reply skips source embed suppression so album buttons remain 
   const source = repostSource({
     id: TEST_SOURCE_ID, channelId: TEST_CHANNEL_ID, guildId: TEST_GUILD_ID, client, channel,
     content: 'Album https://www.erome.com/a/9f9EJu3q', author: { id: TEST_USER_ID, bot: false },
-    flags: new MessageFlagsBitField(0),
+    flags: new MessageFlagsBitField(suppressedRefresh ? MessageFlags.SuppressEmbeds : 0),
+    editedTimestamp: suppressedRefresh ? 1_796_644_800_000 : null,
     guild: { members: { me: { id: TEST_BOT_ID }, fetchMe: async () => ({ id: TEST_BOT_ID }) }, premiumTier: 0,
       channels: { fetch: async () => channel } },
     fetch: async () => source,
@@ -634,10 +636,14 @@ test('hosted Erome Reply skips source embed suppression so album buttons remain 
     albums: { register: () => { registered++; return undefined; } } as never,
     suppressReplyEmbeds: async current => { await current.suppressEmbeds(true); return true; },
   });
-  try { await handler(source as unknown as Message); } finally { await client.destroy(); }
-  assert.equal(registered, 1);
+  try {
+    await handler(source as unknown as Message, suppressedRefresh
+      ? { refresh: true, forceReply: true, allowSuppressedSource: true } : undefined);
+  } finally { await client.destroy(); }
+  assert(components.length > 0, 'the edited album still delivers its initial hosted media');
+  assert.equal(registered, suppressedRefresh ? 0 : 1, 'never register a control the album policy refuses');
   assert.equal(flagEdits.length, 0);
-  assert.equal(source.flags.has(MessageFlags.SuppressEmbeds), false);
+  assert.equal(source.flags.has(MessageFlags.SuppressEmbeds), suppressedRefresh);
   const policy = createEromeAlbumPolicy({
     settings: { rewritePlatforms: ['erome'], channelIds: [], serverIds: [] },
     servers: { get: () => true, getPreferences: () => ({ mode: 'reply', replySuppressEmbeds: true, eromeChannels: 'all' }) },
@@ -651,7 +657,7 @@ test('hosted Erome Reply skips source embed suppression so album buttons remain 
         isThread: () => false, permissionsFor: () => new PermissionsBitField(PermissionsBitField.All) }) },
         members: { me: { id: TEST_BOT_ID }, fetch: async () => ({ id: TEST_USER_ID, communicationDisabledUntilTimestamp: null }) } } } as never,
   );
-  assert.equal(allowed, true);
+  assert.equal(allowed, !suppressedRefresh);
 });
 
 test('author edit racing Linky suppression still regenerates the reply once the flag is set', async t => {

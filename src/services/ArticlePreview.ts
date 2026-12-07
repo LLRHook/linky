@@ -73,7 +73,7 @@ const NATIVE_MEDIA_HOSTS = ['tenor.com', 'giphy.com', 'gph.is', 'klipy.com', 'im
   'vimeo.com', 'medal.tv', 'spotify.com', 'spotify.link', 'soundcloud.com', 'music.apple.com'];
 const EXCLUDED = new Set([
   'x.com', 'twitter.com', 't.co', 'twimg.com', 'instagram.com', 'cdninstagram.com', 'facebook.com', 'fb.com', 'fb.watch',
-  'tiktok.com', 'tiktokv.com', 'bsky.app', 'bsky.social', 'reddit.com', 'redd.it', 'redditmedia.com',
+  'threads.com', 'threads.net', 'tiktok.com', 'tiktokv.com', 'bsky.app', 'bsky.social', 'reddit.com', 'redd.it', 'redditmedia.com',
   'twitch.tv', 'twitchcdn.net', 'youtube.com', 'youtu.be', 'youtube-nocookie.com', 'ytimg.com',
   'erome.com', 'erome.net', ...DISCORD_HOSTS, ...NATIVE_MEDIA_HOSTS,
   'kkclip.com', 'kkclips.com', 'ddinstagram.com', 'vxtiktok.com', 'fxtiktok.com', 'rxddit.com',

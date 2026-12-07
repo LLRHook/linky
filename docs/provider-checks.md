@@ -38,6 +38,26 @@ Sources: [FxEmbed documentation](https://docs.fxembed.com/guide/getting-started/
 
 On September 18, a public Instagram mobile share resolved from Hostinger through HTTP 302. A Reddit app share returned HTTP 403 and stayed unchanged; its canonical `/comments/` URL and deterministic `redd.it` form avoid that resolution step. Tests reject unsafe redirects, non-public DNS answers, loops, excess hops and expired requests. These observations do not guarantee all mobile shares resolve.
 
+### Threads evaluation - December 7, 2026 (DEFER)
+
+`FEAT-1796648646` is deferred by owner decision. Linky excludes `threads.com`
+and `threads.net`, including their subdomains, from `ArticlePreview`, closing
+pre-existing generic article fetches and cards. Discord's native unfurl remains
+available independently of Linky.
+
+The December 7 signed-out Windows observation of [Threads robots.txt](https://www.threads.com/robots.txt)
+records `User-agent: *` with `Disallow: /`; the named Discordbot rules permit post
+paths, but Linky's user agent has no such permission. Meta's tokenless
+[oEmbed contract](https://developers.facebook.com/docs/threads/tools-and-resources/embed-a-threads-post/)
+returned only placeholder HTML requiring embed.js, and prohibits extracting
+post text or media for other uses. FixThreads source review found logged-in
+session cookies and proxy rotation, incompatible with Linky's cookie-free,
+no-bypass rules. A same-day read-only Hostinger probe returned HTTP 200 with
+article metadata in the `<head>` for the two public controls; reachability does
+not resolve those restrictions. The private L1 report, `threads-robots.txt`
+and `hostinger-probes-2026-12-07.txt` retain the bounded evidence. No Threads
+provider or Linky card is enabled.
+
 ### Mastodon status pilot
 
 The fixed instance list is `mastodon.social` and `hachyderm.io`, governed by Articles. Each uses its own anonymous `GET /api/v1/statuses/ID` endpoint with pinned public IPv4 DNS, no cookies or credentials, zero redirects, a five-second deadline and a 512 KiB cap. Only matching local public statuses with explicit `sensitive:false` and no content warning qualify. Unlisted, private, direct, sensitive, warned, boosted, remote/federated, unavailable, mismatched and non-status pages keep their source without generic article fallback. Unknown instances retain generic article behavior and never become Mastodon API hosts. The first approved static image uses only `files.mastodon.social` or `media.hachyderm.io` for its owning instance, respectively; Discord retrieves it directly. Linky never follows `remote_url`; audio and video are excluded.
@@ -178,7 +198,7 @@ Use `npm run check:providers -- --json`. `gif` accepts video metadata, an explic
 
 Use a separate bot in a dedicated channel that you are authorized to test. Set `LINKY_PREVIEW_BOT_TOKEN` in the process environment using the existing credential mechanism, then run `npm run check:embeds -- --channel AUTHORIZED_TEST_CHANNEL`. The command requires both explicit inputs and never reads `.env`. Do not put a token on the command line or save it in a report. Build first. No login runs from `npm test` or CI.
 
-The runner posts the first configured candidate for each eligible corpus entry (authored metadata cards for articles), with mentions disabled, and arms `PreviewWatcher` before sending. It uses the same 4/8/10-second Gateway windows and bounded REST reconciliation as delivery. It records dated `confirmed`, `unconfirmed`, `unavailable-met`, `unexpected-preview`, `skipped`, `suppressed`, or `aborted` rows. `observedIdentity` is a SHA-256 digest of the normalized identity accepted by the matcher; neither raw post URLs nor Discord identifiers are published. Confirmation describes matching metadata only. An unavailable control passes (`unavailable-met`) when no useful preview appears and fails (`unexpected-preview`) if one appears. Suppression posts nothing. The runner deletes only its own messages in `finally`, retries a failed deletion once, closes the client on errors and SIGINT/SIGTERM, and reports unresolved cleanup (including ambiguous send failures/timeouts where Discord may have created a message) as `cleanup: failed` (`cleanupFailed: true`). Verify the channel is clean if the process is forcibly killed or Discord refuses deletion; no process can guarantee remote deletion while its credentials/network are unavailable.
+The runner posts the first configured candidate for each eligible corpus entry (authored metadata cards for articles), with mentions disabled, and arms `PreviewWatcher` before sending. It uses the same 4/8/10-second Gateway windows and bounded REST reconciliation as delivery. It records dated `confirmed`, `unconfirmed`, `unavailable-met`, `unexpected-preview`, `skipped`, `suppressed`, or `aborted` rows. `observedIdentity` is a SHA-256 digest of the normalized identity accepted by the matcher; neither raw post URLs nor Discord identifiers are published. Confirmation describes matching metadata only. An unavailable control passes (`unavailable-met`) only when Discord renders a recognised provider error card and no non-error preview; silence remains `unconfirmed`, and any useful, wrong-identity or URL-less non-error preview fails (`unexpected-preview`). Suppression posts nothing. The runner deletes only its own messages in `finally`, retries a failed deletion once, closes the client on errors and SIGINT/SIGTERM, and reports unresolved cleanup (including ambiguous send failures/timeouts where Discord may have created a message) as `cleanup: failed` (`cleanupFailed: true`). Verify the channel is clean if the process is forcibly killed or Discord refuses deletion; no process can guarantee remote deletion while its credentials/network are unavailable.
 
 ### Client playback stage (manual)
 
@@ -191,7 +211,7 @@ Entry state: use the same controlled public corpus and authorized test channel, 
 
 No client playback has been added by implementing this tooling. Publish only reviewed, sanitized aggregates. The GIF corpus source is the maintainer's [testGifTweet fixture](https://github.com/dylanpdx/BetterTwitFix/blob/main/vx_testdata.py); this establishes fixture selection, not a new live observation.
 
-On December 7, 2026, the extended 15-entry corpus was probed with a five-second provider deadline. From the local operator network, 13 of 15 entries met their expectation (including X GIF via `vxtwitter`'s animated `gifconvert.vxtwitter.com` `.avif`, `!nolinky` suppression, and the NASA article); OGInstagram returned HTTP 403 for both the Reel and synthetic unavailable control, so the local run returned exit 1 (a challenge cannot establish an unavailable post). A read-only probe from the Hostinger bot host on the same date confirmed both OGInstagram entries returned HTTP 200 (`og:video` 720×956 for the Reel; `og:title="Post unavailable"` for the synthetic unavailable control), meeting all 15 corpus metadata expectations on the bot network. This is a scoped HTTP metadata observation, not a Discord or playback result. Existing entries and expectations remain intact.
+On December 7, 2026, the extended 15-entry corpus was probed with a five-second provider deadline. From the local operator network, 13 of 15 entries met their expectation (including X GIF via `vxtwitter`'s animated `gifconvert.vxtwitter.com` `.avif`, `!nolinky` suppression, and the NASA article); OGInstagram returned HTTP 403 for both the Reel and synthetic unavailable control, so the local run returned exit 1 (a challenge cannot establish an unavailable post). A read-only probe from the Hostinger bot host on the same date confirmed both OGInstagram entries returned HTTP 200 (`og:video` 720×956 for the Reel; `og:title="Post unavailable"` for the synthetic unavailable control), completing a composite verification with the local 13/15 result. A single check:providers run from the bot network covering all 15 entries and exiting 0 has not yet been executed directly. These are scoped HTTP metadata observations, not Discord or playback results. Existing entries and expectations remain intact.
 
 ## Dated preview support snapshot
 

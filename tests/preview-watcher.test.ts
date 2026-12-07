@@ -24,6 +24,42 @@ function message(embeds: APIEmbed[] = [], fetch = async (): Promise<Message> => 
   return { id, channelId: channel, author: { id: bot }, embeds: embeds.map(value => ({ toJSON: () => value })), fetch } as unknown as Message;
 }
 
+test('unavailable observation retains mismatched or URL-less previews across every snapshot boundary', async t => {
+  const wrong = { url: 'https://fkinstagram.com/reel/OtherPost/', image: { url: 'https://cdn.example/wrong.jpg' } };
+  for (const phase of ['early', 'snapshot', 'reconcile', 'during-reconcile', 'url-less']) {
+    const { client, watcher } = fixture(t, { gatewayWaitMs: 0 });
+    const watch = watcher.arm(channel, expected, { observeAnyPreview: true });
+    if (phase === 'early') raw(client, [wrong]);
+    if (phase === 'url-less') raw(client, [{}]);
+    const result = await watch.verify(message(phase === 'snapshot' ? [wrong] : [], async () => {
+      if (phase === 'during-reconcile') raw(client, [wrong]);
+      return message(phase === 'reconcile' ? [wrong] : []);
+    }));
+    assert.equal(result.ok, false, phase);
+    assert.equal(result.previewObserved, true, phase);
+    assert.equal(result.nonErrorPreviewObserved, true, phase);
+  }
+});
+
+test('unavailable observation ignores other messages, bots and channels, preserves genuine absence, and keeps pure error cards distinct from non-error previews', async t => {
+  const { client, watcher } = fixture(t, { gatewayWaitMs: 0 });
+  const watch = watcher.arm(channel, expected, { observeAnyPreview: true });
+  raw(client, [embed], { id: '100000000000000004' });
+  raw(client, [embed], { author: { id: '100000000000000005' } });
+  raw(client, [embed], { channel_id: '100000000000000006' });
+  const result = await watch.verify(message());
+  assert.equal(result.ok, false);
+  assert.equal(result.previewObserved, false);
+  assert.equal(result.nonErrorPreviewObserved, undefined);
+
+  const errorWatch = watcher.arm(channel, expected, { observeAnyPreview: true });
+  const errorResult = await errorWatch.verify(message([{ url: expected[0].url, title: 'Post unavailable', description: '' }]));
+  assert.equal(errorResult.ok, false);
+  assert.equal(errorResult.providerError, true);
+  assert.equal(errorResult.previewObserved, true);
+  assert.equal(errorResult.nonErrorPreviewObserved, undefined);
+});
+
 test('Gateway preview received before send resolves is accepted without a REST fetch', async t => {
   const { client, watcher } = fixture(t);
   const watch = watcher.arm(channel, expected);
