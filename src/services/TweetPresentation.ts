@@ -1,5 +1,6 @@
 import { AttachmentBuilder, type APIEmbed } from 'discord.js';
 import type { TweetLookup, TweetMedia, TweetTranslation } from './TweetTranslation';
+import { tweetSensitivity } from './TweetTranslation';
 import { tweetPanelMedia } from './TweetPanel';
 import type { RewritePlatform } from './LinkConfiguration';
 import { escapeAuthorText } from './MaskedLink';
@@ -45,6 +46,7 @@ function splitDescription(text: string, limit = 4_096): string[] | undefined {
 
 /** Discord allows 4096 characters per description and 6000 across all cards. */
 export function translationEmbeds(tweet: TweetTranslation, sourceUrl: string): APIEmbed[] | undefined {
+  if (tweetSensitivity(tweet) === 'sensitive') return undefined;
   const embeds: APIEmbed[] = [];
   for (const [partIndex, part] of tweetParts(tweet).entries()) {
     const chunks = splitDescription(part.text);
@@ -130,6 +132,7 @@ export async function translateRepost(
     try { return [id, await fetchTranslation(id)] as const; }
     catch { return [id, null] as const; }
   }));
+  if (results.some(([, tweet]) => tweetSensitivity(tweet) === 'sensitive')) return null;
   const translations = new Map(results.filter((entry): entry is readonly [string, TweetTranslation] => entry[1] !== null));
   if (!translations.size) return { content };
   const [id, translation] = translations.entries().next().value!;

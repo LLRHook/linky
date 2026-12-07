@@ -11,7 +11,7 @@ import type { DeliveryOutcome } from '../src/services/DeliveryContext';
 import { createMobileShareLinkNormalizer } from '../src/services/MobileShareLinks';
 import type { ServerPreferences } from '../src/services/ServerSettings';
 import type { InstagramPost } from '../src/services/InstagramPost';
-import type { TweetTranslation } from '../src/services/TweetTranslation';
+import { fetchTweetStatus, type TweetTranslation } from '../src/services/TweetTranslation';
 import { parseYouTubeCommunityUrl, type YouTubeCommunityPost } from '../src/services/YouTubeCommunity';
 import { createArticleLookup, type ArticlePreview } from '../src/services/ArticlePreview';
 import { myAnimeListHtml, myAnimeListImage, myAnimeListTitle, myAnimeListUrl } from './fixtures/myanimelist';
@@ -123,6 +123,97 @@ function command(content = 'https://twitter.com/jack/status/20?s=46', context = 
   });
   return { input, events, state, response, interaction: input as unknown as ChatInputCommandInteraction | MessageContextMenuCommandInteraction };
 }
+
+test('source-sensitive manual X requests return only quiet original links in servers and DMs for both commands', async () => {
+  for (const context of [false, true]) for (const guild of [false, true]) for (const translateTweets of [false, true]) {
+    const f = command('https://x.com/public/status/20 https://vm.tiktok.com/abc', context);
+    f.input.guildId = guild ? 'guild' : null;
+    const unwanted: string[] = [];
+    const forbid = (name: string) => async (): Promise<never> => { unwanted.push(name); throw new Error(name); };
+    await execute(f.interaction, { ...config, translateTweets }, {
+      lookupTweetStatus: (id, options) => fetchTweetStatus(id, options, async url => {
+        assert.equal(url, `https://api.fxtwitter.com/2/status/20${translateTweets ? '?lang=en' : ''}`);
+        return new Response(JSON.stringify({ code: 200, status: context
+          ? { possibly_sensitive: false, quote: { possibly_sensitive: true, text: 'Synthetic sensitive quote', media: { url: 'https://untrusted.example/a' } } }
+          : { possibly_sensitive: true, text: 'Synthetic sensitive caption', poll: {} } }));
+      }),
+      normalizeMobileLinks: forbid('no new fetch for another supplied URL'),
+      lookupTweet: forbid('positive label cannot fall through to panel adapter'),
+      translateTweet: forbid('positive label cannot fall through to caption adapter'),
+      probeMedia: forbid('no thumbnail or media fetch'),
+      verifyPreview: forbid('no native preview or alternate'),
+    });
+    assert.deepEqual(unwanted, []);
+    const payload = f.events.filter(event => event.name === 'edit').at(-1)!.payload as any;
+    assert.equal(payload.content, 'Linky withheld the preview because the post is marked sensitive by its source provider. The original is unchanged.\n<https://x.com/public/status/20>');
+    assert.deepEqual(payload.allowedMentions, { parse: [], repliedUser: false });
+    assert.equal(payload.flags, MessageFlags.SuppressEmbeds);
+    assert.deepEqual(payload.embeds, []);
+    assert.deepEqual(payload.components, []);
+    assert.deepEqual(payload.attachments, []);
+    assert(!JSON.stringify(payload).includes('fixupx.com'));
+    assert(!JSON.stringify(payload).includes('vxtwitter.com'));
+    assert(!JSON.stringify(payload).includes('vm.tiktok.com'));
+  }
+});
+
+test('mobile-share deduplication checks the sensitive X post entering the final manual delivery window', async () => {
+  for (const context of [false, true]) for (const guild of [false, true]) {
+    const shares = ['https://vm.tiktok.com/shareA', 'https://vm.tiktok.com/shareB'];
+    const canonical = 'https://www.tiktok.com/@public/video/123456789';
+    const clear = 'https://x.com/public/status/1', sensitive = 'https://x.com/public/status/2';
+    const f = command([...shares, clear, sensitive].join(' '), context);
+    f.input.guildId = guild ? 'guild' : null;
+    const checked: string[] = [], unwanted: string[] = [];
+    const forbid = (name: string) => async (): Promise<never> => { unwanted.push(name); throw new Error(name); };
+    let normalized = 0;
+    await execute(f.interaction, config, {
+      lookupTweetStatus: (id, options) => {
+        checked.push(id);
+        return fetchTweetStatus(id, options, async () => new Response(JSON.stringify({
+          code: 200, status: { possibly_sensitive: id === '2' },
+        })));
+      },
+      normalizeMobileLinks: async (content, platforms) => {
+        normalized++;
+        assert.deepEqual(checked, ['1'], 'check the initial X link before resolving shares');
+        assert(platforms.includes('tiktok'));
+        return { content: content.replace(shares[0], canonical).replace(shares[1], canonical), originals: new Map() };
+      },
+      probeMedia: forbid('no media for a sensitive final delivery'),
+      verifyPreview: forbid('no publication or native fallback for a sensitive final delivery'),
+    });
+    assert.equal(normalized, 1);
+    assert.deepEqual(checked, ['1', '2'], 'check newly admitted IDs and reuse the original snapshot');
+    assert.deepEqual(unwanted, []);
+    const edits = f.events.filter(event => event.name === 'edit').map(event => event.payload as any);
+    assert.equal(edits.length, 1, 'withhold before any preview publication');
+    assert.match(edits[0].content, /withheld the preview/);
+    assert(edits[0].content.includes(`<${sensitive}>`));
+    assert.equal(edits[0].flags, MessageFlags.SuppressEmbeds);
+    assert.deepEqual(edits[0].allowedMentions, { parse: [], repliedUser: false });
+    for (const field of ['embeds', 'components', 'attachments']) assert.deepEqual(edits[0][field], []);
+    assert(!JSON.stringify(edits).includes('fixupx.com'));
+  }
+});
+
+test('clear and unknown manual X requests preserve native alternate recovery for both commands', async () => {
+  for (const context of [false, true]) for (const sensitivity of ['clear', 'unknown'] as const) {
+    const f = command('https://x.com/public/status/20', context);
+    let checks = 0;
+    await execute(f.interaction, config, {
+      lookupTweetStatus: async () => ({ post: null, translation: null, sensitivity }),
+      verifyPreview: async (_message, expected) => {
+        checks++;
+        assert.equal(expected[0].sensitivity, sensitivity);
+        return { ok: checks > 1, missing: checks > 1 ? [] : [...expected], videoMetadata: false };
+      },
+    });
+    assert.equal(checks, 2);
+    assert(f.response.content.includes('vxtwitter.com'));
+    assert(!f.response.content.includes('verified safe'));
+  }
+});
 
 function previewChecks(fixture: ReturnType<typeof command>) {
   const checks: ExpectedPreview[][] = [], observations: { expected: ExpectedPreview[]; result: PreviewResult }[] = [];

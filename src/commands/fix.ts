@@ -37,6 +37,7 @@ import { translateRepost, tweetPostPanel } from '../services/TweetPresentation';
 import { tweetPanelComponents, panelMediaReady, panelMediaServed } from '../services/TweetPanel';
 import { watchMessageMedia } from '../services/MediaWatch';
 import type { TweetLookup, TweetTranslation } from '../services/TweetTranslation';
+import { prepareTweetDelivery, sensitiveTweetNotice, withTweetSensitivity, type TweetSources } from '../services/TweetSensitivity';
 import { instagramShortcodes, repostExpectations } from '../services/RepostDelivery';
 import { messageHasUploadedMedia, uploadedMediaComponents } from '../services/UploadedMedia';
 import { manualButtons, publishHostedErome, publishManualMediaBlock } from './fixMedia';
@@ -84,8 +85,8 @@ export function manualLinks(content: string, config: Pick<Config, 'rewritePlatfo
 export async function execute(interaction: ChatInputCommandInteraction | MessageContextMenuCommandInteraction,
   config: Config, { verifyPreview = waitForPreviews, observePreview, prepareErome, verifyErome = verifyEromeAttachment,
     prepareEromeMedia, bindEromeMedia, releaseEromeMedia, cancelMediaReservation, serverPreferences,
-    diagnostics, armPreview, providerHealth, albums, normalizeMobileLinks, translateTweet, lookupTweet, lookupBluesky, lookupInstagram, lookupYouTubeCommunity,
-    lookupArticle, probeMedia, signal }: {
+    diagnostics, armPreview, providerHealth, albums, normalizeMobileLinks, translateTweet, lookupTweet, lookupTweetStatus, lookupBluesky, lookupInstagram, lookupYouTubeCommunity,
+    lookupArticle, probeMedia, signal }: TweetSources & {
     verifyPreview?: typeof waitForPreviews;
     observePreview?: (expected: readonly ExpectedPreview[], result: PreviewResult) => void;
     prepareErome?: EromePreparer;
@@ -144,6 +145,24 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     } finally { attempt.close(); }
     return;
   }
+  // Labels are checked even when translation is disabled, before resolving or fetching any other supplied URL.
+  const requestedLinks = manualLinks(content, activeConfig, interaction.guildId);
+  if (requestedLinks.some(link => parseSocialUrl(link.source)?.platform === 'x')) await defer();
+  const tweetSources = activeConfig.rewritePlatforms.includes('x') ? { lookupTweetStatus, lookupTweet, translateTweet } : {};
+  const translate = config.translateTweets && preferences.translateTweets !== false;
+  let tweetDelivery = await prepareTweetDelivery(requestedLinks.map(link => link.source).join('\n'), tweetSources, translate);
+  const withholdSensitive = () => interaction.editReply({ content: sensitiveTweetNotice(tweetDelivery.sourceUrls),
+    embeds: [], components: [], attachments: [], flags: MessageFlags.SuppressEmbeds,
+    allowedMentions: { parse: [], repliedUser: false } });
+  if (signal?.aborted || !preferencesCurrent() || !interaction.isChatInputCommand() &&
+      (interaction.targetMessage.content !== sourceContent || interaction.targetMessage.editedTimestamp !== sourceEditedAt)) {
+    await reject('The source or link settings changed, or preparation was cancelled. The original is unchanged; try again.');
+    return;
+  }
+  if (tweetDelivery.blocked) {
+    await withholdSensitive();
+    return;
+  }
   if (normalizeMobileLinks && hasMobileShareLinks(content, activeConfig.rewritePlatforms)) {
     // Share redirects can exceed Discord's acknowledgement window.
     await defer();
@@ -164,6 +183,15 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
   }
   const links = manualLinks(content, activeConfig, interaction.guildId, communityLinks.length ? 6 : 3)
     .filter(link => !parseYouTubeUrl(link.source) || preferences.platforms?.youtube !== false);
+  // Resolved share links can deduplicate and admit a previously out-of-window X post.
+  // Complete the snapshot against exactly the final links before any publication.
+  tweetDelivery = await prepareTweetDelivery(links.map(link => link.source).join('\n'), tweetSources, translate, tweetDelivery);
+  if (signal?.aborted || !preferencesCurrent() || !interaction.isChatInputCommand() &&
+      (interaction.targetMessage.content !== sourceContent || interaction.targetMessage.editedTimestamp !== sourceEditedAt)) {
+    await reject('The source or link settings changed, or preparation was cancelled. The original is unchanged; try again.');
+    return;
+  }
+  if (tweetDelivery.blocked) { await withholdSensitive(); return; }
   if (communityLinks.length && (communityLinks.length > 5 || links.length > 5)) {
     await reject('Choose at most five posts for one community preview. The original message is unchanged.');
     return;
@@ -183,7 +211,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     return;
   }
   const tweetTranslator = config.translateTweets && preferences.translateTweets !== false &&
-    links.some(link => parseSocialUrl(link.source)?.platform === 'x') ? translateTweet : undefined;
+    links.some(link => parseSocialUrl(link.source)?.platform === 'x') ? tweetDelivery.translateTweet : undefined;
   const eromeSource = links.find(link => parseEromeUrl(link.source))?.source;
   if (eromeSource && !interaction.appPermissions?.has(PermissionFlagsBits.AttachFiles)) {
     await reject('Linky needs Attach Files permission to post an Erome video preview.');
@@ -314,8 +342,8 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     // A lone X post is one block in any language; the translation setting decides only which words it shows.
     let repliesTweet: TweetTranslation | undefined;
     let repliesBluesky: BlueskyPost | undefined;
-    const tweetPanel = lookupTweet && links.length === 1 && parseSocialUrl(links[0].source)?.platform === 'x'
-      ? await tweetPostPanel(links[0].source, activeConfig.rewritePlatforms, async (id, options) => { const tweet = await lookupTweet(id, options); repliesTweet = tweet ?? undefined; return tweet; }, Boolean(tweetTranslator)) : undefined;
+    const tweetPanel = tweetDelivery.lookupTweet && links.length === 1 && parseSocialUrl(links[0].source)?.platform === 'x'
+      ? await tweetPostPanel(links[0].source, activeConfig.rewritePlatforms, async (id) => { const tweet = await tweetDelivery.lookupTweet!(id); repliesTweet = tweet ?? undefined; return tweet; }, Boolean(tweetTranslator)) : undefined;
     const blueskyPanel = !tweetPanel && lookupBluesky && links.length === 1 && parseSocialUrl(links[0].source)?.platform === 'bluesky'
       ? await blueskyPostPanel(links[0].source, activeConfig.rewritePlatforms, async id => { const post = await lookupBluesky(id); repliesBluesky = post ?? undefined; return post; }) : undefined;
     const presentation = await addInstagramMedia(original, tweetPresentation ?? { content: rendered }, lookupInstagram, 1800);
@@ -330,8 +358,8 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     const captionFreeInstagram = instagramShortcodes(presentation.instagramSources);
     const videoInstagram = instagramShortcodes(presentation.instagramVideos);
     const textStatusIds = new Set(presentation.textStatusIds), videoStatusIds = new Set(presentation.videoStatusIds);
-    const expectations = () => repostExpectations(`${original}\n${presentation.mediaSources ?? ''}`, rendered, community, articles,
-      { textStatusIds, videoStatusIds, captionFreeInstagram, videoInstagram });
+    const expectations = () => withTweetSensitivity(repostExpectations(`${original}\n${presentation.mediaSources ?? ''}`, rendered, community, articles,
+      { textStatusIds, videoStatusIds, captionFreeInstagram, videoInstagram }), tweetDelivery.sensitivity);
     let expected = expectations();
     const embeds = [...presentation.embeds ?? [], ...community.flatMap(post => post.embeds), ...articleEmbeds(articles)];
     const articleUploads = articleAttachments(articles);
