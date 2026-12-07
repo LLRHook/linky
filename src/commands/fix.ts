@@ -40,13 +40,16 @@ import type { TweetLookup, TweetTranslation } from '../services/TweetTranslation
 import { prepareTweetDelivery, sensitiveTweetNotice, withTweetSensitivity, type TweetSources } from '../services/TweetSensitivity';
 import { instagramShortcodes, repostExpectations } from '../services/RepostDelivery';
 import { messageHasUploadedMedia, uploadedMediaComponents } from '../services/UploadedMedia';
-import { manualButtons, publishHostedErome, publishManualMediaBlock } from './fixMedia';
+import type { PrivateMediaPreparer } from '../services/PrivateMedia';
+import { privateMediaReply, manualButtons, publishHostedErome, publishManualMediaBlock } from './fixMedia';
 
 const installs = [ApplicationIntegrationType.GuildInstall, ApplicationIntegrationType.UserInstall];
 const contexts = [InteractionContextType.Guild, InteractionContextType.BotDM, InteractionContextType.PrivateChannel];
 export const data = new SlashCommandBuilder().setName('fix').setDescription('Make a link preview on request, without enabling automatic fixing.')
   .setIntegrationTypes(...installs).setContexts(...contexts)
-  .addStringOption(option => option.setName('link').setDescription('A public article, supported social post, video or clip URL.').setRequired(true).setMaxLength(1500));
+  .addStringOption(option => option.setName('link').setDescription('A public article, supported social post, video or clip URL.').setRequired(true).setMaxLength(1500))
+  .addBooleanOption(option => option.setName('media_only')
+    .setDescription('Return only static images as private files (public Bluesky image posts)'));
 export const contextData = new ContextMenuCommandBuilder().setName('Fix with Linky').setType(ApplicationCommandType.Message)
   .setIntegrationTypes(...installs).setContexts(...contexts);
 
@@ -86,7 +89,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
   config: Config, { verifyPreview = waitForPreviews, observePreview, prepareErome, verifyErome = verifyEromeAttachment,
     prepareEromeMedia, bindEromeMedia, releaseEromeMedia, cancelMediaReservation, serverPreferences,
     diagnostics, armPreview, providerHealth, albums, normalizeMobileLinks, translateTweet, lookupTweet, lookupTweetStatus, lookupBluesky, lookupInstagram, lookupYouTubeCommunity,
-    lookupArticle, probeMedia, signal }: TweetSources & {
+    lookupArticle, probeMedia, preparePrivateMedia, signal }: TweetSources & {
     verifyPreview?: typeof waitForPreviews;
     observePreview?: (expected: readonly ExpectedPreview[], result: PreviewResult) => void;
     prepareErome?: EromePreparer;
@@ -107,6 +110,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     lookupInstagram?: (sourceUrl: string) => Promise<InstagramPost | null>;
     lookupYouTubeCommunity?: YouTubeCommunityLookup;
     lookupArticle?: ArticleLookup;
+    preparePrivateMedia?: PrivateMediaPreparer;
     /** Requests a block's Discord media-proxy addresses to confirm media Discord has not yet marked loaded. */
     probeMedia?: typeof fetch;
     signal?: AbortSignal;
@@ -120,6 +124,11 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     JSON.stringify(serverPreferences?.(interaction.guildId) ?? {}) === preferenceVersion;
   const activeConfig = { ...config,
     rewritePlatforms: config.rewritePlatforms.filter(platform => preferences.platforms?.[platform] !== false) };
+  if (interaction.isChatInputCommand() && interaction.options.getBoolean?.('media_only') === true) {
+    await privateMediaReply(interaction, content, { platforms: activeConfig.rewritePlatforms, prepare: preparePrivateMedia,
+      preferencesCurrent, signal });
+    return;
+  }
   const sendPermission = interaction.channel?.isThread() ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages;
   const privateResponse = interaction.inGuild() && !interaction.memberPermissions?.has(sendPermission);
   let deferred = false;
