@@ -344,4 +344,7 @@ test('setup explains the effective Reply suppression option, persistence after R
   assert.match(view.text, /\/settings reply_suppress_embeds/);
   assert.match(view.text, /native preview stays hidden after Remove/);
   assert.match(view.text, /Linky has no undo; repost with this off/);
+  await servers.update(SERVER, { mode: 'replace' });
+  view = panelView(buildSetupPanel({ guildId: SERVER, channelId: CHANNEL }, config, servers));
+  assert.match(view.text, /Hide native previews in Reply:\*\* Off \(saved on; requires Reply mode\)/);
 });

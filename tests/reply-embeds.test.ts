@@ -1,33 +1,47 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AttachmentFlagsBitField, Collection, Message, MessageFlags, MessageFlagsBitField, PermissionFlagsBits, PermissionsBitField,
   type Attachment, type MessageCreateOptions, type MessageEditOptions } from 'discord.js';
 import { createLinkRepostHandler } from '../src/services/SocialLinkService';
-import { RepostRegistry, type RepostMessage } from '../src/services/RepostRegistry';
+import { RepostRegistry, type RepostMessage, type RepostRecord } from '../src/services/RepostRegistry';
+import type { DeliveryOutcome } from '../src/services/DeliveryContext';
 import type { ServerPreferences } from '../src/services/ServerSettings';
 import { botMessage, repostSource, sendableChannel, TEST_BOT_ID, TEST_CHANNEL_ID, TEST_GUILD_ID,
-  TEST_SOURCE_ID, TEST_USER_ID } from './support/discord';
+  TEST_SOURCE_ID, TEST_USER_ID, diagnosticsStub } from './support/discord';
 
 const LINK = 'https://x.com/jack/status/20';
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, realRefresh = false) {
   const directory = await mkdtemp(join(tmpdir(), 'linky-reply-embeds-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   let preferences: ServerPreferences = { mode: 'reply', replySuppressEmbeds: true };
   let permissions = new PermissionsBitField(PermissionsBitField.All), optedOut = false, enabled = true;
   let edits = 0, sends = 0, deletes = 0, verified = true, fetches = 0, refreshes = 0;
+  const controller = new AbortController(), outcomes: DeliveryOutcome[] = [];
+  const replies = new Map<string, ReturnType<typeof botMessage>>();
+  const sent: MessageCreateOptions[] = [];
   const sourceEdits: MessageEditOptions[] = [], events: { before: Message; after: Message }[] = [];
   const hooks = { preview: async () => {}, permission: async () => {}, replyFetch: async () => {},
-    sourceFetch: async () => {}, edit: async () => {}, remembered: async () => {} };
+    sourceFetch: async () => {}, edit: async () => {}, replyEdit: async () => {}, remembered: async () => {} };
   const reply = botMessage({ guildId: TEST_GUILD_ID, reference: { messageId: TEST_SOURCE_ID },
     fetch: async () => { await hooks.replyFetch(); return reply; },
-    edit: async () => { edits++; return reply; }, delete: async () => { deletes++; } });
+    edit: async () => { edits++; await hooks.replyEdit(); return reply; },
+    delete: async () => { deletes++; replies.delete(reply.id); } });
+  replies.set(reply.id, reply);
   const channel = sendableChannel({ id: TEST_CHANNEL_ID, guildId: TEST_GUILD_ID,
     permissionsFor: () => permissions,
-    send: async (_options: MessageCreateOptions) => { sends++; return reply; } });
+    send: async (_options: MessageCreateOptions) => {
+      sends++; sent.push(_options);
+      if (!realRefresh || sends === 1) return reply;
+      const next = botMessage({ guildId: TEST_GUILD_ID, reference: { messageId: TEST_SOURCE_ID },
+        id: String(BigInt(reply.id) + BigInt(sends - 1) * (1000n << 22n)),
+        delete: async () => { deletes++; replies.delete(next.id); } });
+      replies.set(next.id, next);
+      return next;
+    } });
   const source = repostSource({ content: `Context ${LINK}`, channel,
     flags: new MessageFlagsBitField(MessageFlags.SuppressNotifications | MessageFlags.ShouldShowLinkNotDiscordWarning),
     guild: { members: { me: { id: TEST_BOT_ID }, fetchMe: async () => { await hooks.permission(); return { id: TEST_BOT_ID }; } },
@@ -45,25 +59,45 @@ async function fixture(t: TestContext) {
       const after = { ...source } as unknown as Message;
       events.push({ before, after });
       // Gateway delivery can precede the REST response.
-      await registry.handleSourceUpdate(before, after, async () => { refreshes++; });
+      await registry.handleSourceUpdate(before, after, realRefresh ? regenerate : async () => { refreshes++; });
       return source;
     },
   });
-  const registry = new RepostRegistry({ path: join(directory, 'reposts.json'), botUserId: TEST_BOT_ID, now: () => Number(BigInt(reply.id) >> 22n) + 1_420_070_400_000 + 1000,
-    fetchMessage: async (_channel, id) => (id === TEST_SOURCE_ID ? source : reply) as unknown as RepostMessage,
-    canRetry: async () => true });
+  const path = join(directory, 'reposts.json');
+  const manager = () => new RepostRegistry({ path, botUserId: TEST_BOT_ID, now: () => Number(BigInt(reply.id) >> 22n) + 1_420_070_400_000 + 1000,
+    fetchMessage: async (_channel, id) => (id === TEST_SOURCE_ID ? source : replies.get(id) ?? null) as unknown as RepostMessage | null,
+    canRetry: async () => true, regenerate: realRefresh ? regenerate : undefined });
+  let registry = manager();
+  async function regenerate(current: RepostMessage, record: RepostRecord) {
+    refreshes++;
+    return handler(current as unknown as Message, { refresh: true, forceReply: true,
+      ...(record.sourceEmbedsSuppressed ? { allowSuppressedSource: true } : {}) });
+  }
   const handler = createLinkRepostHandler([TEST_CHANNEL_ID], { info() {}, warn() {}, error() {} }, undefined, {
+    diagnostics: diagnosticsStub({ outcomes }), signal: controller.signal,
     platforms: ['x'], serverPreferences: () => preferences, serverEnabled: () => enabled,
     isOptedOut: () => optedOut,
     verifyPreview: async (_message, expected) => { await hooks.preview(); return { ok: verified, missing: verified ? [] : [...expected], videoMetadata: false }; },
     rememberRepost: async record => { const saved = await registry.remember(record); await hooks.remembered(); return saved; },
     suppressReplyEmbeds: (current, replacementId) => registry.suppressSourceEmbeds(current, replacementId),
   });
-  return { source, reply, hooks, registry, sourceEdits, events,
+  return { source, reply, hooks, get registry() { return registry; }, sourceEdits, events, outcomes, controller, sent,
+    retry: () => registry.retry(registry.findBySource(TEST_SOURCE_ID)!, (current, record) =>
+      handler(current as unknown as Message, { refresh: true, forceReply: true, manualRetry: true,
+        ...(record.sourceEmbedsSuppressed ? { allowSuppressedSource: true } : {}) })),
+    journal: async () => JSON.parse(await readFile(path, 'utf8')) as { records: RepostRecord[] },
+    reload: () => { registry = manager(); },
+    editSource: async (content: string, dispatch = true) => {
+      const before = { ...source, flags: new MessageFlagsBitField(source.flags.bitfield) };
+      const record = registry.findBySource(source.id)!;
+      source.content = content;
+      source.editedTimestamp = Number(BigInt(record.replacementId) >> 22n) + 1_420_070_400_000 + 10;
+      if (dispatch) await registry.handleSourceUpdate(before, source, regenerate);
+    },
     run: (options?: { refresh?: boolean; forceReply?: boolean; manualRetry?: boolean }) => handler(source as unknown as Message, options),
     preferences: (patch: ServerPreferences) => { preferences = patch; },
     permit: (allowed: boolean) => { permissions = new PermissionsBitField(allowed ? PermissionsBitField.All : PermissionsBitField.All & ~PermissionFlagsBits.ManageMessages & ~PermissionFlagsBits.Administrator); },
-    optOut: () => { optedOut = true; }, disable: () => { enabled = false; }, unconfirm: () => { verified = false; },
+    optOut: () => { optedOut = true; }, disable: () => { enabled = false; }, unconfirm: () => { verified = false; }, confirm: () => { verified = true; },
     counts: () => ({ edits, sends, deletes, fetches, refreshes }),
   };
 }
@@ -215,4 +249,127 @@ test('real edits and user suppression still invalidate replies; own marker canno
     } else await f.registry.handleSourceUpdate(before, after, async () => {});
     assert.equal(f.counts().deletes, 1, kind);
   }
+});
+
+test('author typo edits after Linky suppression regenerate real replies and carry ownership across a second edit', async t => {
+  const f = await fixture(t, true); await f.run();
+  let previous = f.registry.findBySource(TEST_SOURCE_ID)!;
+  assert.equal(previous.sourceEmbedsSuppressed, true);
+  for (const content of [`Corrected ${LINK}`, `Corrected again ${LINK}`]) {
+    await f.editSource(content);
+    const current = f.registry.findBySource(TEST_SOURCE_ID)!;
+    assert.ok(current, 'a real confirmed replacement must remain after the edit');
+    assert.notEqual(current.replacementId, previous.replacementId);
+    assert.equal(current.sourceEmbedsSuppressed, true);
+    assert.equal(Number(f.sent.at(-1)!.flags ?? 0) & MessageFlags.SuppressEmbeds, 0, 'the new reply must allow its own previews');
+    assert.ok(f.sent.at(-1)!.content?.includes(content.split(' https://')[0]));
+    assert.deepEqual((await f.journal()).records, [current]);
+    previous = current;
+  }
+  assert.equal(f.counts().sends, 3);
+  assert.equal(f.counts().deletes, 2);
+  assert.equal(f.counts().refreshes, 2);
+  assert.equal(f.sourceEdits.length, 1, 'refreshes never suppress again');
+  assert.equal(f.source.flags.has(MessageFlags.SuppressEmbeds), true);
+});
+
+test('Linky suppression ownership survives registry restart and real refresh regeneration', async t => {
+  const f = await fixture(t, true); await f.run();
+  const first = f.registry.findBySource(TEST_SOURCE_ID)!;
+  assert.equal((await f.journal()).records[0].sourceEmbedsSuppressed, true);
+  f.reload();
+  assert.deepEqual(f.registry.findBySource(TEST_SOURCE_ID), first);
+  await f.editSource(`After restart ${LINK}`, false);
+  await f.registry.sweep();
+  const refreshed = f.registry.findBySource(TEST_SOURCE_ID)!;
+  assert.ok(refreshed);
+  assert.notEqual(refreshed.replacementId, first.replacementId);
+  assert.equal(refreshed.sourceEmbedsSuppressed, true);
+  f.reload();
+  assert.deepEqual(f.registry.findBySource(TEST_SOURCE_ID), refreshed);
+  await f.editSource(`After second restart ${LINK}`);
+  assert.equal(f.registry.findBySource(TEST_SOURCE_ID)?.sourceEmbedsSuppressed, true);
+  assert.equal(f.counts().sends, 3);
+  assert.equal(f.sourceEdits.length, 1);
+});
+
+test('removing the supported link after Linky suppression deletes the reply without posting', async t => {
+  const f = await fixture(t, true); await f.run();
+  await f.editSource('No supported link remains');
+  assert.equal(f.counts().sends, 1);
+  assert.equal(f.counts().deletes, 1);
+  assert.equal(f.registry.findBySource(TEST_SOURCE_ID), undefined);
+  assert.deepEqual((await f.journal()).records, []);
+  assert.equal(f.sourceEdits.length, 1);
+});
+
+test('user-suppressed source edits with no Linky suppression ownership respect CORE-FR-003', async t => {
+  const f = await fixture(t, true); f.preferences({ mode: 'reply' }); await f.run();
+  assert.equal(Object.hasOwn((await f.journal()).records[0], 'sourceEmbedsSuppressed'), false);
+  f.source.flags = new MessageFlagsBitField(MessageFlags.SuppressEmbeds);
+  await f.editSource(`User-suppressed ${LINK}`);
+  assert.equal(f.counts().sends, 1, 'the real refresh handler must not repost a user-suppressed source');
+  assert.equal(f.counts().deletes, 1);
+  assert.equal(f.registry.findBySource(TEST_SOURCE_ID), undefined);
+  assert.equal(f.sourceEdits.length, 0);
+  await f.run();
+  assert.equal(f.counts().sends, 1);
+});
+
+test('clearing Linky suppression drops ownership on refresh and later user suppression stays strict', async t => {
+  const f = await fixture(t, true); await f.run();
+  f.source.flags = new MessageFlagsBitField();
+  await f.editSource(`Restored embeds ${LINK}`);
+  assert.equal(f.counts().sends, 2);
+  assert.equal(Object.hasOwn((await f.journal()).records[0], 'sourceEmbedsSuppressed'), false);
+  f.source.flags = new MessageFlagsBitField(MessageFlags.SuppressEmbeds);
+  await f.editSource(`User hid embeds ${LINK}`);
+  assert.equal(f.counts().sends, 2);
+  assert.equal(f.registry.findBySource(TEST_SOURCE_ID), undefined);
+  assert.equal(f.sourceEdits.length, 1);
+});
+
+test('abort during optional suppression keeps the already-confirmed delivery outcome', async t => {
+  for (const stage of ['permission', 'edit'] as const) {
+    const f = await fixture(t);
+    f.hooks[stage] = async () => { f.controller.abort(); };
+    await f.run();
+    assert.deepEqual(f.outcomes, ['confirmed'], stage);
+    assert.equal(f.counts().sends, 1, stage);
+    assert.equal(f.counts().deletes, 0, stage);
+    assert.equal(f.registry.isActive(f.reply.id), true, stage);
+    assert.equal(f.sourceEdits.length, stage === 'edit' ? 1 : 0, stage);
+  }
+});
+
+test('already-aborted delivery skips optional suppression reads entirely', async t => {
+  const f = await fixture(t);
+  let optionalReads = 0;
+  f.hooks.replyEdit = async () => { f.controller.abort(); };
+  f.hooks.permission = async () => { optionalReads++; };
+  await f.run();
+  assert.equal(optionalReads, 0);
+  assert.equal(f.sourceEdits.length, 0);
+  assert.equal(f.counts().deletes, 0);
+});
+
+test('failed owned refresh retains suppression ownership on its Retry notice and real retry delivers an unsuppressed reply', async t => {
+  const f = await fixture(t, true); await f.run();
+  f.unconfirm();
+  await f.editSource(`Edited while provider failed ${LINK}`);
+  const notice = f.registry.findBySource(TEST_SOURCE_ID)!;
+  assert.ok(notice);
+  assert.equal(notice.sourceEmbedsSuppressed, true);
+  assert.equal(f.counts().sends, 3);
+  assert.equal(f.counts().deletes, 2);
+  f.reload(); f.confirm();
+  assert.equal(await f.retry(), true);
+  const delivered = f.registry.findBySource(TEST_SOURCE_ID)!;
+  assert.ok(delivered);
+  assert.notEqual(delivered.replacementId, notice.replacementId);
+  assert.equal(delivered.sourceEmbedsSuppressed, true);
+  assert.equal(Number(f.sent.at(-1)!.flags ?? 0) & MessageFlags.SuppressEmbeds, 0);
+  assert.equal(f.counts().sends, 4);
+  assert.equal(f.counts().deletes, 3);
+  assert.equal(f.sourceEdits.length, 1);
 });

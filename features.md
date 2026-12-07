@@ -290,8 +290,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Bump:** minor
 - **Assignee:** Victor Ivanov
 - **Status:** shipped-pending-migration
-- **Implementation:** Add off-by-default Reply native-preview suppression after confirmed single-link delivery, fresh source/policy/permission checks and owned Gateway-update recognition; preserve source flags and both messages on optional-edit failures.
-- **Docs:** README.md; CONTRIBUTING.md; docs/delivery-reliability.md; src/commands/settings.ts; src/commands/setupPanel.ts; src/commands/diagnose.ts
+- **Implementation:** Add off-by-default Reply native-preview suppression after confirmed single-link delivery and fresh source/policy/permission checks; persist Linky suppression ownership across edits/restarts, regenerate owned replies without re-suppression, preserve user suppression, explain saved Replace-mode settings and keep optional suppression outside the confirmed delivery outcome.
+- **Docs:** README.md; CONTRIBUTING.md; docs/delivery-reliability.md; docs/DATA_CONTRACTS.md; src/commands/settings.ts; src/commands/setupPanel.ts; src/commands/diagnose.ts
 
 ### [FEAT-1796648646] Pilot public Threads post previews
 - [ ] **Priority:** high

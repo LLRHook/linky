@@ -99,7 +99,7 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
       changed ? 'Server preferences saved. Enablement and channel scope are unchanged.' : 'Current server preferences:',
       scope,
       `Mode: ${effective.mode === 'reply' ? 'Reply (keep the original message).' : 'Replace (remove the original only after a replacement is sent).'}`,
-      `Hide native previews in Reply: ${effective.replySuppressEmbeds ? 'On (needs Manage Messages)' : 'Off'}. Stays hidden after Remove. No Linky undo; repost with this off for a new preview.`,
+      `Hide native previews in Reply: ${effective.replySuppressEmbeds ? 'On (needs Manage Messages)' : preferences.replySuppressEmbeds ? 'Off (saved on; requires Reply mode)' : 'Off'}. Stays hidden after Remove. No Linky undo; repost with this off for a new preview.`,
       ...REWRITE_PLATFORMS.map(platform => `${PLATFORM_NAMES[platform]}: ${effective.platforms.includes(platform) ? 'On' :
         !config.rewritePlatforms.includes(platform) || platform === 'erome' && !eromeAvailable ? 'Off (disabled by the bot operator)' : 'Off'}.`),
       eromeAvailable ? `Erome channels: ${effective.eromeChannels === 'all' ? 'All enabled channels (chosen by a server admin).' : 'Age-restricted channels only.'}` : EROME_UNAVAILABLE,

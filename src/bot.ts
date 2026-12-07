@@ -297,7 +297,8 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   });
   client.on(Events.MessageUpdate, (before, after) => {
     if (!accepting || !registry) return;
-    void work.track(registry.handleSourceUpdate(before, after, source => repost(source as Message, { refresh: true, forceReply: true }))
+    void work.track(registry.handleSourceUpdate(before, after, (source, record) => repost(source as Message, { refresh: true, forceReply: true,
+      ...(record.sourceEmbedsSuppressed ? { allowSuppressedSource: true } : {}) }))
       .catch(() => log.warn('Source edit synchronization will be retried')));
   });
   log.info({
@@ -374,7 +375,8 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
         retries.set(record.sourceId, Date.now());
         if (retries.size > 1000) retries.delete(retries.keys().next().value!);
         try {
-          const complete = await registry.retry(record, source => repost(source as Message, { refresh: true, forceReply: true, manualRetry: true }));
+          const complete = await registry.retry(record, (source, owned) => repost(source as Message, { refresh: true, forceReply: true, manualRetry: true,
+            ...(owned.sourceEmbedsSuppressed ? { allowSuppressedSource: true } : {}) }));
           await interaction.editReply({ content: complete
             ? 'Retry finished. If a preview was unavailable, the original message was kept.'
             : 'The retry could not finish. The original was kept; any saved cleanup will be retried.' });
@@ -429,7 +431,8 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
             }
           }
         },
-        regenerate: source => repost(source as Message, { refresh: true, forceReply: true }),
+        regenerate: (source, record) => repost(source as Message, { refresh: true, forceReply: true,
+          ...(record.sourceEmbedsSuppressed ? { allowSuppressedSource: true } : {}) }),
         canRetry: async (record, userId) => {
           const guild = await client.guilds.fetch(record.guildId);
           if (guild.id !== record.guildId) return false;
