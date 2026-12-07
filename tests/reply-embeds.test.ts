@@ -3,9 +3,10 @@ import { test, type TestContext } from 'node:test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AttachmentFlagsBitField, Collection, Message, MessageFlags, MessageFlagsBitField, PermissionFlagsBits, PermissionsBitField,
+import { AttachmentFlagsBitField, Client, Collection, ComponentType, Events, Message, MessageFlags, MessageFlagsBitField, PermissionFlagsBits, PermissionsBitField,
   type Attachment, type MessageCreateOptions, type MessageEditOptions } from 'discord.js';
 import { createLinkRepostHandler } from '../src/services/SocialLinkService';
+import { createEromeAlbumPolicy } from '../src/services/EromeAlbumPolicy';
 import { RepostRegistry, type RepostMessage, type RepostRecord } from '../src/services/RepostRegistry';
 import type { DeliveryOutcome } from '../src/services/DeliveryContext';
 import type { ServerPreferences } from '../src/services/ServerSettings';
@@ -372,4 +373,119 @@ test('failed owned refresh retains suppression ownership on its Retry notice and
   assert.equal(f.counts().sends, 4);
   assert.equal(f.counts().deletes, 3);
   assert.equal(f.sourceEdits.length, 1);
+});
+
+test('hosted Erome Reply skips source embed suppression so album buttons remain allowed by policy', async () => {
+  const client = new Client({ intents: [] }); Object.assign(client, { user: { id: TEST_BOT_ID } });
+  const media = { id: 'a'.repeat(32), size: 20, sha256: 'b'.repeat(64), videoCount: 1,
+    url: `https://media.example.test/media/${'a'.repeat(32)}.mp4`,
+    metadata: { width: 1280, height: 720, duration: 160, fps: 24 } };
+  let components: Record<string, unknown>[] = [];
+  const flagEdits: MessageEditOptions[] = [];
+  const replacement = botMessage({
+    id: '123456789012345680', channelId: TEST_CHANNEL_ID, guildId: TEST_GUILD_ID,
+    author: { id: TEST_BOT_ID }, reference: { messageId: TEST_SOURCE_ID },
+    get components() { return components.map(component => ({ toJSON: () => component })); },
+    fetch: async () => replacement,
+    edit: async (payload: { components?: Record<string, unknown>[] }) => { components = payload.components ?? []; return replacement; },
+    delete: async () => {},
+  });
+  const channel = sendableChannel({ id: TEST_CHANNEL_ID, guildId: TEST_GUILD_ID, nsfw: true,
+    permissionsFor: () => new PermissionsBitField(PermissionsBitField.All),
+    send: async (payload: { components?: Array<{ toJSON?: () => Record<string, unknown> }> }) => {
+      components = (payload.components ?? []).map(c => (typeof c.toJSON === 'function' ? c.toJSON() : c) as Record<string, unknown>);
+      const ready = components.map(component => component.type === ComponentType.MediaGallery ? {
+        ...component, items: (component.items as Array<Record<string, unknown>>).map(item => ({ ...item,
+          media: { ...(item.media as Record<string, unknown>), content_type: 'video/mp4', proxy_url: 'https://proxy.example/video', width: 1280, height: 720 } })) } : component);
+      client.emit(Events.Raw, { t: 'MESSAGE_UPDATE', d: { id: replacement.id, channel_id: TEST_CHANNEL_ID, author: { id: TEST_BOT_ID }, components: ready } });
+      return replacement;
+    },
+  });
+  const source = repostSource({
+    id: TEST_SOURCE_ID, channelId: TEST_CHANNEL_ID, guildId: TEST_GUILD_ID, client, channel,
+    content: 'Album https://www.erome.com/a/9f9EJu3q', author: { id: TEST_USER_ID, bot: false },
+    flags: new MessageFlagsBitField(0),
+    guild: { members: { me: { id: TEST_BOT_ID }, fetchMe: async () => ({ id: TEST_BOT_ID }) }, premiumTier: 0,
+      channels: { fetch: async () => channel } },
+    fetch: async () => source,
+    suppressEmbeds: Message.prototype.suppressEmbeds,
+    edit: async (options: MessageEditOptions) => { flagEdits.push(options); source.flags = new MessageFlagsBitField((options.flags as MessageFlagsBitField).bitfield); return source; },
+  });
+  let registered = 0;
+  const handler = createLinkRepostHandler([TEST_CHANNEL_ID], { info() {}, warn() {}, error() {} }, undefined, {
+    platforms: ['erome'], serverPreferences: () => ({ mode: 'reply', replySuppressEmbeds: true, eromeChannels: 'all' }),
+    prepareErome: async () => null,
+    prepareEromeMedia: async () => media,
+    bindEromeMedia: async () => true,
+    releaseEromeMedia: async () => {},
+    rememberRepost: async () => true,
+    albums: { register: () => { registered++; return undefined; } } as never,
+    suppressReplyEmbeds: async current => { await current.suppressEmbeds(true); return true; },
+  });
+  try { await handler(source as unknown as Message); } finally { await client.destroy(); }
+  assert.equal(registered, 1);
+  assert.equal(flagEdits.length, 0);
+  assert.equal(source.flags.has(MessageFlags.SuppressEmbeds), false);
+  const policy = createEromeAlbumPolicy({
+    settings: { rewritePlatforms: ['erome'], channelIds: [], serverIds: [] },
+    servers: { get: () => true, getPreferences: () => ({ mode: 'reply', replySuppressEmbeds: true, eromeChannels: 'all' }) },
+    fetchMessage: async () => source as unknown as Message,
+  });
+  const allowed = await policy(
+    { requesterId: TEST_USER_ID, channelId: TEST_CHANNEL_ID, guildId: TEST_GUILD_ID, messageId: replacement.id,
+      sourceMessageId: source.id, source: 'https://www.erome.com/a/9f9EJu3q', mode: 'automatic' },
+    { user: { id: TEST_USER_ID }, guildId: TEST_GUILD_ID, channelId: TEST_CHANNEL_ID,
+      guild: { id: TEST_GUILD_ID, channels: { fetch: async () => ({ id: TEST_CHANNEL_ID, guildId: TEST_GUILD_ID, nsfw: true, parentId: null, parent: null,
+        isThread: () => false, permissionsFor: () => new PermissionsBitField(PermissionsBitField.All) }) },
+        members: { me: { id: TEST_BOT_ID }, fetch: async () => ({ id: TEST_USER_ID, communicationDisabledUntilTimestamp: null }) } } } as never,
+  );
+  assert.equal(allowed, true);
+});
+
+test('author edit racing Linky suppression still regenerates the reply once the flag is set', async t => {
+  const f = await fixture(t, true);
+  let releaseEdit!: () => void;
+  const editStarted = new Promise<void>(resolve => {
+    f.hooks.edit = async () => {
+      resolve();
+      await new Promise<void>(done => { releaseEdit = done; });
+    };
+  });
+  // Override edit so Discord applies the author edit first, then sets SuppressEmbeds while the edit refresh is running.
+  f.source.edit = async options => {
+    f.sourceEdits.push(options);
+    await f.hooks.edit();
+    f.source.flags = new MessageFlagsBitField((options.flags as MessageFlagsBitField).bitfield);
+    return f.source;
+  };
+  const delivery = f.run();
+  await editStarted;
+  // Discord has applied both the author's typo fix and Linky's flag edit before the REST response returns.
+  f.source.flags = new MessageFlagsBitField(f.source.flags.bitfield | MessageFlags.SuppressEmbeds);
+  const refresh = f.editSource(`Racing typo fix ${LINK}`);
+  await refresh;
+  releaseEdit();
+  await delivery;
+  assert.equal(f.counts().sends, 2);
+  assert.equal(f.counts().deletes, 1);
+  assert.equal(f.registry.findBySource(TEST_SOURCE_ID)?.sourceEmbedsSuppressed, true);
+});
+
+test('definite 4xx suppression rejection drops the fingerprint so later user suppression stays strict', async t => {
+  const f = await fixture(t, true);
+  f.hooks.edit = async () => { throw { status: 403, code: 50013 }; };
+  await f.run();
+  assert.equal(f.source.flags.has(MessageFlags.SuppressEmbeds), false);
+  // Later the author removes the embed themselves (flags-only update, editedTimestamp unchanged).
+  const before = { ...f.source, flags: new MessageFlagsBitField(f.source.flags.bitfield) };
+  f.source.flags = new MessageFlagsBitField(f.source.flags.bitfield | MessageFlags.SuppressEmbeds);
+  let seenRecord: RepostRecord | undefined;
+  await f.registry.handleSourceUpdate(before, f.source, async (_current, record) => {
+    seenRecord = record;
+    await f.run({ refresh: true, forceReply: true, ...(record.sourceEmbedsSuppressed ? { allowSuppressedSource: true } : {}) } as never);
+  });
+  assert.equal(seenRecord?.sourceEmbedsSuppressed, undefined);
+  assert.equal(f.registry.findBySource(TEST_SOURCE_ID), undefined);
+  assert.equal(f.counts().deletes, 1);
+  assert.equal(f.counts().sends, 1);
 });
