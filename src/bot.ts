@@ -244,6 +244,17 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     removeRepost: record => registry?.queueRemoval(record) ?? Promise.resolve(false),
     publishYouTube: (message, embeds, singleVideo) => youtubeStats?.publish(message, embeds, singleVideo) ?? Promise.resolve(null),
   });
+  // Message.member resolves the SDK cache even when a packet omits member data. Only the same
+  // synchronous Gateway dispatch with an explicit roles array can attest that this cache is fresh.
+  const gatewayMembers = new Set<string>();
+  client.on(Events.Raw, packet => {
+    if (packet.t !== 'MESSAGE_CREATE') return;
+    const data = packet.d;
+    if (!data.guild_id || !data.author?.id || !Array.isArray(data.member?.roles) || gatewayMembers.size >= 1_000) return;
+    const key = `${data.guild_id}:${data.author.id}:${data.id}`;
+    gatewayMembers.add(key);
+    queueMicrotask(() => gatewayMembers.delete(key));
+  });
   client.on(Events.MessageCreate, message => {
     if (!accepting) return;
     if (message.inGuild() && !message.author.bot) {
@@ -256,7 +267,8 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
         operatorChannelIds: settings.channelIds, operatorServerIds: settings.serverIds,
       }).enabled) checkpoint.observe(message.channelId);
     }
-    void work.track(repost(message));
+    const gatewayMember = message.inGuild() && gatewayMembers.delete(`${message.guildId}:${message.author.id}:${message.id}`);
+    void work.track(repost(message, { gatewayMember }));
   });
   client.on(Events.GuildDelete, guild => {
     void personal.removeGuild(guild.id).catch(() => log.warn('Could not remove departed server personal preferences'));
@@ -330,7 +342,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
       } else if (interaction.isMessageContextMenuCommand()) {
         if (interaction.commandName === 'Fix with Linky') await fix(interaction, settings, { prepareErome, ...mediaOptions, ...deliveryOptions,
           serverPreferences: id => servers.getPreferences(id), observePreview: (expected, result) => health.record(expected, result) });
-      } else if (interaction.isButton() || interaction.isStringSelectMenu() || interaction.isChannelSelectMenu()) {
+      } else if (interaction.isButton() || interaction.isStringSelectMenu() || interaction.isChannelSelectMenu() || interaction.isRoleSelectMenu()) {
         if (interaction.isButton() && await handleDeliveryDetails(interaction, diagnostics)) return;
         if (interaction.isButton() && await replyThreads.handle(interaction)) return;
         if (interaction.isButton() && await albums?.handle(interaction)) return;

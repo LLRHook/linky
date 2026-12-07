@@ -45,7 +45,7 @@ function fixture(overrides: Partial<Config> = {}, servers = new ServerSettings(s
 
 const predicates = {
   isChatInputCommand: () => false, isMessageContextMenuCommand: () => false,
-  isButton: () => false, isStringSelectMenu: () => false, isChannelSelectMenu: () => false,
+  isButton: () => false, isStringSelectMenu: () => false, isChannelSelectMenu: () => false, isRoleSelectMenu: () => false,
 };
 
 async function dispatch(client: Client, input: Record<string, unknown>): Promise<void> {
@@ -1446,4 +1446,51 @@ test('R11 createBot wires the durable reply history literal beside the settings 
   const { client } = fixture({ settingsPath });
   await dispatch(client, { isButton: () => true, customId: 'linky:replies:x:20:NASA' });
   assert.equal(historyPath, join(caseDirectory, 'reply-creation-history.json'));
+});
+
+test('bot routes private role selections through the setup permission boundary', async () => {
+  const settingsPath = join(directory, 'role-select-servers.json'), servers = new ServerSettings(settingsPath);
+  const { client, errors } = fixture({ settingsPath }, servers);
+  const guildId = '111111111111111111', roleId = '222222222222222222';
+  const replies: unknown[] = [];
+  await dispatch(client, { isRoleSelectMenu: () => true, customId: 'linky:setup:roles', values: [roleId],
+    guildId, channelId: roleId, guild: { members: { me: null }, roles: { fetch: async () => ({ id: roleId, guild: { id: guildId } }) } },
+    memberPermissions: new PermissionsBitField(PermissionFlagsBits.ManageGuild),
+    deferUpdate: async () => {}, editReply: async (payload: unknown) => { replies.push(payload); } });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(servers.getPreferences(guildId), { excludedRoleIds: [roleId] });
+  assert.equal(servers.get(guildId), undefined);
+  assert.equal(replies.length, 1);
+});
+
+test('bot trusts member roles only from the same Gateway dispatch, never an old SDK cached member', async t => {
+  let providerRequests = 0;
+  t.mock.method(globalThis, 'fetch', async () => { providerRequests++; return new Response('{}', { status: 503 }); });
+  for (const packet of ['fresh', 'missing-member', 'expired']) {
+    const caseDirectory = mkdtempSync(join(directory, 'gateway-roles-'));
+    const settingsPath = join(caseDirectory, 'servers.json'), servers = new ServerSettings(settingsPath);
+    const role = '333333333333333333';
+    await servers.update(restartGuildId, { excludedRoleIds: [role] });
+    const { client, errors } = fixture({ settingsPath, channelIds: [restartChannelId], rewritePlatforms: ['x'] }, servers);
+    const f = linkMessage(client, snowflakeAt(Date.now(), replacements++), Date.now());
+    let fetches = 0;
+    Object.assign(f.source.guild, { id: restartGuildId });
+    const cached = { id: f.source.author.id, guild: { id: restartGuildId }, partial: false,
+      roles: { cache: new Collection(packet === 'fresh' ? [[role, {}]] : []) } };
+    Object.defineProperty(f.source, 'member', { value: cached });
+    Object.assign(f.source.guild.members, { fetch: async () => {
+      fetches++;
+      return { ...cached, roles: { cache: new Collection([[role, {}]]) } };
+    } });
+    client.emit(Events.Raw, { t: 'MESSAGE_CREATE', d: { id: f.source.id, guild_id: restartGuildId,
+      author: { id: f.source.author.id }, ...(packet === 'missing-member' ? {} : { member: { roles: [role] } }) } } as never);
+    if (packet === 'expired') await new Promise<void>(resolve => { setImmediate(resolve); });
+    client.emit(Events.MessageCreate, f.source);
+    await client.destroy(); // drain the handler without Discord or provider network calls
+    assert.deepEqual(errors, []);
+    assert.equal(fetches, packet === 'fresh' ? 0 : 1, packet);
+    assert.equal(providerRequests, 0, 'Excluded or stale members must be checked before any provider lookup');
+    assert.equal(f.record.sent.length, 0);
+    assert.equal(f.record.deleted, false);
+  }
 });
