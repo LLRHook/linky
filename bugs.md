@@ -23,7 +23,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Area:** previews, providers, diagnostics, docs
 - **File(s):** src/services/SocialLinkService.ts, src/services/TruthSocial.ts, src/services/PreviewWatcher.ts, ops/preview-embed-check.mjs, src/commands/help.ts, VERIFICATION.md, docs/provider-checks.md
 - **Observation:** PR reviews R2c Finding 1, R7b N1/N3/N4, R5 TruthSocial CW and R4/R6 manual/help gaps identify a dead hosted-album control after an owned suppressed refresh, unavailable false positives, trim-based CW admission, overstated metadata verification and missing manual/help coverage. R3b N1 identifies mobile share archive labels reported as mixed.
-- **Expected:** Suppressed Erome refreshes never register a refused album control; any observed preview fails an unavailable control with nonzero exit; Unicode-whitespace CWs remain warned; metadata claims state composite evidence; dedicated role/media-only manual steps and concise help are present; share labels preserve platform identity.
+- **Expected:** Suppressed Erome refreshes never register a refused album control; unavailable controls pass only on a recognised provider error card with no non-error preview while silence stays unconfirmed and non-error previews fail nonzero; Unicode-whitespace CWs remain warned; metadata claims state composite evidence; dedicated role/media-only manual steps and concise help are present; share labels preserve platform identity; threads.com and threads.net are excluded from ArticlePreview.
 - **Req:** FEAT-1796648645, FEAT-1790270880, FEAT-1796648653, FEAT-1796648648, FEAT-1796648651, FEAT-1796648647
 - **Depends on:** none (shipped residual cleanup authorized by owner E20)
 - **Repro / Notes:** Read driver-competitive-backlog-20261207/leads/{R2c,R7b,R5,R3b}.md; deterministic regression and mutation checks accompany the fix.
@@ -31,8 +31,8 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Class:** correctness
 - **Bump:** patch
 - **Status:** fixed-pending-migration
-- **Fix:** Skip refused album registration on suppressed-source refresh; reject any observed unavailable-control preview and return nonzero; retain watcher evidence across snapshots; require an exactly empty Truth Social CW; classify eligible mobile shares synchronously; add private Bluesky help and dedicated manual verification steps; correct composite metadata wording.
-- **Docs:** docs/provider-checks.md; VERIFICATION.md; src/commands/help.ts; features.md correction log
+- **Fix:** Skip refused album registration on suppressed-source refresh; track nonErrorPreviewObserved across PreviewRecovery/PreviewWatcher so unavailable controls pass only on recognised provider error cards (silence stays unconfirmed, any non-error/wrong-identity/URL-less preview fails as unexpected-preview with nonzero exit); require an exactly empty Truth Social CW; classify eligible mobile shares synchronously; add private Bluesky help and dedicated manual verification steps; exclude threads.com/threads.net from ArticlePreview; correct composite metadata wording.
+- **Docs:** README.md; docs/article-previews.md; docs/product-roadmap.md; docs/provider-checks.md; VERIFICATION.md; src/commands/help.ts; features.md correction log
 
 ### [BUG-1796678003] Unresolved mobile shares can create permission diagnostics before resolution
 - [ ] **Severity:** low
