@@ -6,6 +6,7 @@ import type { createDeliveryProgress } from '../services/DeliveryProgress';
 import type { EromeAlbumSessions } from '../services/EromeAlbumSessions';
 import { eromeMediaComponents, messageHasEromeMedia, sendEromeMedia, watchEromeMedia,
   type EromeMedia, type EromeMediaBinding } from '../services/EromeMedia';
+import { preparePrivateMedia, privateMediaSource, type PrivateMediaPreparer } from '../services/PrivateMedia';
 import type { ExpectedPreview, PreviewResult } from '../services/PreviewRecovery';
 
 interface ManualMediaBlockDelivery {
@@ -180,4 +181,25 @@ export async function publishHostedErome({ interaction, attempt, progress, media
     if (rollbackAttempted) throw error;
     await rollback();
   } finally { watcher.close(); }
+}
+
+/** The explicit files action has one ephemeral reply, independent of guild send permissions. */
+export async function privateMediaReply(interaction: ChatInputCommandInteraction, content: string, {
+  platforms, prepare = preparePrivateMedia, preferencesCurrent, signal,
+}: { platforms: readonly string[]; prepare?: PrivateMediaPreparer; preferencesCurrent: () => boolean; signal?: AbortSignal }): Promise<void> {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const failure = 'Private files unavailable. Choose one public, unlabelled Bluesky image post. ' +
+    'Only static JPEG, PNG and WebP images are supported: at most 10 files, 8 MiB each and 19 MiB total, ' +
+    "within Discord's upload allowance. Disabled platforms, Instagram and other platforms, quotes, videos, animation, unsafe redirects, unavailable posts and timed-out or cancelled downloads cannot be returned.";
+  try {
+    const source = privateMediaSource(content);
+    const result = source && platforms.includes(source.platform) && !signal?.aborted && preferencesCurrent()
+      ? await prepare(content, { platforms, uploadLimit: interaction.attachmentSizeLimit, signal }) : null;
+    if (result && !signal?.aborted && preferencesCurrent()) {
+      await interaction.editReply({ content: `Original post: <${source!.sourceUrl}>`, files: result.files,
+        embeds: [], components: [], allowedMentions: { parse: [] } });
+      return;
+    }
+  } catch { /* An upload failure stays on this same private response; no follow-up or card fallback. */ }
+  await interaction.editReply({ content: failure, files: [], attachments: [], embeds: [], components: [], allowedMentions: { parse: [] } });
 }
