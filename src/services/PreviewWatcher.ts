@@ -28,8 +28,12 @@ export class PreviewWatcher {
 
   arm(channelId: string, expected: readonly ExpectedPreview[], { signal, observeAnyPreview = false }:
     { signal?: AbortSignal; observeAnyPreview?: boolean } = {}): PreviewWatch {
-    const inspect = (embeds: readonly APIEmbed[], observed = embeds.length > 0): PreviewResult =>
-      ({ ...inspectPreviews(embeds, expected), previewObserved: observed });
+    const inspect = (embeds: readonly APIEmbed[], rawEmbedCount = embeds.length): PreviewResult => {
+      const base = inspectPreviews(embeds, expected);
+      const previewObserved = rawEmbedCount > 0;
+      const nonErrorPreviewObserved = Boolean(base.nonErrorPreviewObserved || rawEmbedCount > embeds.length);
+      return { ...base, previewObserved, ...(nonErrorPreviewObserved ? { nonErrorPreviewObserved: true } : {}) };
+    };
     let latest = inspect([]);
     let targetId: string | undefined;
     let stopped = this.closed || Boolean(signal?.aborted);
@@ -39,8 +43,10 @@ export class PreviewWatcher {
     const pending = new Map<string, PreviewResult>();
     const accept = (result: PreviewResult) => {
       const previewObserved = Boolean(latest.previewObserved || result.previewObserved);
-      if (!latest.ok || result.ok) latest = { ...result, previewObserved };
-      else if (previewObserved) latest = { ...latest, previewObserved };
+      const nonErrorPreviewObserved = Boolean(latest.nonErrorPreviewObserved || result.nonErrorPreviewObserved);
+      if (!latest.ok || result.ok) {
+        latest = { ...result, previewObserved, ...(nonErrorPreviewObserved ? { nonErrorPreviewObserved: true } : {}) };
+      }
       if (latest.ok || latest.providerError) wake?.();
     };
     const receive = (data: Record<string, unknown>) => {
@@ -51,11 +57,16 @@ export class PreviewWatcher {
         typeof embed.url === 'string' && (embed.title === undefined || typeof embed.title === 'string') &&
         (embed.description === undefined || typeof embed.description === 'string')));
       let result: PreviewResult;
-      try { result = inspect(embeds, data.embeds.length > 0); } catch { return; }
+      try { result = inspect(embeds, data.embeds.length); } catch { return; }
       if (targetId) accept(result);
       else if (result.ok || result.providerError || observeAnyPreview && result.previewObserved) {
         // Discord can emit MESSAGE_CREATE before the REST send resolves. Never accumulate channel history.
-        if (!pending.get(data.id)?.ok || result.ok) pending.set(data.id, result);
+        const prev = pending.get(data.id);
+        if (!prev?.ok || result.ok) {
+          const previewObserved = Boolean(prev?.previewObserved || result.previewObserved);
+          const nonErrorPreviewObserved = Boolean(prev?.nonErrorPreviewObserved || result.nonErrorPreviewObserved);
+          pending.set(data.id, { ...result, previewObserved, ...(nonErrorPreviewObserved ? { nonErrorPreviewObserved: true } : {}) });
+        }
         if (pending.size > 16) pending.delete(pending.keys().next().value!);
       }
     };
@@ -82,7 +93,11 @@ export class PreviewWatcher {
       const cached = pending.get(targetId);
       pending.clear();
       const snapshot = inspect(message.embeds.map(embed => embed.toJSON()));
-      accept(snapshot.ok ? snapshot : cached ?? snapshot);
+      if (snapshot.ok) accept(snapshot);
+      else {
+        if (cached) accept(cached);
+        if (snapshot.previewObserved || !cached) accept(snapshot);
+      }
       try {
         if (!latest.ok && !latest.providerError && subscribed) {
           await new Promise<void>(resolve => {
