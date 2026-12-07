@@ -25,6 +25,8 @@ export interface ExpectedPreview {
 
 export interface PreviewResult {
   ok: boolean;
+  /** Watcher saw an embed on this message, even if it failed identity or disappeared later. */
+  previewObserved?: boolean;
   missing: ExpectedPreview[];
   /** Every unresolved native post has a recognised error card in this snapshot. Never confirmation. */
   providerError?: boolean;

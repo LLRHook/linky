@@ -47,6 +47,17 @@ const archiveItem = (postId: string, body: string, extra = '') => `<item>
 const feed = (...items: string[]) => new Response(`<?xml version="1.0"?><rss><channel>${items.join('')}</channel></rss>`,
   { headers: { 'content-type': 'application/xml;charset=UTF-8' } });
 
+test('Truth Social rejects Unicode whitespace content warnings on posts and boosts without exposing warned quotes', () => {
+  assert(parseTruthSocialStatus(status(), link));
+  for (const spoiler_text of ['\u00a0', '\u2003', '\u3000', ' \u00a0\t', undefined, null, false, 7]) {
+    assert.equal(parseTruthSocialStatus(status({ spoiler_text }), link), null, String(JSON.stringify(spoiler_text)));
+    assert.equal(parseTruthSocialStatus(status({ reblog: status({ spoiler_text }) }), link), null);
+    const post = parseTruthSocialStatus(status({ quote: status({ spoiler_text, content: '<p>Warned quote</p>' }) }), link);
+    assert(post);
+    assert(!JSON.stringify(post).includes('Warned quote'));
+  }
+});
+
 test('Truth Social videos upload bounded MP4s from either allowed CDN and prepare a single panel with avatar and fallback', async () => {
   for (const videoUrl of [asset('media_attachments/files/123/original/movie.mp4'), archiveMediaUrl('movie.mp4')]) {
     const f = fixture(async settings => settings.hostname === 'truthsocial.com'
@@ -226,7 +237,7 @@ test('image-only, video, link-card, quote and ReTruth posts keep their context',
 
   const quoted = formatTruthSocialPost(parseTruthSocialStatus(status({ media_attachments: [],
     content: '<p><span class="quote-inline"><br/>RT: https://truthsocial.com/users/a/statuses/1</span>Endorsed</p>',
-    quote: { visibility: 'public', sensitive: false, account: account('second_acct', 'Second'), content: '<p>Original</p>' } }), link)!)[0];
+    quote: { visibility: 'public', sensitive: false, spoiler_text: '', account: account('second_acct', 'Second'), content: '<p>Original</p>' } }), link)!)[0];
   assert.equal(quoted.description, 'Endorsed\n\n**Quoting Second (@​second\\_acct)**\n> Original');
 
   const reposted = parseTruthSocialStatus(status({ content: '', media_attachments: [], account: account('reposter', 'Reposter'),
@@ -242,7 +253,7 @@ test('the longest markdown-heavy post still fits Discord embed limits', () => {
   const heavy = '*_-#'.repeat(5000);
   const [card] = formatTruthSocialPost(parseTruthSocialStatus(status({ content: `<p>${heavy}</p>`,
     media_attachments: [{ type: 'video', preview_url: photo }], card: { title: heavy, provider_name: heavy },
-    quote: { visibility: 'public', account: account('q', heavy), content: heavy } }), link)!);
+    quote: { visibility: 'public', sensitive: false, spoiler_text: '', account: account('q', heavy), content: heavy } }), link)!);
   assert.ok(card.description!.length <= 4096, String(card.description!.length));
   assert.ok(card.author!.name.length <= 256 && card.title!.length <= 256 && card.footer!.text.length <= 2048);
 });
