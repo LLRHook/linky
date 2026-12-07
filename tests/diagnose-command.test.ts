@@ -56,6 +56,30 @@ test('diagnose is an optional-link guild command limited to Manage Server', () =
   assert.equal(command.options?.[0].required ?? false, false);
 });
 
+test('Mastodon diagnostics name the two instances, public-only eligibility and Articles control without fetching', async () => {
+  const servers = new ServerSettings(file());
+  for (const host of ['mastodon.social', 'hachyderm.io']) {
+    for (const path of ['/@Mastodon/117746010667745733', '/users/Mastodon/statuses/117746010667745733', '/@Mastodon']) {
+      const f = interaction(`https://${host}${path}`);
+      await execute(f.command, { ...config, rewritePlatforms: ['articles'] }, servers, async () => assert.fail('No diagnostic lookup'));
+      const content = f.events.at(-1)!.payload.content;
+      assert.match(content, path === '/@Mastodon' ? /not a supported status URL; no article fallback/ : /recognized Mastodon status/);
+      assert.match(content, /mastodon.social and hachyderm.io under the Articles setting/);
+      assert.match(content, /local public status with sensitive:false and no content warning/);
+      assert.match(content, /Unlisted, private, direct, sensitive, warned, boosted, remote, deleted or unverified/);
+      assert.match(content, /No post was fetched/);
+      assert.deepEqual(f.events.at(-1)!.payload.allowedMentions, { parse: [] });
+    }
+  }
+  await servers.update(SERVER, { platforms: { articles: false } });
+  const disabled = interaction('https://mastodon.social/@Mastodon/1');
+  await execute(disabled.command, { ...config, rewritePlatforms: ['articles'] }, servers);
+  assert.match(disabled.events.at(-1)!.payload.content, /disabled in this server/);
+  const unknown = interaction('https://unknown.instance/@a/1');
+  await execute(unknown.command, { ...config, rewritePlatforms: ['articles'] }, new ServerSettings(file()));
+  assert.match(unknown.events.at(-1)!.payload.content, /public article candidate/);
+});
+
 test('TikTok share diagnostics identify the resolver requirement without making a lookup', async () => {
   const servers = new ServerSettings(file());
   for (const link of ['https://www.tiktok.com/t/ZPLBWgdad/', 'https://vm.tiktok.com/ZPLBWgdad/']) {

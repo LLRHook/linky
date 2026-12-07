@@ -2127,6 +2127,40 @@ test('unrelated or incomplete Discord article cards cannot authorize source dele
 });
 
 const TRUTH_URL = 'https://truthsocial.com/@realDonaldTrump/117497314507062631';
+test('Mastodon automatic cards honor Articles, disable mentions and preserve rejected sources', async () => {
+  const url = 'https://mastodon.social/@Mastodon/117746010667745733';
+  for (const scenario of ['public', 'unlisted', 'disabled', 'reply', 'unconfirmed'] as const) {
+    const f = fixture(); f.source.content = url;
+    if (scenario === 'unconfirmed') {
+      const send = f.source.channel.send;
+      f.source.channel.send = async options => {
+        const result = await send(options);
+        result.embeds = [];
+        return result;
+      };
+    }
+    let calls = 0;
+    const lookupArticle = createArticleLookup({ resolve4: async () => ['1.1.1.1'], connect: async () => {
+      calls++;
+      return new Response(JSON.stringify({ id: '117746010667745733', url, visibility: scenario === 'unlisted' ? 'unlisted' : 'public',
+        sensitive: false, spoiler_text: '', account: { acct: 'Mastodon' }, content: '<p>Hello @everyone</p>',
+        media_attachments: [{ type: 'image', url: 'https://files.mastodon.social/media/photo.jpg' }] }),
+      { headers: { 'content-type': 'application/json' } });
+    } });
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, { platforms: ['articles'], lookupArticle,
+      serverPreferences: () => ({ mode: scenario === 'reply' ? 'reply' : 'replace', platforms: { articles: scenario !== 'disabled' } }),
+    })(f.source as unknown as Message);
+    assert.equal(calls, scenario === 'disabled' ? 0 : 1);
+    assert.equal(f.events.includes('delete original'), scenario === 'public', scenario);
+    if (scenario === 'public' || scenario === 'reply') {
+      assert.equal(f.sent.length, 1);
+      assert.match(f.sent[0].content!, /Shared by/);
+      assert.deepEqual(f.sent[0].allowedMentions?.parse, []);
+      const embed = f.sent[0].embeds![0];
+      assert.equal(('toJSON' in embed ? embed.toJSON() : embed).url, url);
+    } else if (scenario !== 'unconfirmed') assert.equal(f.sent.length, 0);
+  }
+});
 const truthImage = 'https://static-assets-1.truthsocial.com/tmtg:prime-ts-assets/media_attachments/files/117/497/original/d2c8ca4d0b00e832.jpg';
 const truthLookup = async (source: string) => ({ source, url: source, title: 'Truth Social post', publisher: 'Truth Social', truthSocial: {
   url: source, author: { name: 'Donald J. Trump', handle: 'realDonaldTrump' }, text: 'Hello', image: truthImage, video: false, mediaCount: 1,
