@@ -10,6 +10,10 @@ Every other case uses the provider's caption-free gallery card at `g.oginstagram
 
 These are unversioned provider interfaces, so requests are bounded (5 s, 64 KiB, eight pending) and failures fall back to the gallery card. The provider's gateway allows an unverified automated client 50 requests per address per hour ([commit c790ec7](https://github.com/seirenkr/OGInstagram/commit/c790ec7)). Linky looks up only a lone post, caches a result for five minutes and a failure for 30 seconds; a refused lookup shows the gallery card. A lookup sends only the public post shortcode.
 
+## Private static-image files
+
+`/fix media_only:true` does not currently include Instagram. On 2026-12-07, a Hostinger probe confirmed that OGInstagram's `/offload/{shortcode}/1` photo route returns HTTP 302 to Meta's `scontent.cdninstagram.com`, outside Linky's allowlist; in addition, OGInstagram's documented gateway limit (50 requests per address per hour) is shared with ordinary Instagram previews. Requests with `media_only:true` on Instagram links return a private unsupported notice with zero OGInstagram requests; ordinary `/fix` and automatic Instagram previews remain unchanged. See [private-file delivery](delivery-reliability.md#private-static-image-files).
+
 ## Observed example
 
 On September 11, 2026, public post `DdFwAIqgncQ` returned a full mixed English/Estonian caption, including hard-wrapped Estonian lines. The API returned `GraphImage`, but normal, gallery and direct preview modes all advertised the same inaccessible static Instagram resource. A GET failed with `Unsigned URL`. Its caption is available for translation; its image needs a working upstream media source. The native Discord description is truncated, so it must not be used as if it contained the complete caption.
