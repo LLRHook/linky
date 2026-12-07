@@ -53,6 +53,7 @@ import { ARTICLE_MIXED_GUIDANCE, articleAttachments, articleEmbeds, fitArticleFi
   articleVideoComponents, isArticleVideo, messageHasArticleVideo, prepareArticlePosts } from './ArticlePosts';
 import { bypassLinky, canCopy, roleExclusion, sourceVersion } from './RepostEligibility';
 import { canonicalRepostLinks, instagramShortcodes, repostExpectations, requiredRepostPermissions } from './RepostDelivery';
+import { hideReplySourceEmbeds, singleSourceLink } from './ReplyEmbeds';
 
 export { REWRITE_PLATFORMS, parseRewritePlatforms, parseDiscordIds } from './LinkConfiguration';
 export { rewriteSocialLinks } from './SocialProviders';
@@ -91,6 +92,7 @@ export interface LinkRepostOptions extends TweetSources {
   removeRepost?: (record: RepostRecord) => Promise<boolean>;
   rememberRepost?: (record: RepostRecord) => Promise<boolean>;
   findRepost?: (replacementId: string) => RepostRecord | undefined;
+  suppressReplyEmbeds?: (source: Message, replacementId: string) => Promise<boolean>;
   diagnostics?: DeliveryDiagnostics;
   armPreview?: PreviewWatcher['arm'];
   providerHealth?: ProviderHealth;
@@ -109,13 +111,13 @@ export function createLinkRepostHandler(
     eromeAvailable = () => true,
     verifyErome = verifyEromeAttachment,
     verifyPreview = waitForPreviews, observePreview, rememberRepost, removeRepost, findRepost, diagnostics, armPreview, providerHealth, albums,
-    normalizeMobileLinks, isOptedOut, signal }: LinkRepostOptions = {}
-): (message: Message, options?: { refresh?: boolean; forceReply?: boolean; manualRetry?: boolean; gatewayMember?: boolean }) => Promise<RepostRefreshResult> {
+    normalizeMobileLinks, isOptedOut, signal, suppressReplyEmbeds }: LinkRepostOptions = {}
+): (message: Message, options?: { refresh?: boolean; forceReply?: boolean; manualRetry?: boolean; gatewayMember?: boolean; allowSuppressedSource?: true }) => Promise<RepostRefreshResult> {
   const allowedChannelIds = typeof channelIds === 'string' ? [channelIds] : channelIds;
   const inFlight = new Set<string>();
   const reposted = new Set<string>();
 
-  return async (message, { refresh = false, forceReply = false, manualRetry = false, gatewayMember = false } = {}) => {
+  return async (message, { refresh = false, forceReply = false, manualRetry = false, gatewayMember = false, allowSuppressedSource = false } = {}) => {
     if (!message.inGuild()) return;
     const preferences = serverPreferences?.(message.guildId) ?? {};
     const preferenceVersion = JSON.stringify(preferences);
@@ -143,8 +145,10 @@ export function createLinkRepostHandler(
     const mixedArticles = Boolean(lookupArticle) && hasMixedArticleLinks(inputContent, activePlatforms);
     const eromeSource = activePlatforms.includes('erome') && prepareErome ? eromeSources[0] : undefined;
     let reply = forceReply || blockedErome || mixedCommunity || mixedArticles || preferences.mode === 'reply';
+    const ownedSuppressedRefresh = refresh && forceReply && allowSuppressedSource;
+    const suppressPreviews = message.flags.has(MessageFlags.SuppressEmbeds) && !ownedSuppressedRefresh;
     if (!enabled() ||
-        !canCopy(message) || bypassLinky(message.content) || message.flags.has(MessageFlags.SuppressEmbeds) ||
+        !canCopy(message) || bypassLinky(message.content) || suppressPreviews ||
         (!refresh && reposted.has(message.id))) return;
     if (inFlight.has(message.id)) {
       if (refresh) throw new Error('Source repost is still in flight.');
@@ -166,7 +170,7 @@ export function createLinkRepostHandler(
     try {
       let rewritten = rewriteSocialLinks(inputContent, activePlatforms);
       const youtubeLinks = activePlatforms.includes('youtube') && lookupYouTube && publishYouTube &&
-        !message.flags.has(MessageFlags.SuppressEmbeds) ? findYouTubeLinks(inputContent).slice(0, 3) : [];
+        !suppressPreviews ? findYouTubeLinks(inputContent).slice(0, 3) : [];
       const communityLinks = activePlatforms.includes('youtube') ? findYouTubeCommunityLinks(inputContent, 6) : [];
       const articleLinks = activePlatforms.includes('articles') && lookupArticle ? findArticleLinks(inputContent, 4) : [];
       if (articleLinks.length > 3) return;
@@ -242,7 +246,8 @@ export function createLinkRepostHandler(
         progressMessage = undefined;
         rollback = async () => { await notice.delete(); };
         if (!await rememberRepost({ guildId: message.guildId, channelId, sourceId: message.id,
-          replacementId: notice.id, authorId: message.author.id, mode: 'reply' })) {
+          replacementId: notice.id, authorId: message.author.id, mode: 'reply',
+          ...(ownedSuppressedRefresh && message.flags.has(MessageFlags.SuppressEmbeds) ? { sourceEmbedsSuppressed: true } : {}) })) {
           await notice.delete(); rollback = undefined;
           if (refresh) throw Error('Could not save regenerated retry notice ownership.');
           return;
@@ -325,7 +330,7 @@ export function createLinkRepostHandler(
       if (!enabled() || sourceVersion(message) !== version) return refresh ? 'retry' : undefined;
       const body = formatLinkRepost(rewritten, message.author.id, replyContext);
       const tweetPresentation = tweetDelivery.translateTweet && preferences.translateTweets !== false && activePlatforms.includes('x') &&
-        !message.flags.has(MessageFlags.SuppressEmbeds)
+        !suppressPreviews
         ? await translateRepost(inputContent, activePlatforms, tweetDelivery.translateTweet,
           MAX_CONTENT_LENGTH - (body.length - rewritten.length)) : { content: rewritten };
       if (!tweetPresentation) {
@@ -335,17 +340,17 @@ export function createLinkRepostHandler(
       // A lone X post is one block in any language; the translation setting decides only which words it shows.
       let repliesTweet: TweetTranslation | undefined;
       let repliesBluesky: BlueskyPost | undefined;
-      const tweetPanel = tweetDelivery.lookupTweet && activePlatforms.includes('x') && !message.flags.has(MessageFlags.SuppressEmbeds)
+      const tweetPanel = tweetDelivery.lookupTweet && activePlatforms.includes('x') && !suppressPreviews
         ? await tweetPostPanel(inputContent, activePlatforms, async (id) => { const tweet = await tweetDelivery.lookupTweet!(id); repliesTweet = tweet ?? undefined; return tweet; },
           Boolean(translateTweet) && preferences.translateTweets !== false) : undefined;
       // A lone Bluesky post with images is one block too, read from the public AppView.
       const blueskyPanel = !tweetPanel && lookupBluesky && activePlatforms.includes('bluesky') &&
-        !message.flags.has(MessageFlags.SuppressEmbeds) ? await blueskyPostPanel(inputContent, activePlatforms, async id => { const post = await lookupBluesky(id); repliesBluesky = post ?? undefined; return post; }) : undefined;
+        !suppressPreviews ? await blueskyPostPanel(inputContent, activePlatforms, async id => { const post = await lookupBluesky(id); repliesBluesky = post ?? undefined; return post; }) : undefined;
       const translated: NonNullable<typeof tweetPresentation> & {
         instagramSources?: string[]; instagramVideos?: string[]; instagramPanel?: InstagramPanel;
       } =
         activePlatforms.includes('instagram') &&
-          !message.flags.has(MessageFlags.SuppressEmbeds)
+          !suppressPreviews
           ? await addInstagramMedia(inputContent, tweetPresentation, lookupInstagram,
             MAX_CONTENT_LENGTH - (body.length - rewritten.length)) : tweetPresentation;
       const canonical = canonicalRepostLinks(translated.content,
@@ -408,11 +413,11 @@ export function createLinkRepostHandler(
       // A single post with its uploaded video publishes as one block with the video inside it. Copied source
       // attachments, translation files and suppressed embeds keep the card with the video as an attachment.
       const inlineVideo = !originalMedia && !erome && !attachments.length && !translationFiles.length &&
-        !(translated.embeds?.length) && !community.length && !youtubeCards.length && !message.flags.has(MessageFlags.SuppressEmbeds)
+        !(translated.embeds?.length) && !community.length && !youtubeCards.length && !suppressPreviews
         ? articleVideoComponents(articles, content) : null;
       const inlineErome = !originalMedia && erome && !attachments.length && !translated.translationFiles?.length &&
         !translated.embeds?.length && !community.length && !articles.length && !youtubeCards.length && onlyEromeLinks(inputContent) &&
-        !message.flags.has(MessageFlags.SuppressEmbeds) ? uploadedMediaComponents(erome.file.name, content) : null;
+        !suppressPreviews ? uploadedMediaComponents(erome.file.name, content) : null;
       const inlineBlock = inlineVideo ?? inlineErome;
       // A lone post with its media is one block: author and media together, with no card beside it.
       const instagramPanel = translated.instagramPanel;
@@ -422,7 +427,7 @@ export function createLinkRepostHandler(
       const otherCards = !tweetPanel && (translationFiles.length > 0 || Boolean(translated.embeds?.length));
       let inlinePost = panelMedia.length && !inlineBlock && !originalMedia && !erome && !attachments.length &&
         !otherCards && !community.length && !articles.length && !youtubeCards.length &&
-        !message.flags.has(MessageFlags.SuppressEmbeds)
+        !suppressPreviews
         ? tweetPanel ? tweetPanelComponents(tweetPanel.tweet, panelLeadLine)
           : blueskyPanel ? blueskyPanelComponents(blueskyPanel, panelLeadLine)
             : instagramPanelComponents(instagramPanel!, panelLeadLine)
@@ -464,7 +469,7 @@ export function createLinkRepostHandler(
         ...(silentFlag ? {
           flags: (originalMedia || inlineBlock || inlinePost ? MessageFlags.IsComponentsV2 : 0) | silentFlag,
         } : {}),
-        ...(message.flags.has(MessageFlags.SuppressEmbeds) ? { flags: MessageFlags.SuppressEmbeds as const } : {}),
+        ...(suppressPreviews ? { flags: MessageFlags.SuppressEmbeds as const } : {}),
       };
       // Edits do not provide a reliable way to deliver a new mention notification.
       // A tagged replacement uses a fresh send; its quiet progress message has a separate nonce.
@@ -635,7 +640,8 @@ export function createLinkRepostHandler(
         return;
       }
       if (rememberRepost && !await rememberRepost({ guildId: message.guildId, channelId, sourceId: message.id,
-        replacementId: replacement.id, authorId: message.author.id, mode: reply ? 'reply' : 'replace' })) {
+        replacementId: replacement.id, authorId: message.author.id, mode: reply ? 'reply' : 'replace',
+        ...(ownedSuppressedRefresh && message.flags.has(MessageFlags.SuppressEmbeds) ? { sourceEmbedsSuppressed: true } : {}) })) {
         await removeReplacement();
         log.warn(resultContext, 'Keeping original: could not save repost ownership');
         if (refresh) throw new Error('Could not save regenerated repost ownership.');
@@ -711,8 +717,23 @@ export function createLinkRepostHandler(
         }
         rollback = undefined;
       }
-      // Once deletion has been sent, keep the potentially sole copy even if a final edit runs late.
+      // Controls and other Reply writes may await Discord after the ownership check above.
+      // Recheck before optional source suppression; owned suppressed refreshes obey the same deny list.
+      if (reply && preferences.excludedRoleIds?.length && !await rolesAllowed()) {
+        await removeReplacement();
+        rollback = undefined;
+        return;
+      }
+      // Record the delivered outcome before optional cleanup can consume the remaining deadline.
       delivery.finish(delivery.context.signal?.aborted ? 'timeout' : restricted ? 'permission' : 'confirmed');
+      // Last optional operation: no source-version comparisons or reply rollback may follow our flag edit.
+      if (!delivery.context.signal?.aborted && reply && preferences.mode === 'reply' && preferences.replySuppressEmbeds === true &&
+          !refresh && !forceReply && !manualRetry && !originalMedia && singleSourceLink(message.content) && suppressReplyEmbeds) {
+        rollback = undefined;
+        inFlight.delete(message.id);
+        await hideReplySourceEmbeds(message, replacement, version,
+          () => !delivery.context.signal?.aborted && enabled(), suppressReplyEmbeds);
+      }
     } catch (err) {
       cleanupDelivery?.finish(cleanupDelivery.context.signal?.aborted ? 'timeout' : 'discord-failure');
       if (rollback) await rollback().catch(() => log.warn(context, 'Could not remove incomplete preview'));

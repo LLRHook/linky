@@ -362,12 +362,23 @@ test('role selector adds, removes and clears exclusions privately without enabli
   assert.deepEqual(new ServerSettings(path).getPreferences(SERVER), {});
 });
 
+test('role selector rejects the guild ID even when the everyone role resolves in the same guild', async () => {
+  const servers = new ServerSettings(file());
+  await servers.set(SERVER, true);
+  await servers.update(SERVER, { excludedRoleIds: [CHANNEL] });
+  const f = roleComponent([SERVER]);
+  await handleSetupComponent(f.interaction, config, servers);
+  assert.deepEqual(servers.getPreferences(SERVER).excludedRoleIds, [CHANNEL]);
+  assert.equal(servers.get(SERVER), true);
+  assert.match(panelView(f.events.at(-1)!.payload).text, /Nothing was saved/);
+});
+
 test('role selector rejects malformed, cross-guild, deleted and unavailable roles and rechecks Manage Server', async () => {
   for (const reason of ['invalid', 'newline', 'cross-guild', 'deleted', 'fetch-error', 'permission-lost', 'too-many']) {
     const servers = new ServerSettings(file());
     await servers.update(SERVER, { excludedRoleIds: [CHANNEL] });
     const f = roleComponent(reason === 'invalid' ? ['bad'] : reason === 'newline' ? [CHANNEL + '\n'] : reason === 'too-many'
-      ? Array.from({ length: 26 }, (_, i) => String(100000000000000000n + BigInt(i))) : [SERVER], async id => {
+      ? Array.from({ length: 26 }, (_, i) => String(100000000000000000n + BigInt(i))) : ['333333333333333333'], async id => {
       if (reason === 'fetch-error') throw new Error('unavailable');
       if (reason === 'permission-lost') f.input.memberPermissions = new PermissionsBitField(0n);
       return reason === 'deleted' ? null : { id, guild: { id: reason === 'cross-guild' ? CHANNEL : SERVER } };
@@ -392,4 +403,19 @@ test('deleted configured roles are omitted from setup defaults without losing th
   assert.equal(menu.type, ComponentType.RoleSelect);
   assert.deepEqual('default_values' in menu ? menu.default_values ?? [] : [], []);
   assert.deepEqual(servers.getPreferences(SERVER).excludedRoleIds, [CHANNEL]);
+});
+
+test('setup explains the effective Reply suppression option, persistence after Remove and restoration limits', async () => {
+  const servers = new ServerSettings(file());
+  let view = panelView(buildSetupPanel({ guildId: SERVER, channelId: CHANNEL }, config, servers));
+  assert.match(view.text, /Hide native previews in Reply:\*\* Off \(default\)/);
+  await servers.update(SERVER, { mode: 'reply', replySuppressEmbeds: true });
+  view = panelView(buildSetupPanel({ guildId: SERVER, channelId: CHANNEL }, config, servers));
+  assert.match(view.text, /Hide native previews in Reply:\*\* On/);
+  assert.match(view.text, /\/settings reply_suppress_embeds/);
+  assert.match(view.text, /native preview stays hidden after Remove/);
+  assert.match(view.text, /Linky has no undo; repost with this off/);
+  await servers.update(SERVER, { mode: 'replace' });
+  view = panelView(buildSetupPanel({ guildId: SERVER, channelId: CHANNEL }, config, servers));
+  assert.match(view.text, /Hide native previews in Reply:\*\* Off \(saved on; requires Reply mode\)/);
 });

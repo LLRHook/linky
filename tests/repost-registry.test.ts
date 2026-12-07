@@ -762,3 +762,20 @@ test('MI queued removal remains inactive while its durable record is retained', 
   assert.ok(registry.findByReplacement(f.replacement.id)); assert.ok((await f.saved()).remove.includes(f.replacement.id));
   assert.equal(registry.isActive(f.replacement.id), false);
 });
+
+test('suppression ownership is optional true-only Reply metadata with strict journal validation', async t => {
+  const f = await fixture(t);
+  const owned = { ...f.record, sourceEmbedsSuppressed: true as const };
+  const registry = f.manager();
+  assert.equal(await registry.remember(owned), true);
+  assert.deepEqual(f.manager().findBySource(f.source.id), owned);
+  for (const record of [
+    { ...f.record, sourceEmbedsSuppressed: false },
+    { ...f.record, sourceEmbedsSuppressed: 'true' },
+    { ...owned, mode: 'replace' },
+  ]) {
+    await writeFile(f.path, JSON.stringify({ records: [record], remove: [], refresh: [] }));
+    assert.throws(() => f.manager(), /Invalid repost ownership/);
+    assert.equal(await registry.remember(record as RepostRecord), false);
+  }
+});

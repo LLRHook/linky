@@ -272,7 +272,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** open
 
 ### [FEAT-1796648645] Hide duplicate native previews in opt-in Reply mode
-- [ ] **Priority:** high
+- [x] **Priority:** high
 - **Area:** discord, delivery, settings
 - **File(s):** src/services/SocialLinkService.ts, src/services/RepostRegistry.ts, src/commands/settings.ts, src/commands/diagnose.ts
 - **Req:** none (new Reply-mode behavior)
@@ -288,7 +288,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Test plan:** Automatic-path fixtures for confirmation, rejection, source edits, flags, permission loss, duplicate message events and remove behavior. Test native suppression, reply persistence and what restoration Discord actually offers in an authorized test channel.
 - **Out of scope:** Global rollout, source deletion, undoing user moderation or suppressing unrelated previews.
 - **Bump:** minor
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** Add off-by-default Reply native-preview suppression after confirmed single-link delivery and fresh source/policy/permission checks; persist Linky suppression ownership across edits/restarts, regenerate owned replies without re-suppression, preserve user suppression, explain saved Replace-mode settings and keep optional suppression outside the confirmed delivery outcome.
+- **Docs:** README.md; CONTRIBUTING.md; docs/delivery-reliability.md; docs/DATA_CONTRACTS.md; src/commands/settings.ts; src/commands/setupPanel.ts; src/commands/diagnose.ts
 
 ### [FEAT-1796648646] Pilot public Threads post previews
 - [ ] **Priority:** high
@@ -335,7 +338,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 ### [FEAT-1796648648] Add per-server role exclusions for automatic previews
 - [x] **Priority:** med
 - **Area:** settings, server scope
-- **File(s):** src/commands/settings.ts, src/commands/setupPanel.ts, src/commands/diagnose.ts, src/services/SocialLinkService.ts, src/bot.ts
+- **File(s):** src/commands/settings.ts, src/commands/setupPanel.ts, src/commands/diagnose.ts, src/services/SocialLinkService.ts, src/services/RepostEligibility.ts, src/services/ServerSettings.ts, src/bot.ts
 - **Req:** none (proposed capability from the December 2026 competitive review)
 - **Depends on:** none (competitive review)
 - **UI:** Private Manage Server role selector and effective diagnostic explanation.
@@ -351,7 +354,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Bump:** minor
 - **Assignee:** Victor Ivanov
 - **Status:** shipped-pending-migration
-- **Implementation:** Add bounded per-guild role exclusions through private setup, effective diagnostics, fresh Gateway membership checks and fail-safe REST rechecks before automatic publication and source deletion; preserve manual fixes and legacy empty settings.
+- **Implementation:** Add bounded per-guild role exclusions through private setup, effective diagnostics, fresh Gateway membership checks and fail-safe REST rechecks before automatic publication, source deletion and Reply embed suppression; reject the guild everyone role; preserve owned suppressed Refresh/Retry role checks, manual fixes and legacy empty settings.
 - **Docs:** README.md, CONTRIBUTING.md, docs/DATA_CONTRACTS.md, docs/delivery-reliability.md, docs/product-roadmap.md
 
 ### [FEAT-1796648649] Publish dated preview support observations
