@@ -388,25 +388,6 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Implementation:** Add explicit ephemeral-only /fix media_only static-image files for public Bluesky image posts, with pinned allowlisted transport, strict static-image decoding, ordered all-or-nothing attachment budgets, cancellation, provider redistribution evaluation, and no public fallback or source changes. Instagram excluded after 2026-12-07 Hostinger probe confirmed OGInstagram /offload/ 302-redirects to scontent.cdninstagram.com.
 - **Docs:** README.md, docs/delivery-reliability.md, docs/instagram-media.md, docs/self-hosting.md
 
-### [FEAT-1796648652] Pilot one non-English X translation target
-- [ ] **Priority:** med
-- **Area:** social, localization, settings
-- **File(s):** src/services/TweetTranslation.ts, src/commands/settings.ts, src/commands/diagnose.ts, docs/product-roadmap.md
-- **Req:** none (proposed capability from the December 2026 competitive review)
-- **Depends on:** none (competitive review)
-- **UI:** Private opt-in target setting for one locale in pilot guilds.
-- **Why:** FxEmbed documents language-code translations, and Embed Fixer exposes a target-language choice. Linky currently translates non-English X posts into English when enabled. This turns the already planned roadmap item into a testable ticket. Evidence: docs/competitive-research-2026-12-07.md.
-- **Approach:** Use voluntary pilot feedback to choose a single target supported by the existing translation provider. Preserve the boolean English/off behavior on existing installs and keep all pilot changes opt-in. Ensure the target is part of cache identity. Explain unavailable translation without hiding the original preview.
-- **Library / dependency notes:** Use existing translation transport and limits. Document supported source/target combinations and verified provider behavior before the pilot. No new translation vendor.
-- **Acceptance criteria:**
-  - Requests for different targets never reuse the wrong cached result and English remains the default for existing English-enabled guilds.
-  - Same-locale, quota exhaustion, provider refusal, unsupported script and missing content cases retain the original card. The UI describes the supported target, not a global localization option.
-  - The pilot records requesting communities, language chosen, dated translation samples, and unsupported or unclear results without saving customer content.
-- **Test plan:** Deterministic fixtures for locale alias normalization, caching, timeouts, provider failures and attribution. Review public test text and scripts with a fluent pilot participant.
-- **Out of scope:** Full UI localization, automatic locale inference, OCR, audio or comment translation.
-- **Bump:** minor
-- **Status:** open
-
 ### [FEAT-1796648653] Pilot public Mastodon status previews on known instances
 - [x] **Priority:** med
 - **Area:** social, federation, providers
