@@ -90,7 +90,7 @@ preview** behavior. No independent candidate cleared the bot-network
 metadata/media qualification gate. No provider or recovery order changes.
 
 This dated assessment combines L1's signed-out Windows probes and source review
-with the driver's read-only probes from Hostinger `187.77.1.90`, all on
+with the driver's read-only probes from the Hostinger production host, all on
 December 7, 2026. Both used the same photo `DeIfsDPo0zx` and Reel `DdFKS1ABmK4`
 with a Discordbot user agent, without cookies or authentication. The driver
 retains the sanitized L1 report and `hostinger-probes-2026-12-07.txt` in the
@@ -117,7 +117,7 @@ These counts describe unique post or route cases, not request attempts or a
 success-rate estimate. The broader Windows candidate screen below has no
 uniform per-host corpus or request-count ledger, so it must not be pooled into
 a numerical provider comparison. No mixed carousel or unavailable control was
-qualified in this run. The minimum of two posts per supported shape plus one
+tested in this run (0 tried). The minimum of two posts per supported shape plus one
 unavailable control was **not met**; this is an abstention, not qualification.
 The November incident and earlier Discord observations above remain separate
 historical samples. This small selected corpus makes **no comparative uptime
@@ -126,7 +126,7 @@ claim**.
 | Candidate screened on Windows | Observed contract and reason it cannot qualify |
 | --- | --- |
 | [vxinstagram](https://github.com/Lainmode/InstagramEmbed-vxinstagram), `fxig.seria.moe` | Independent implementation, but Reel `/offload/DdFKS1ABmK4/0.mp4` returns HTTP 302 with `location: &dl=1`, a self-loop (also reproduced on Hostinger). Photo offload returns 302 to SnapSave's `d.rapidcdn.app/thumb`, a thumbnail. Source review finds unconditional carousel captions and `.Take(4)` truncation; no live mixed carousel was found. Donation banners enter oEmbed about one request in seven by source logic, not a measured frequency. The hosted endpoint shares the `seria.moe` operator with Linky's Twitch provider, concentrating operator risk. `vxinstagram.com` and `www.` returned 404 twice; `d.` failed TLS. Placeholder privacy policy and SnapSave dependency leave provenance concerns. |
-| [InstaFix](https://github.com/Wikidepia/InstaFix) / [InstaFix Revived](https://github.com/Bl0ck154/InstaFix-Revived) | `eeinstagram.com`, `uuinstagram.com` and `hhinstagram.com` include captions. The first Reel returned not found; others exposed a player or streamed until timeout. `g.eeinstagram.com` and `g.uuinstagram.com` did not resolve: no working caption-free `g.*` host was established. Revived's prior hosted demo was taken down after a Meta trademark complaint; optional cookie/proxy helpers do not establish an eligible service. |
+| [InstaFix](https://github.com/Wikidepia/InstaFix) / [InstaFix Revived](https://github.com/Bl0ck154/InstaFix-Revived) | `eeinstagram.com`, `uuinstagram.com` and `hhinstagram.com` include captions. The first Reel returned not found; others exposed a player or streamed until timeout. `g.eeinstagram.com` and `g.uuinstagram.com` did not resolve: no working caption-free `g.*` host was established. Revived's prior hosted demo was taken down after a trademark complaint; optional cookie/proxy helpers do not establish an eligible service. |
 | [zzinstagram / InstaEmbedRouter](https://github.com/Knoppiix/InstaEmbedRouter) | Router over InstaFix and vxinstagram, not independent recovery. `n.` returned vxinstagram output; `d.` and `g.` returned embed failure / post not found. No license found in the reviewed repository. |
 | `kkinstagram.com` | Ad-supported closed service; 302 to Instagram CDN, Reel yields only a cover JPEG and no exact `og:url` identity. `kkscript.com` returned 404. |
 | EmbedEZ (`g.embedez.com`) | HTTP 307 to an ad-supported download page at `embedez.com/download`, rather than an attributable embed. |
