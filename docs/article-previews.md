@@ -13,7 +13,7 @@ The card normally contains a publisher-labelled headline, an excerpt of up to 30
 - Up to three distinct article or MyAnimeList entry links can share a message. All must be prepared before replacing it. Keep them separate from social and other links because authored cards can suppress Discord's native unfurls. Mixed messages retain the source and receive split-message guidance when supported.
 - Keep unrelated website links separate too. When a message contains an article candidate without usable metadata or a supported fallback, automatic processing leaves the entire message unchanged, including any social links beside it.
 - `/settings articles:false` or the setup Platforms menu disables article, PDF and MyAnimeList entry previews. Server enablement, channel scope, personal `/autofix` choices, `!nolinky`, hidden links, source-edit checks and owner-only Remove still apply. Original post and Details remain available to viewers.
-- No API key is required. Operators using an explicit `REWRITE_PLATFORMS` list must add `articles`; an empty list enables available platforms. Social/provider and Erome URLs cannot fall back through articles to bypass their own settings.
+- No API key is required. Operators using an explicit `REWRITE_PLATFORMS` list must add `articles`; an empty list enables available platforms. Social/provider, Pixiv and Erome URLs cannot fall back through articles to bypass their own settings.
 
 ## Mastodon status pilot
 

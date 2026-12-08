@@ -58,7 +58,7 @@ Linky registers its commands automatically at startup. Open `/setup` to enable y
 | `LINK_CHANNEL_IDS` | Optional comma-separated exact channel IDs to enable initially |
 | `LINK_SERVER_IDS` | Optional comma-separated server IDs to enable initially, including accessible threads |
 | `LINK_SETTINGS_PATH` | Saved enablement and preferences; default `data/servers.json` |
-| `REWRITE_PLATFORMS` | Subset of `x,instagram,tiktok,youtube,bluesky,reddit,twitch,facebook,articles,erome`; empty enables available platforms, with automatic YouTube statistics requiring its API key and Erome following the server's channel policy; public article metadata and PDF previews need no key |
+| `REWRITE_PLATFORMS` | Subset of `x,instagram,tiktok,youtube,bluesky,reddit,twitch,facebook,articles,erome,pixiv`; empty enables available platforms, with automatic YouTube statistics requiring its API key and Erome following the server's channel policy; public article metadata and PDF previews need no key |
 | `TRANSLATE_TWEETS` | `true` enables English translation; default `false` |
 | `YOUTUBE_API_KEY` | Optional operator key for YouTube Data API v3; absent leaves native videos untouched; public community text/image posts need no key |
 | `TRUTH_SOCIAL_RELAY_URL`, `TRUTH_SOCIAL_RELAY_TOKEN` | Optional [Truth Social relay](truth-social-relay.md) HTTPS origin and its 32–512 character bearer secret; set both or neither. Used only when Truth Social's status API refuses the host; without either, other accounts' posts fall back to page text and first images |

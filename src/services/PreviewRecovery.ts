@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { APIEmbed } from 'discord.js';
+import { parsePixivUrl } from './Pixiv';
 import { mapLinks, visibleLink } from './LinkTokens';
 import { getProviderCandidates, parseSocialUrl, parseProviderUrl, type SocialPlatform, type ProviderCandidate } from './SocialProviders';
 import { parseYouTubeUrl } from './YouTube';
@@ -11,7 +12,7 @@ import type { XSensitivity } from './TweetTranslation';
 export interface ExpectedPreview {
   source: string;
   url: string;
-  platform: SocialPlatform | 'youtube' | 'articles';
+  platform: SocialPlatform | 'youtube' | 'articles' | 'pixiv';
   providerId: string;
   /** Source labels survive provider changes; a positive label can never confirm a replacement. */
   sensitivity?: XSensitivity;
@@ -65,9 +66,10 @@ export function expectedPreviews(original: string, rendered: string, communityPo
       if (prepared?.embeds.length) expectations.set(community.url, { source: community.url, url: community.url,
         platform: 'youtube', providerId: 'youtube-community', explicitEmbeds: prepared.embeds });
     } else {
-      const source = parseArticleUrl(url), prepared = source && articles.find(article => article.source === source);
-      if (source && prepared && prepared.embeds.length === 1 && prepared.embeds[0].url) expectations.set(source, { source,
-        url: prepared.embeds[0].url, platform: 'articles', providerId: 'article-metadata', explicitEmbeds: prepared.embeds });
+      const pixiv = parsePixivUrl(url);
+      const source = pixiv?.url ?? parseArticleUrl(url), prepared = source && articles.find(article => article.source === source);
+      if (source && prepared && prepared.embeds.length >= 1 && prepared.embeds[0].url) expectations.set(source, { source,
+        url: prepared.embeds[0].url, platform: pixiv ? 'pixiv' : 'articles', providerId: pixiv ? 'pixiv' : 'article-metadata', explicitEmbeds: prepared.embeds });
     }
     return url;
   });
@@ -157,6 +159,7 @@ function matches(embed: APIEmbed, expected: ExpectedPreview): boolean {
 function matchesExpectation(embeds: readonly APIEmbed[], expected: ExpectedPreview): boolean {
   if (expected.sensitivity === 'sensitive') return false;
   if (!expected.explicitEmbeds) return embeds.some(embed => matches(embed, expected));
+  if (expected.platform === 'pixiv') return matchesPixiv(embeds, expected);
   if (expected.platform === 'articles') return matchesArticle(embeds, expected);
   const source = parseYouTubeCommunityUrl(expected.source), cards = expected.explicitEmbeds;
   if (!source || expected.url !== source.url || expected.providerId !== 'youtube-community' ||
@@ -188,6 +191,19 @@ function sameMedia(actual: string | undefined, expected: string | undefined): bo
       !url.port && !/:\d+$/.test(actual.split('/')[2] ?? '') && !url.username && !url.password &&
       /^\/(?:ephemeral-attachments|attachments)\/\d{17,20}\/\d{17,20}\/[^/]+$/.test(url.pathname) && url.pathname.endsWith(`/${name}`);
   } catch { return false; }
+}
+
+function matchesPixiv(embeds: readonly APIEmbed[], expected: ExpectedPreview): boolean {
+  const cards = expected.explicitEmbeds, link = parsePixivUrl(expected.source);
+  if (!link || expected.url !== link.url || expected.providerId !== 'pixiv' || !cards?.length || cards.length > 4) return false;
+  const observed = embeds.filter(embed => embed.url === link.url);
+  return observed.length === cards.length && cards.every((card, index) => {
+    const actual = observed[index];
+    return card.url === link.url && !!card.image?.url && actual.url === card.url && (!actual.type || actual.type === 'rich') &&
+      actual.title === card.title && actual.description === card.description && actual.image?.url === card.image.url &&
+      actual.author?.name === card.author?.name && actual.author?.url === card.author?.url &&
+      actual.footer?.text === card.footer?.text && !actual.video && !actual.thumbnail && !actual.fields?.length;
+  });
 }
 
 function matchesArticle(embeds: readonly APIEmbed[], expected: ExpectedPreview): boolean {

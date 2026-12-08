@@ -1,3 +1,4 @@
+import { isPixivUrl } from './Pixiv';
 import { linkedInCommentsButton } from './LinkedInComments';
 import type { BlueskyPost } from './BlueskyPost';
 import { blueskyRepliesButton, xRepliesButton } from './ReplyThreads';
@@ -48,8 +49,8 @@ import { REWRITE_PLATFORMS, type RewritePlatform } from './LinkConfiguration';
 import { formatLinkRepost, repostControls } from './RepostPresentation';
 import { sourceMentionUsers } from './SourceMentions';
 import { hasMobileShareLinks, type MobileShareLinkNormalizer } from './MobileShareLinks';
-import { findArticleLinks, type ArticleLookup } from './ArticlePreview';
-import { ARTICLE_MIXED_GUIDANCE, articleAttachments, articleEmbeds, fitArticleFiles, hasMixedArticleLinks,
+import { type ArticleLookup } from './ArticlePreview';
+import { ARTICLE_MIXED_GUIDANCE, findAuthoredLinks, articleAttachments, articleEmbeds, fitArticleFiles, hasMixedArticleLinks,
   articleVideoComponents, isArticleVideo, messageHasArticleVideo, prepareArticlePosts } from './ArticlePosts';
 import { bypassLinky, canCopy, roleExclusion, sourceVersion } from './RepostEligibility';
 import { canonicalRepostLinks, instagramShortcodes, repostExpectations, requiredRepostPermissions } from './RepostDelivery';
@@ -144,7 +145,9 @@ export function createLinkRepostHandler(
     const mixedCommunity = hasMixedYouTubeCommunityLinks(inputContent, activePlatforms);
     const mixedArticles = Boolean(lookupArticle) && hasMixedArticleLinks(inputContent, activePlatforms);
     const eromeSource = activePlatforms.includes('erome') && prepareErome ? eromeSources[0] : undefined;
-    let reply = forceReply || blockedErome || mixedCommunity || mixedArticles || preferences.mode === 'reply';
+    let pixivSource = false;
+    mapLinks(inputContent, (url, position) => { if (visibleLink(inputContent, position) && isPixivUrl(url)) pixivSource = true; return url; });
+    let reply = pixivSource || forceReply || blockedErome || mixedCommunity || mixedArticles || preferences.mode === 'reply';
     const ownedSuppressedRefresh = refresh && forceReply && allowSuppressedSource;
     const suppressPreviews = message.flags.has(MessageFlags.SuppressEmbeds) && !ownedSuppressedRefresh;
     if (!enabled() ||
@@ -172,7 +175,7 @@ export function createLinkRepostHandler(
       const youtubeLinks = activePlatforms.includes('youtube') && lookupYouTube && publishYouTube &&
         !suppressPreviews ? findYouTubeLinks(inputContent).slice(0, 3) : [];
       const communityLinks = activePlatforms.includes('youtube') ? findYouTubeCommunityLinks(inputContent, 6) : [];
-      const articleLinks = activePlatforms.includes('articles') && lookupArticle ? findArticleLinks(inputContent, 4) : [];
+      const articleLinks = lookupArticle ? findAuthoredLinks(inputContent, activePlatforms) : [];
       if (articleLinks.length > 3) return;
       if (rewritten === inputContent && !youtubeLinks.length && !communityLinks.length && !articleLinks.length && !eromeSource &&
           !hasMobileShareLinks(inputContent, activePlatforms)) return;
@@ -288,6 +291,7 @@ export function createLinkRepostHandler(
       const articles = prepared && fitArticleFiles(prepared, Boolean(permissions?.has(PermissionFlagsBits.AttachFiles)));
       articleStage?.finish(articles ? 'ok' : delivery.context.signal?.aborted ? 'cancelled' : 'unavailable');
       if (articles === null) { delivery.finish(delivery.context.signal?.aborted ? 'cancelled' : 'unavailable'); return; }
+      if (articles.some(post => post.retainSource)) reply = true;
       if (articles.length) {
         delivery.context.trace?.setPath('explicit');
         const current = await message.fetch(true);
@@ -731,7 +735,7 @@ export function createLinkRepostHandler(
         }
         rollback = undefined;
       }
-      const canSuppressReply = !delivery.context.signal?.aborted && reply && preferences.mode === 'reply' &&
+      const canSuppressReply = !pixivSource && !delivery.context.signal?.aborted && reply && preferences.mode === 'reply' &&
         preferences.replySuppressEmbeds === true && !refresh && !forceReply && !manualRetry &&
         !originalMedia && singleSourceLink(message.content) && Boolean(suppressReplyEmbeds);
       // Controls and other Reply writes may await Discord after the ownership check above.
@@ -744,7 +748,7 @@ export function createLinkRepostHandler(
         }
       }
       // Record the delivered outcome before optional cleanup can consume the remaining deadline.
-      delivery.finish(delivery.context.signal?.aborted ? 'timeout' : restricted ? 'permission' : 'confirmed');
+      delivery.finish(delivery.context.signal?.aborted ? 'timeout' : restricted ? 'permission' : articles.some(post => post.partial) ? 'partial' : 'confirmed');
       // Last optional operation: no source-version comparisons or reply rollback may follow our flag edit.
       if (canSuppressReply && !delivery.context.signal?.aborted) {
         rollback = undefined;

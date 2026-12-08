@@ -3,6 +3,7 @@ import { afterEach, test, type TestContext } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { DeliveryOutcome } from '../src/services/DeliveryContext';
 import { DeliveryDiagnostics, type DeliveryRecord } from '../src/services/DeliveryDiagnostics';
 import {
   Attachment,
@@ -273,8 +274,8 @@ test('platform names select which hosts are rewritten', () => {
 });
 
 test('platform configuration defaults to every platform and rejects unknown names', () => {
-  assert.deepEqual(parseRewritePlatforms(undefined), ['x', 'instagram', 'tiktok', 'youtube', 'bluesky', 'reddit', 'twitch', 'facebook', 'articles', 'erome']);
-  assert.deepEqual(parseRewritePlatforms('  '), ['x', 'instagram', 'tiktok', 'youtube', 'bluesky', 'reddit', 'twitch', 'facebook', 'articles', 'erome']);
+  assert.deepEqual(parseRewritePlatforms(undefined), ['x', 'instagram', 'tiktok', 'youtube', 'bluesky', 'reddit', 'twitch', 'facebook', 'articles', 'erome', 'pixiv']);
+  assert.deepEqual(parseRewritePlatforms('  '), ['x', 'instagram', 'tiktok', 'youtube', 'bluesky', 'reddit', 'twitch', 'facebook', 'articles', 'erome', 'pixiv']);
   assert.deepEqual(parseRewritePlatforms(' tiktok , x '), ['tiktok', 'x']);
   assert.deepEqual(parseRewritePlatforms('x,x'), ['x']);
   for (const invalid of ['twitter', 'x,', ',x', 'x,,tiktok', 'X', 'all']) {
@@ -2516,5 +2517,113 @@ test('configured role exclusions do not fetch members for plain, unsupported or 
     })(f.source as unknown as Message);
     assert.equal(roles.fetches(), 0);
     assert.deepEqual(f.events, []);
+  }
+});
+
+
+// Pixiv reuses the real authored delivery path; all network responses are deterministic fixtures.
+test('Pixiv complete and partial galleries always reply in Replace mode without deleting or suppressing source', async () => {
+  const { createPixivLookup } = await import('../src/services/Pixiv');
+  const { source, metadata, pages, photo } = await import('./fixtures/pixiv');
+  for (const count of [1, 3, 12]) {
+    const f = fixture(); f.source.content = source;
+    f.permissions.remove(PermissionFlagsBits.ManageMessages);
+    f.source.deletable = false;
+    const calls: string[] = [], records: RepostRecord[] = [];
+    const outcomes: DeliveryOutcome[] = [];
+    const lookupArticle = createPixivLookup({ resolve4: async () => ['1.1.1.1'], connect: async options => {
+      calls.push(options.hostname!);
+      return new Response(JSON.stringify(options.path?.endsWith('/pages') ? pages(count) : metadata({ pageCount: count })),
+        { headers: { 'content-type': 'application/json' } });
+    } });
+    let suppressions = 0;
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, { platforms: ['pixiv', 'articles'], lookupArticle, diagnostics: diagnosticsStub({ outcomes }),
+      serverPreferences: () => ({ mode: 'replace', replySuppressEmbeds: true }),
+      rememberRepost: async record => { records.push(record); return true; },
+      suppressReplyEmbeds: async () => { suppressions++; return true; },
+    })(f.source as unknown as Message);
+    assert.equal(f.sent.length, 1, JSON.stringify(f.logs));
+    assert.equal(f.events.includes('delete original'), false);
+    assert.equal(f.events.includes('delete replacement'), false);
+    assert.equal(suppressions, 0);
+    assert.equal(records[0].mode, 'reply');
+    assert.deepEqual(outcomes, [count > 4 ? 'partial' : 'confirmed']);
+    assert.deepEqual(f.sent[0].reply, { messageReference: f.source.id, failIfNotExists: true });
+    const embeds = f.sent[0].embeds!.map(embed => 'toJSON' in embed ? embed.toJSON() : embed);
+    assert.deepEqual(embeds.map(embed => embed.image?.url), Array.from({ length: Math.min(count, 4) }, (_, i) => photo(i)));
+    assert.equal(f.sent[0].files?.length, 0, 'No Pixiv CDN downloads or uploads');
+    assert.deepEqual(calls, ['www.pixiv.net', 'www.pixiv.net']);
+    assert.match(f.sent[0].content!, /<https:\/\/www.pixiv.net\/artworks\/124748386>/);
+    if (count > 4) assert.equal(embeds[0].footer!.text, 'Pixiv \u00b7 Showing 4/12 images');
+    else assert.equal(embeds[0].footer!.text, 'Pixiv');
+  }
+});
+
+test('Pixiv complete and partial galleries mixed with X return split-message guidance without deleting source in Replace or Reply mode', async () => {
+  const { createPixivLookup } = await import('../src/services/Pixiv');
+  const { source, metadata, pages } = await import('./fixtures/pixiv');
+  for (const mode of ['replace', 'reply'] as const) for (const count of [1, 12]) {
+    const f = fixture();
+    f.source.content = `${source} https://x.com/user/status/1`;
+    const lookupArticle = createPixivLookup({ resolve4: async () => ['1.1.1.1'], connect: async options =>
+      new Response(JSON.stringify(options.path?.endsWith('/pages') ? pages(count) : metadata({ pageCount: count })),
+        { headers: { 'content-type': 'application/json' } }) });
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, { platforms: ['pixiv', 'articles', 'x'], lookupArticle,
+      serverPreferences: () => ({ mode }), rememberRepost: async () => true,
+    })(f.source as unknown as Message);
+    assert.equal(f.events.includes('delete original'), false, `${mode}:${count}`);
+    assert.equal(f.sent.length, 1, `${mode}:${count}`);
+    assert.equal(f.sent[0].embeds?.length ?? 0, 0, `${mode}:${count}: mixed guidance must not emit cards`);
+    assert.match(f.sent[0].content!, /Share articles separately from other links/, `${mode}:${count}`);
+  }
+});
+
+test('Pixiv disabled unsupported rejected failed and over-limit messages retain source even with another rewritten link', async () => {
+  const { createPixivLookup } = await import('../src/services/Pixiv');
+  const { source, metadata, pages } = await import('./fixtures/pixiv');
+  for (const scenario of ['disabled', 'operator', 'profile', 'novel', 'subdomain', 'root', 'restricted', 'unknown', 'ugoira', 'deleted', 'failed', 'over-limit']) {
+    const f = fixture();
+    f.source.content = (scenario === 'profile' ? 'https://www.pixiv.net/users/1' : scenario === 'novel' ? 'https://www.pixiv.net/novel/show.php?id=1'
+      : scenario === 'subdomain' ? 'https://novel.pixiv.net/novel/1' : scenario === 'root' ? 'https://pixiv.net' : scenario === 'over-limit' ? [1, 2, 3, 4].map(id => `https://www.pixiv.net/artworks/${id}`).join(' ') : source)
+      + ' https://x.com/user/status/1';
+    let calls = 0;
+    const lookupArticle = createPixivLookup({ resolve4: async () => ['1.1.1.1'], connect: async options => {
+      calls++;
+      if (scenario === 'deleted') return new Response(null, { status: 404 });
+      if (scenario === 'failed') throw Error('transport');
+      return new Response(JSON.stringify(options.path?.endsWith('/pages') ? pages() : metadata({
+        ...(scenario === 'restricted' ? { xRestrict: 1 } : scenario === 'unknown' ? { xRestrict: undefined } : scenario === 'ugoira' ? { illustType: 2 } : {}),
+      })), { headers: { 'content-type': 'application/json' } });
+    } });
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, { platforms: scenario === 'operator' ? ['x', 'articles'] : ['pixiv', 'articles', 'x'], lookupArticle,
+      serverPreferences: () => ({ mode: 'replace', platforms: { pixiv: scenario !== 'disabled' } }),
+    })(f.source as unknown as Message);
+    assert.equal(f.events.includes('delete original'), false, scenario);
+    assert.equal(calls, ['restricted', 'unknown', 'ugoira', 'deleted', 'failed'].includes(scenario) ? 1 : 0, scenario);
+    if (['disabled', 'operator', 'profile', 'novel', 'subdomain', 'root'].includes(scenario)) assert.equal(f.sent.length, 1, scenario);
+    else assert.equal(f.sent.length, 0, scenario);
+  }
+});
+
+test('Pixiv missing gallery confirmation and changed source revoke the reply while retaining original', async t => {
+  const { createPixivLookup } = await import('../src/services/Pixiv');
+  const { source, metadata, pages } = await import('./fixtures/pixiv');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const scenario of ['missing', 'changed']) {
+    const f = fixture(); f.source.content = source;
+    const lookupArticle = createPixivLookup({ resolve4: async () => ['1.1.1.1'], connect: async options =>
+      new Response(JSON.stringify(options.path?.endsWith('/pages') ? pages() : metadata()), { headers: { 'content-type': 'application/json' } }) });
+    const send = f.source.channel.send;
+    f.source.channel.send = async options => {
+      const result = await send(options);
+      if (scenario === 'missing') result.embeds = result.embeds.slice(0, 1);
+      else f.source.content += ' changed';
+      return result;
+    };
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, { platforms: ['pixiv'], lookupArticle,
+      serverPreferences: () => ({ mode: 'replace' }),
+    })(f.source as unknown as Message);
+    assert.equal(f.events.includes('delete original'), false);
+    assert.equal(f.events.includes('delete replacement'), true, JSON.stringify(f.logs));
   }
 });

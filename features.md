@@ -348,9 +348,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** README.md, docs/provider-checks.md
 
 ### [FEAT-1796648650] Pilot order-preserving public Pixiv artwork previews
-- [ ] **Priority:** med
+- [x] **Priority:** med
 - **Area:** social, providers, media
-- **File(s):** src/services/LinkConfiguration.ts, src/services/LinkTokens.ts, src/services/SocialLinkService.ts, src/services/ArticlePreview.ts, src/commands/diagnose.ts
+- **File(s):** src/services/Pixiv.ts, src/services/LinkConfiguration.ts, src/services/ArticlePosts.ts, src/services/ArticlePreview.ts, src/services/SocialLinkService.ts, src/services/PreviewRecovery.ts, src/services/RepostDelivery.ts, src/services/RepostPresentation.ts, src/services/DeliveryAttempt.ts, src/bot.ts, src/commands/fix.ts, src/commands/settings.ts, src/commands/diagnose.ts
 - **Req:** none (proposed capability from the December 2026 competitive review)
 - **Depends on:** none (competitive review)
 - **UI:** Independent Pixiv setting, /fix and supported /diagnose results.
@@ -365,7 +365,12 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Test plan:** Fixtures for artwork ID, language prefixes, ordered galleries, media origin, rating, unavailable posts and limits. Record authorized desktop/mobile image rendering for a public single and multi-image artwork.
 - **Out of scope:** Ugoira and animation, profiles, collections, novels, sensitive media, exhaustive provider coverage.
 - **Bump:** minor
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** Pilot first-party signed-out Pixiv JSON behind the independent default-on pixiv toggle; strict identity/rating/visibility/static-type and CDN gates, ordered galleries up to four images with shown/available counts, unconditional article exclusion, source-retaining Reply delivery even in Replace mode, manual commands and cached diagnostics. Deterministic tests and 15 killed safety mutants; Node 26.13.0 validation passes all five checks. Live Discord client rendering remains pending.
+- **Docs:** README.md, docs/DATA_CONTRACTS.md (ENT-001 v1.3.0), docs/provider-checks.md, docs/self-hosting.md, VERIFICATION.md, .env.example, /help, /settings
+- **Log:**
+  - 2026-12-07 Implementation: Implemented in isolated feature worktree from 13dcc2f. Node 26.13.0: npm run validate 5/5 checks; TypeScript 1953 passed/0 skipped; ESM 104 passed/9 platform skips; deploy 27 passed; audit 0 vulnerabilities. Fifteen critical mutants killed and restored. VPS evidence supplied by driver; desktop/iOS/Android single, multi and partial-gallery rendering remains unverified and is listed in Stage 3. No migration or CHANGELOG edit.
 
 ### [FEAT-1796648651] Pilot a private media-only action for existing providers
 - [x] **Priority:** med
