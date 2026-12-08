@@ -50,6 +50,7 @@ test('help fits Discord with all platforms, translations and scope', async () =>
   assert.ok(f.events[0].payload.content.length <= 2000, `${f.events[0].payload.content.length} characters`);
   assert.match(f.events[0].payload.content, /\/autofix enabled:false/);
   assert.match(f.events[0].payload.content, /Test here/);
+  assert.match(f.events[0].payload.content, /\/fix media_only:true for private Bluesky image files/);
   assert.match(f.events[0].payload.content, /Instagram posts show their media without the caption/);
 });
 

@@ -26,8 +26,15 @@ export class PreviewWatcher {
     client.on('raw', this.onRaw);
   }
 
-  arm(channelId: string, expected: readonly ExpectedPreview[], { signal }: { signal?: AbortSignal } = {}): PreviewWatch {
-    let latest = inspectPreviews([], expected);
+  arm(channelId: string, expected: readonly ExpectedPreview[], { signal, observeAnyPreview = false }:
+    { signal?: AbortSignal; observeAnyPreview?: boolean } = {}): PreviewWatch {
+    const inspect = (embeds: readonly APIEmbed[], rawEmbedCount = embeds.length): PreviewResult => {
+      const base = inspectPreviews(embeds, expected);
+      const previewObserved = rawEmbedCount > 0;
+      const nonErrorPreviewObserved = Boolean(base.nonErrorPreviewObserved || rawEmbedCount > embeds.length);
+      return { ...base, previewObserved, ...(nonErrorPreviewObserved ? { nonErrorPreviewObserved: true } : {}) };
+    };
+    let latest = inspect([]);
     let targetId: string | undefined;
     let stopped = this.closed || Boolean(signal?.aborted);
     let verified = false;
@@ -35,7 +42,11 @@ export class PreviewWatcher {
     let lifetime: NodeJS.Timeout | undefined;
     const pending = new Map<string, PreviewResult>();
     const accept = (result: PreviewResult) => {
-      if (!latest.ok || result.ok) latest = result;
+      const previewObserved = Boolean(latest.previewObserved || result.previewObserved);
+      const nonErrorPreviewObserved = Boolean(latest.nonErrorPreviewObserved || result.nonErrorPreviewObserved);
+      if (!latest.ok || result.ok) {
+        latest = { ...result, previewObserved, ...(nonErrorPreviewObserved ? { nonErrorPreviewObserved: true } : {}) };
+      }
       if (latest.ok || latest.providerError) wake?.();
     };
     const receive = (data: Record<string, unknown>) => {
@@ -46,11 +57,16 @@ export class PreviewWatcher {
         typeof embed.url === 'string' && (embed.title === undefined || typeof embed.title === 'string') &&
         (embed.description === undefined || typeof embed.description === 'string')));
       let result: PreviewResult;
-      try { result = inspectPreviews(embeds, expected); } catch { return; }
+      try { result = inspect(embeds, data.embeds.length); } catch { return; }
       if (targetId) accept(result);
-      else if (result.ok || result.providerError) {
+      else if (result.ok || result.providerError || observeAnyPreview && result.previewObserved) {
         // Discord can emit MESSAGE_CREATE before the REST send resolves. Never accumulate channel history.
-        if (!pending.get(data.id)?.ok || result.ok) pending.set(data.id, result);
+        const prev = pending.get(data.id);
+        if (!prev?.ok || result.ok) {
+          const previewObserved = Boolean(prev?.previewObserved || result.previewObserved);
+          const nonErrorPreviewObserved = Boolean(prev?.nonErrorPreviewObserved || result.nonErrorPreviewObserved);
+          pending.set(data.id, { ...result, previewObserved, ...(nonErrorPreviewObserved ? { nonErrorPreviewObserved: true } : {}) });
+        }
         if (pending.size > 16) pending.delete(pending.keys().next().value!);
       }
     };
@@ -76,8 +92,12 @@ export class PreviewWatcher {
       targetId = message.id;
       const cached = pending.get(targetId);
       pending.clear();
-      const snapshot = inspectPreviews(message.embeds.map(embed => embed.toJSON()), expected);
-      accept(snapshot.ok ? snapshot : cached ?? snapshot);
+      const snapshot = inspect(message.embeds.map(embed => embed.toJSON()));
+      if (snapshot.ok) accept(snapshot);
+      else {
+        if (cached) accept(cached);
+        if (snapshot.previewObserved || !cached) accept(snapshot);
+      }
       try {
         if (!latest.ok && !latest.providerError && subscribed) {
           await new Promise<void>(resolve => {
@@ -100,7 +120,7 @@ export class PreviewWatcher {
           });
           try {
             const reconciled = await Promise.race([message.fetch(true), timeout]);
-            if (reconciled && !stopped) accept(inspectPreviews(reconciled.embeds.map(embed => embed.toJSON()), expected));
+            if (reconciled && !stopped) accept(inspect(reconciled.embeds.map(embed => embed.toJSON())));
           } catch {
             // An unreadable snapshot cannot confirm metadata. Keep any concurrent Gateway success.
           } finally { clearTimeout(timer); wake = undefined; }

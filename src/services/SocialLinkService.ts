@@ -709,7 +709,9 @@ export function createLinkRepostHandler(
       }
       // Do not expose a Remove action while original deletion is still in flight.
       const details = await delivery.controls(replacement.id);
-      const albumControl = originalMedia && eromeSource && rememberRepost ? albums?.register({ media: originalMedia,
+      // Automatic album policy refuses a retained source with suppressed embeds, including owned refreshes.
+      const albumControl = originalMedia && eromeSource && rememberRepost &&
+        !(reply && confirmed.flags.has(MessageFlags.SuppressEmbeds)) ? albums?.register({ media: originalMedia,
         source: eromeSource, requesterId: message.author.id, guildId: message.guildId, channelId,
         messageId: replacement.id, ...(reply ? { sourceMessageId: message.id } : {}), mode: 'automatic' }) : undefined;
       const replyButton = xRepliesButton(repliesTweet, message.channel.type, preferences.replies === true) ?? blueskyRepliesButton(repliesBluesky, message.channel.type, preferences.replies === true) ?? linkedInCommentsButton(articleEmbeds(articles), message.channel.type, preferences.replies === true, articles?.length === 1 ? articles[0].linkedInComments : null);

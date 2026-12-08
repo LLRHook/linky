@@ -26,6 +26,10 @@ export interface ExpectedPreview {
 
 export interface PreviewResult {
   ok: boolean;
+  /** Watcher saw an embed on this message, even if it failed identity or disappeared later. */
+  previewObserved?: boolean;
+  /** Watcher or inspector saw an embed that is not a recognised provider error card for an expected post. */
+  nonErrorPreviewObserved?: boolean;
   missing: ExpectedPreview[];
   /** Every unresolved native post has a recognised error card in this snapshot. Never confirmation. */
   providerError?: boolean;
@@ -228,10 +232,15 @@ export function inspectPreviews(embeds: readonly APIEmbed[], expected: readonly 
     return parseProviderUrl(embed.url)?.providerId ??
       (parseSocialUrl(embed.url) || parseYouTubeUrl(embed.url) ? 'canonical' : 'unattributed');
   });
+  const isExpectedErrorCard = (embed: APIEmbed) => missing.some(item =>
+    samePost(embed, item) && providerErrorCard(embed, item) &&
+    parseProviderUrl(embed.url!)?.providerId === item.providerId);
+  const nonErrorPreviewObserved = embeds.some(embed => !isExpectedErrorCard(embed));
   return {
     ok: expected.length > 0 && missing.length === 0,
     missing,
     ...(matchedProviders.length ? { matchedProviders } : {}),
+    ...(nonErrorPreviewObserved ? { nonErrorPreviewObserved: true } : {}),
     ...(missing.length > 0 && missing.every(item =>
       embeds.some(embed => samePost(embed, item) && providerErrorCard(embed, item) &&
         parseProviderUrl(embed.url!)?.providerId === item.providerId)) ? { providerError: true } : {}),

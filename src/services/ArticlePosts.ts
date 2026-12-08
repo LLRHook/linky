@@ -32,10 +32,14 @@ export function findAuthoredLinks(content: string, platforms: readonly RewritePl
 
 /** Authored cards suppress native unfurls, including unsupported or disabled platform links. */
 export function hasMixedArticleLinks(content: string, platforms: readonly RewritePlatform[]): boolean {
-  if (!platforms.includes('articles') || !findArticleLinks(content, 1).length) return false;
+  const articles = platforms.includes('articles') && findArticleLinks(content, 1).length > 0;
+  const pixiv = platforms.includes('pixiv') && findPixivLinks(content).length > 0;
+  if (!articles && !pixiv) return false;
   let other = false;
   mapLinks(content, (url, position) => {
-    if (visibleLink(content, position) && !parseArticleUrl(url)) other = true;
+    if (!visibleLink(content, position)) return url;
+    const authored = (articles && Boolean(parseArticleUrl(url))) || (pixiv && Boolean(parsePixivUrl(url)));
+    if (!authored) other = true;
     return url;
   });
   return other;

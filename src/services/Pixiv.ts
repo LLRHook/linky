@@ -95,7 +95,7 @@ export function formatPixivPost(post: PixivPost): APIEmbed[] {
     title: literal(post.title, 256) || 'Pixiv artwork', author: { name, url: post.url },
     ...(post.caption ? { description: literal(post.caption, 2000) } : {}),
     footer: { text: ['Pixiv', partial ? `Showing ${post.images.length}/${post.available} images` : '', post.ai ? 'AI-generated' : '']
-      .filter(Boolean).join(' Â· ') },
+      .filter(Boolean).join(' \u00b7 ') },
   } : {}) }));
 }
 

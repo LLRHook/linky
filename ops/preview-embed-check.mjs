@@ -68,7 +68,7 @@ export async function checkEmbeds(entries, { token, channelId, signal, now = () 
         if (!expected?.length) { row.status = 'skipped'; continue; }
         if (entry.expect === 'video') expected.forEach(item => { item.requireVideo = true; });
         row.provider = candidate?.providerId ?? 'article-metadata';
-        watch = connection.watcher.arm(channelId, expected, { signal });
+        watch = connection.watcher.arm(channelId, expected, { signal, observeAnyPreview: entry.expect === 'unavailable' });
         signal?.throwIfAborted();
         sendAttempted = true;
         message = await connection.channel.send({ content: url, ...(embeds ? { embeds } : {}), allowedMentions: { parse: [] } });
@@ -77,8 +77,14 @@ export async function checkEmbeds(entries, { token, channelId, signal, now = () 
         const result = await watch.verify(message);
         if (!signal?.aborted) {
           if (entry.expect === 'unavailable') {
-            row.status = result.ok ? 'unexpected-preview' : 'unavailable-met';
-            if (result.ok) row.observedIdentity = 'sha256:' + createHash('sha256').update(recovery.previewIdentity(expected[0].url) ?? expected[0].url).digest('hex');
+            if (result.ok || result.nonErrorPreviewObserved) {
+              row.status = 'unexpected-preview';
+              if (result.ok) row.observedIdentity = 'sha256:' + createHash('sha256').update(recovery.previewIdentity(expected[0].url) ?? expected[0].url).digest('hex');
+            } else if (result.providerError) {
+              row.status = 'unavailable-met';
+            } else {
+              row.status = 'unconfirmed';
+            }
           } else if (result.ok) {
             row.status = 'confirmed';
             row.observedIdentity = 'sha256:' + createHash('sha256').update(recovery.previewIdentity(expected[0].url) ?? expected[0].url).digest('hex');
