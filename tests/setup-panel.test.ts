@@ -154,7 +154,7 @@ test('mode and platform menus preserve operator enablement and capabilities', as
   assert.equal(servers.get(SERVER), undefined);
   assert.equal(new ServerSettings(path).getPreferences(SERVER).mode, 'reply');
   assert.deepEqual(servers.getPreferences(SERVER).platforms, { x: false, instagram: true, tiktok: false, youtube: true,
-    bluesky: false, reddit: false, twitch: false, facebook: false, articles: false });
+    bluesky: false, reddit: false, twitch: false, facebook: false, articles: false, pixiv: false });
   const view = panelView(platform.events[1].payload);
   assert.match(view.text, /Active in this channel/);
   const platforms = view.rows[1].components[0];
@@ -418,4 +418,20 @@ test('setup explains the effective Reply suppression option, persistence after R
   await servers.update(SERVER, { mode: 'replace' });
   view = panelView(buildSetupPanel({ guildId: SERVER, channelId: CHANNEL }, config, servers));
   assert.match(view.text, /Hide native previews in Reply:\*\* Off \(saved on; requires Reply mode\)/);
+});
+
+
+test('setup includes the independent Pixiv switch and selecting or clearing it never activates a server', async () => {
+  const all = { ...config, rewritePlatforms: ['articles', 'pixiv'] as const }, servers = new ServerSettings(file());
+  const panel = panelView(buildSetupPanel({ guildId: SERVER, channelId: CHANNEL }, all, servers));
+  assert(JSON.stringify(panel.rows).includes('Pixiv'));
+  const selected = component(SETUP_ACTIONS.platforms, ['pixiv']);
+  await handleSetupComponent(selected.interaction, all, servers);
+  assert.equal(servers.get(SERVER), undefined);
+  assert.deepEqual(servers.getPreferences(SERVER).platforms?.pixiv, true);
+  assert.equal(servers.getPreferences(SERVER).platforms?.articles, false);
+  const cleared = component(SETUP_ACTIONS.platforms, []);
+  await handleSetupComponent(cleared.interaction, all, servers);
+  assert.equal(servers.get(SERVER), undefined);
+  assert.equal(servers.getPreferences(SERVER).platforms?.pixiv, false);
 });

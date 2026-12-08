@@ -1,4 +1,4 @@
-export const REWRITE_PLATFORMS = ['x', 'instagram', 'tiktok', 'youtube', 'bluesky', 'reddit', 'twitch', 'facebook', 'articles', 'erome'] as const;
+export const REWRITE_PLATFORMS = ['x', 'instagram', 'tiktok', 'youtube', 'bluesky', 'reddit', 'twitch', 'facebook', 'articles', 'erome', 'pixiv'] as const;
 export type RewritePlatform = typeof REWRITE_PLATFORMS[number];
 
 /** Discord snowflake: 17-20 digits without a leading zero. */

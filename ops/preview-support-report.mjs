@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseCorpus } from './provider-metadata-check.mjs';
 import { SOCIAL_PROVIDERS, getProviderCandidates, rewriteSocialLinks } from '../dist/services/SocialProviders.js';
+import { parsePixivUrl } from '../dist/services/Pixiv.js';
 import { parseArticleUrl } from '../dist/services/ArticlePreview.js';
 import { bypassLinky } from '../dist/services/RepostEligibility.js';
 import { hasMobileShareLinks } from '../dist/services/MobileShareLinks.js';
@@ -11,7 +12,7 @@ export const REVIEW_DAYS = 14;
 const STAGES = ['recognition', 'metadata', 'discord', 'client-playback'];
 const CLIENTS = ['desktop', 'ios', 'android'];
 const SHAPES = ['text', 'image', 'video', 'gif', 'share', 'unavailable-share', 'unavailable', 'suppression', 'article'];
-const PROVIDERS = [...SOCIAL_PROVIDERS.map(provider => provider.id), 'article-metadata', 'none'];
+const PROVIDERS = [...SOCIAL_PROVIDERS.map(provider => provider.id), 'article-metadata', 'pixiv', 'none'];
 const FIELDS = ['date', 'stage', 'provider', 'shape', 'attempted', 'observed', 'client', 'complete', 'controlled'];
 const invalid = () => { throw Error('invalid_public_observation'); };
 function exactKeys(value, keys) {
@@ -43,13 +44,14 @@ export function corpusCoverage(corpus) {
     const suppressed = bypassLinky(entry.source);
     const candidates = getProviderCandidates(entry.source);
     const mobile = ['instagram', 'reddit', 'tiktok', 'facebook'].find(platform => hasMobileShareLinks(entry.source, [platform]));
+    const pixiv = parsePixivUrl(entry.source);
     const article = !candidates.length && parseArticleUrl(entry.source);
     const shape = suppressed ? 'suppression' : article ? 'article' :
       mobile ? (entry.expect === 'unavailable' ? 'unavailable-share' : 'share') : entry.expect;
     if (!SHAPES.includes(shape)) invalid();
-    const recognized = suppressed || Boolean(mobile) || (candidates.length > 0 && rewriteSocialLinks(entry.source) !== entry.source) || Boolean(article);
+    const recognized = suppressed || Boolean(mobile) || (candidates.length > 0 && rewriteSocialLinks(entry.source) !== entry.source) || Boolean(article) || Boolean(pixiv);
     const providerIds = suppressed ? ['none'] : mobile ? SOCIAL_PROVIDERS.filter(provider => provider.platform === mobile).map(provider => provider.id)
-      : candidates.length ? candidates.map(candidate => candidate.providerId) : article ? ['article-metadata'] : ['none'];
+      : candidates.length ? candidates.map(candidate => candidate.providerId) : article ? ['article-metadata'] : pixiv ? ['pixiv'] : ['none'];
     for (const provider of providerIds) {
       const key = `${provider}/${shape}`;
       const row = groups.get(key) ?? { provider, shape, attempted: 0, observed: 0 };
