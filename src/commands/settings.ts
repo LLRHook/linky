@@ -109,7 +109,9 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
           !effective.platforms.includes('x') ? 'Off (X link fixing is disabled)' : 'Off'}.`,
       `Replies: ${effective.replies ? 'On (eligible X, Bluesky, YouTube and LinkedIn posts)' : 'Off'}.`,
       `Role exclusions: ${preferences.excludedRoleIds?.length ?? 0} configured. Use /setup to select or clear excluded roles.`,
-      'Instagram posts show their author and media without the caption. Pixiv defaults on; static all-ages galleries keep the source.',
+      config.rewritePlatforms.includes('pixiv')
+        ? 'Instagram posts show their author and media without the caption. Pixiv static all-ages galleries always keep the source.'
+        : 'Instagram posts show their author and media without the caption.',
       `YouTube display: ${effective.youtubeDisplay === 'preview' ? 'Preview only' :
         effective.youtubeDisplay === 'counts' ? 'Counts only' : 'Counts and top comment'}${effective.platforms.includes('youtube') ? '.' : ' (YouTube is currently off).'}`,
       ...(effective.platforms.includes('youtube') && !config.youtubeApiKey ? ['Video counts/comments are unavailable; community posts need no API key.'] : []),

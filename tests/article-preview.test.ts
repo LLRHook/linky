@@ -46,6 +46,19 @@ test('social platforms, Discord domains, native media players and all provider a
   assert.equal(parseArticleUrl('https://notyoutube.com/article/story'), 'https://notyoutube.com/article/story');
 });
 
+test('Threads domains and www aliases never fetch DNS or article metadata', async () => {
+  let resolutions = 0;
+  const f = fixture(undefined, { resolve4: async () => { resolutions++; return ['1.1.1.1']; } });
+  for (const host of ['threads.com', 'threads.net', 'www.threads.com', 'www.threads.net']) {
+    const url = `https://${host}/@public/post/Example123`;
+    assert.equal(await f.lookup(url), null, host);
+    assert.equal(parseArticleUrl(url), null, host);
+    assert.deepEqual(findArticleLinks(url), [], host);
+  }
+  assert.equal(resolutions, 0, 'excluded hosts never reach DNS');
+  assert.equal(f.calls.length, 0, 'excluded hosts never make a network request');
+});
+
 test('visible article links deduplicate with a bounded over-limit sentinel and honor opt-out', () => {
   assert.deepEqual(findArticleLinks(`**${source}#one** ${source}#two <https://hidden.com/a> ||https://spoiler.com/a|| \`https://code.com/a\``), [source]);
   assert.deepEqual(findArticleLinks(`${source} !nolinky`), []);

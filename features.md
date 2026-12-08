@@ -28,6 +28,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Log:**
   - 2026-12-07 Verification: Local public metadata control on 2026-12-07 returned exit 1: 12/15 expectations met; OGInstagram challenged Reel and synthetic unavailable controls with HTTP 403, and the X GIF fixture lacked GIF/video HTML tags through both candidates. Existing entries/expectations preserved. No Discord or client playback checks executed by L7; live acceptance requires driver/operator review.
   - 2026-12-07: 2026-12-07: Added gifconvert.vxtwitter.com animated GIF asset matcher; local run met 13/15 (OGInstagram 403 from local IP) and read-only Hostinger bot-host probe confirmed both OGInstagram controls HTTP 200 (og:video 720x956 Reel + Post unavailable card), clearing all 15 metadata corpus expectations on the bot network; resolved R7 B1/B2/M1-M5.
+  - 2026-12-07 Correction: Correction to the prior metadata summary: local controlled run met 13/15 and exited 1 because the local IP received Cloudflare HTTP 403 for both OGInstagram controls. Same-day read-only Hostinger probes met both OGInstagram controls with HTTP 200. This is composite verification; no single bot-network check:providers run covering all 15 entries has directly exited 0. Snapshot observations remain unchanged.
 
 ### [FEAT-1790270881] Latency guard for the ordinary link-rewrite hot path
 - [ ] **Priority:** med
@@ -280,26 +281,6 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Implementation:** Add off-by-default Reply native-preview suppression after confirmed single-link delivery and fresh source/policy/permission checks; persist Linky suppression ownership across edits/restarts, regenerate owned replies without re-suppression, preserve user suppression, explain saved Replace-mode settings and keep optional suppression outside the confirmed delivery outcome.
 - **Docs:** README.md; CONTRIBUTING.md; docs/delivery-reliability.md; docs/DATA_CONTRACTS.md; src/commands/settings.ts; src/commands/setupPanel.ts; src/commands/diagnose.ts
 
-### [FEAT-1796648646] Pilot public Threads post previews
-- [ ] **Priority:** high
-- **Area:** social, providers, setup
-- **File(s):** src/services/LinkConfiguration.ts, src/services/LinkTokens.ts, src/services/SocialLinkService.ts, src/services/ArticlePreview.ts, src/commands/settings.ts, ops/preview-corpus.json
-- **Req:** none (proposed capability from the December 2026 competitive review)
-- **Depends on:** none (competitive review)
-- **UI:** Independent Threads toggle with /fix, context action, automatic Reply/Replace and /diagnose support.
-- **Why:** FixTweetBot, Embed Fixer, FixEmbed and unfurl all document Threads support. Linky has no Threads-specific post recognizer or delivery route. Generic article metadata may appear on some URLs without giving Threads post parity. Evidence: docs/competitive-research-2026-12-07.md.
-- **Approach:** Start with signed-out public text and single-image post permalinks from threads.com and threads.net. Canonicalize the exact account/post route. Compare Meta's documented oEmbed response shape and use permissions against a vetted Threads provider before selecting the path. Use Linky's confirmation, original link, source retention and timeout policy. Keep the pilot disabled until the provider and client evidence are recorded.
-- **Library / dependency notes:** Meta documents oEmbed HTML for web embedding. Treat it as input for evaluation and never render or execute its scripts in Discord. Any third-party route needs reviewed terms, data flow and maintained availability. Use bounded, cookie-free requests.
-- **Acceptance criteria:**
-  - A public text post and a public single-image post from both host forms generate one attributed preview with the original link in enabled contexts. Supported examples render on desktop and mobile Discord.
-  - Profile, private, deleted, unsupported media-only and unknown share URLs remain available as the source. Malformed, unrelated or failed responses cannot authorize source removal.
-  - Article-path precedence: once Threads recognition ships, `threads.com` and `threads.net` are excluded from `ArticlePreview` (`EXCLUDED`) regardless of whether the Threads toggle is on or off, so disabled, profile, private, deleted and unsupported Threads URLs never fall through to generic article cards or source removal; before Threads recognition ships (pilot not yet landed), existing article behavior is unchanged.
-  - The separate setting and diagnose distinguish disabled, unsupported and unconfirmed. Existing platform controls, opt-outs and Reply/Replace invariants hold.
-- **Test plan:** Recognition, URL canonicalization, provider identity, rejection, dedupe, permissions, setting and rollback fixtures. Record dated desktop and mobile evidence by sample and case, including a failure control.
-- **Out of scope:** Threads replies, claims of video/carousel parity, profiles, private posts, automatic expansion of unknown shortened URLs.
-- **Bump:** minor
-- **Status:** open
-
 ### [FEAT-1796648647] Respect provider-marked sensitive media in X previews
 - [x] **Priority:** high
 - **Area:** social, media, safety
@@ -412,25 +393,6 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** shipped-pending-migration
 - **Implementation:** Add explicit ephemeral-only /fix media_only static-image files for public Bluesky image posts, with pinned allowlisted transport, strict static-image decoding, ordered all-or-nothing attachment budgets, cancellation, provider redistribution evaluation, and no public fallback or source changes. Instagram excluded after 2026-12-07 Hostinger probe confirmed OGInstagram /offload/ 302-redirects to scontent.cdninstagram.com.
 - **Docs:** README.md, docs/delivery-reliability.md, docs/instagram-media.md, docs/self-hosting.md
-
-### [FEAT-1796648652] Pilot one non-English X translation target
-- [ ] **Priority:** med
-- **Area:** social, localization, settings
-- **File(s):** src/services/TweetTranslation.ts, src/commands/settings.ts, src/commands/diagnose.ts, docs/product-roadmap.md
-- **Req:** none (proposed capability from the December 2026 competitive review)
-- **Depends on:** none (competitive review)
-- **UI:** Private opt-in target setting for one locale in pilot guilds.
-- **Why:** FxEmbed documents language-code translations, and Embed Fixer exposes a target-language choice. Linky currently translates non-English X posts into English when enabled. This turns the already planned roadmap item into a testable ticket. Evidence: docs/competitive-research-2026-12-07.md.
-- **Approach:** Use voluntary pilot feedback to choose a single target supported by the existing translation provider. Preserve the boolean English/off behavior on existing installs and keep all pilot changes opt-in. Ensure the target is part of cache identity. Explain unavailable translation without hiding the original preview.
-- **Library / dependency notes:** Use existing translation transport and limits. Document supported source/target combinations and verified provider behavior before the pilot. No new translation vendor.
-- **Acceptance criteria:**
-  - Requests for different targets never reuse the wrong cached result and English remains the default for existing English-enabled guilds.
-  - Same-locale, quota exhaustion, provider refusal, unsupported script and missing content cases retain the original card. The UI describes the supported target, not a global localization option.
-  - The pilot records requesting communities, language chosen, dated translation samples, and unsupported or unclear results without saving customer content.
-- **Test plan:** Deterministic fixtures for locale alias normalization, caching, timeouts, provider failures and attribution. Review public test text and scripts with a fluent pilot participant.
-- **Out of scope:** Full UI localization, automatic locale inference, OCR, audio or comment translation.
-- **Bump:** minor
-- **Status:** open
 
 ### [FEAT-1796648653] Pilot public Mastodon status previews on known instances
 - [x] **Priority:** med

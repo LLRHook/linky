@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { RequestOptions } from 'node:https';
 import { createPixivLookup, findPixivLinks, formatPixivPost, parsePixivPost, parsePixivUrl, pixivEligibility, pixivImage, type PixivLookupOptions } from '../src/services/Pixiv';
 import { createArticleLookup, parseArticleUrl } from '../src/services/ArticlePreview';
-import { articleEmbeds, findAuthoredLinks, prepareArticlePosts } from '../src/services/ArticlePosts';
+import { articleEmbeds, findAuthoredLinks, hasMixedArticleLinks, prepareArticlePosts } from '../src/services/ArticlePosts';
 import { expectedPreviews, inspectPreviews } from '../src/services/PreviewRecovery';
 import { manualLinks } from '../src/commands/fix';
 import { REWRITE_PLATFORMS } from '../src/services/LinkConfiguration';
@@ -99,8 +99,8 @@ test('Pixiv single multi and partial galleries preserve order attribution canoni
     assert.equal(cards[0].author?.url, source);
     assert.equal(cards[0].title, '\\*\\*Title\\*\\* & art');
     assert.doesNotMatch(cards[0].description!, /<p>|@everyone|https:\/\/evil/);
-    if (count > 4) assert.match(cards[0].footer!.text, /Showing 4\/12 images/);
-    else assert.doesNotMatch(cards[0].footer!.text, /Showing|images/);
+    if (count > 4) assert.equal(cards[0].footer!.text, 'Pixiv \u00b7 Showing 4/12 images');
+    else assert.equal(cards[0].footer!.text, 'Pixiv');
     const expected = expectedPreviews(`https://pixiv.net/en/artworks/${id}?x=1`, `<${source}>`, [], posts);
     assert.equal(expected[0].platform, 'pixiv');
     assert.equal(inspectPreviews(cards, expected).ok, true);
@@ -117,6 +117,16 @@ test('Pixiv single multi and partial galleries preserve order attribution canoni
   assert.deepEqual(formatPixivPost({ ...post, images: ['https://evil.com/a.jpg'] }), []);
   assert.deepEqual(formatPixivPost({ ...post, available: 0 }), []);
   assert.deepEqual(formatPixivPost({ ...post, url: 'https://pixiv.net/artworks/1' }), []);
+  // Exact U+00B7 middle-dot footer assertions for AI and partial+AI cases (prevents mojibake regression).
+  const aiComplete = parsePixivPost(metadata({ aiType: 2 }), pages(3), link)!;
+  assert.equal(formatPixivPost(aiComplete)[0].footer!.text, 'Pixiv \u00b7 AI-generated');
+  const aiPartial = parsePixivPost(metadata({ aiType: 2, pageCount: 12 }), pages(12), link)!;
+  assert.equal(formatPixivPost(aiPartial)[0].footer!.text, 'Pixiv \u00b7 Showing 4/12 images \u00b7 AI-generated');
+  // Mixed-link guard treats enabled Pixiv artworks as authored links.
+  assert.equal(hasMixedArticleLinks(`${source} https://x.com/user/status/1`, ['pixiv', 'x']), true);
+  assert.equal(hasMixedArticleLinks(`${source} https://x.com/user/status/1`, ['pixiv', 'articles', 'x']), true);
+  assert.equal(hasMixedArticleLinks(`${source} https://www.pixiv.net/artworks/999`, ['pixiv', 'x']), false);
+  assert.equal(hasMixedArticleLinks(`${source} https://x.com/user/status/1`, ['articles', 'x']), false);
 });
 
 test('Pixiv transport pins public DNS and sends no cookie Referer or CDN request; blocks redirects headers oversize and bad JSON', async () => {

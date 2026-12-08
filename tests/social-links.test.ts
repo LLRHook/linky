@@ -405,6 +405,38 @@ test('plain and unsupported messages skip diagnostics, archives and warnings in 
   }
 });
 
+test('concurrent mobile shares archive the original platform without extra resolution or duplicate delivery', async t => {
+  const cases = [
+    ['reddit', 'https://www.reddit.com/r/public/s/Share123', 'https://www.reddit.com/r/public/comments/abc123/title/'],
+    ['instagram', 'https://www.instagram.com/share/Share123', 'https://www.instagram.com/p/Abc123/'],
+    ['facebook', 'https://www.facebook.com/share/r/Share123/', 'https://www.facebook.com/reel/123456789/'],
+  ] as const;
+  await Promise.all(cases.map(async ([platform, share, canonical]) => {
+    const f = fixture(), d = await recordedDiagnostics(t);
+    f.source.content = share;
+    let resolutions = 0;
+    const handler = createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+      diagnostics: d.diagnostics,
+      normalizeMobileLinks: async content => {
+        resolutions++;
+        await new Promise<void>(resolve => setImmediate(resolve));
+        return { content: content.replace(share, canonical), originals: new Map([[canonical, share]]) };
+      },
+      verifyPreview: async () => ({ ok: true, missing: [], videoMetadata: platform === 'facebook' }),
+    });
+    await Promise.all([handler(f.source as unknown as Message), handler(f.source as unknown as Message)]);
+    await d.diagnostics.flush();
+    assert.equal(resolutions, 1, platform);
+    assert.equal(d.begin.mock.callCount(), 1, platform);
+    assert.deepEqual(d.archived.map(value => {
+      const record = value as DeliveryRecord;
+      return { platform: record.platform, outcome: record.outcome };
+    }), [{ platform, outcome: 'confirmed' }]);
+    assert.equal(f.sent.length, 1, platform);
+    assert(f.events.includes('delete original'), platform);
+  }));
+});
+
 test('nine X links check every status without overflowing the lookup pool and retain a sensitive ninth source', async () => {
   const f = fixture(), ids = Array.from({ length: 9 }, (_, i) => String(i + 1));
   f.source.content = ids.map(id => `https://x.com/public/status/${id}`).join(' ');
@@ -2522,7 +2554,27 @@ test('Pixiv complete and partial galleries always reply in Replace mode without 
     assert.equal(f.sent[0].files?.length, 0, 'No Pixiv CDN downloads or uploads');
     assert.deepEqual(calls, ['www.pixiv.net', 'www.pixiv.net']);
     assert.match(f.sent[0].content!, /<https:\/\/www.pixiv.net\/artworks\/124748386>/);
-    if (count > 4) assert.match(embeds[0].footer!.text, /Showing 4\/12 images/);
+    if (count > 4) assert.equal(embeds[0].footer!.text, 'Pixiv \u00b7 Showing 4/12 images');
+    else assert.equal(embeds[0].footer!.text, 'Pixiv');
+  }
+});
+
+test('Pixiv complete and partial galleries mixed with X return split-message guidance without deleting source in Replace or Reply mode', async () => {
+  const { createPixivLookup } = await import('../src/services/Pixiv');
+  const { source, metadata, pages } = await import('./fixtures/pixiv');
+  for (const mode of ['replace', 'reply'] as const) for (const count of [1, 12]) {
+    const f = fixture();
+    f.source.content = `${source} https://x.com/user/status/1`;
+    const lookupArticle = createPixivLookup({ resolve4: async () => ['1.1.1.1'], connect: async options =>
+      new Response(JSON.stringify(options.path?.endsWith('/pages') ? pages(count) : metadata({ pageCount: count })),
+        { headers: { 'content-type': 'application/json' } }) });
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, { platforms: ['pixiv', 'articles', 'x'], lookupArticle,
+      serverPreferences: () => ({ mode }), rememberRepost: async () => true,
+    })(f.source as unknown as Message);
+    assert.equal(f.events.includes('delete original'), false, `${mode}:${count}`);
+    assert.equal(f.sent.length, 1, `${mode}:${count}`);
+    assert.equal(f.sent[0].embeds?.length ?? 0, 0, `${mode}:${count}: mixed guidance must not emit cards`);
+    assert.match(f.sent[0].content!, /Share articles separately from other links/, `${mode}:${count}`);
   }
 });
 

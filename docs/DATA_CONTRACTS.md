@@ -173,7 +173,7 @@ System of record: CMP-018 ([source](../src/services/DeliveryDiagnostics.ts)). Fi
 
 Serialized shape: id UUIDv4;requesterId, channelId snowflakes; guildId?,messageId?;mode automatic/manual; platform; startedAt; path?,cache? hit/miss, outcome?,durationMs?;stages<=96 of stage, durationMs, outcome, itemIndex?0..100.
 
-Recovery/quarantine: Invalid records ignored; allowlisted fields only; unfinished becomes interrupted.
+Recovery/quarantine: Invalid records ignored; allowlisted fields only; unfinished becomes interrupted. Older readers predating Pixiv harmlessly skip records with `platform: "pixiv"` on rollback.
 
 Relationships: Shares validated parent/message identity with ENT-004 and independent cleanup/media bindings; no foreign-key enforcement.
 
@@ -192,7 +192,7 @@ System of record: CMP-014 ([source](../src/services/DeliveryArchive.ts)). File: 
 
 Serialized shape: id UUIDv4,startedAt epoch ms, platform, mode, outcome, path?,cache?,durationMs?,stages finite allowlisted spans; no Discord identities/URLs/content.
 
-Recovery/quarantine: Invalid lines skipped/counted; corrupt/oversized managed files count toward cap.
+Recovery/quarantine: Invalid lines skipped/counted; corrupt/oversized managed files count toward cap. Older readers predating Pixiv harmlessly skip lines with `platform: "pixiv"` on rollback.
 
 Relationships: Independent store; logical joins use validated attempt/asset/resource identities.
 
@@ -749,6 +749,20 @@ Auth: Signed-out; caller Bearer never forwarded. Request: Fixed numeric path.
 
 Response: JSON;200 edge-cache60 seconds. Timeout / redirects / byte caps / failure behavior: redirect manual, non200 refused;512 KiB checked after full buffering; no explicit timer/stream cap (TBD-S0-003). Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
 
+### API-061 — Pixiv artwork metadata and pages (v1.0.0)
+Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://www.pixiv.net/ajax/illust/<id>` and `GET https://www.pixiv.net/ajax/illust/<id>/pages`. Consumer: `src/services/Pixiv.ts`.
+
+Auth: Signed-out; no cookies, credentials or Referer. Request: Fixed HTTPS host `www.pixiv.net` with validated numeric artwork ID.
+
+Response: JSON metadata (`error`, `illustId`, `xRestrict`, `restrict`, `isUnlisted`, `illustType`, `pageCount`, `aiType`, artist/title/caption) and ordered `i.pximg.net` page URLs (Discord fetches CDN images directly; Linky never downloads `i.pximg.net`). Timeout / redirects / byte caps / failure behavior: 5-second shared deadline across both calls; pinned public IPv4 DNS; zero redirects (non-200 refused); 512 KiB cap per response; 4 active lookups, 30/min admission, 5-minute memory cache (15s failure cache). Idempotency/pagination/rate limits: GET reads do not mutate origin.
+
+### API-062 — Mastodon public status (v1.0.0)
+Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://mastodon.social/api/v1/statuses/<id>` and `GET https://hachyderm.io/api/v1/statuses/<id>`. Consumer: `src/services/Mastodon.ts`.
+
+Auth: Signed-out; no cookies or credentials. Request: Fixed named public instance hosts with validated numeric status ID.
+
+Response: Public status JSON (`visibility: public`, `sensitive: false`, empty `spoiler_text`, non-boost, local account) and instance-scoped static image URLs (`files.mastodon.social` / `media.hachyderm.io`). Timeout / redirects / byte caps / failure behavior: 5-second deadline; pinned public IPv4 DNS; zero redirects; 512 KiB cap; shares article concurrency/rate/cache limits. Idempotency/pagination/rate limits: GET reads do not mutate origin.
+
 ## 8. Data classification, retention, and residency
 Local residency is the operator data volume (hosted: the Hostinger VPS); no geographic country/backup residency is guaranteed. Discord/provider/CDN/GitHub/Cloudflare/Vercel retain data independently. Local deletion does not promise third-party/backup deletion.
 
@@ -775,8 +789,8 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | ENT-001 | Boolean → preferences | Enablement coexists with options | Read both; sole enabled may serialize boolean | No removal scheduled |
 | ENT-001 | Retired Instagram choices → caption-free | translateInstagram/instagramPresentation ignored | Read retired keys, drop next save | Already retired |
 | ENT-001 | v1.0.0 -> v1.1.0 | Optional replySuppressEmbeds boolean; absent=off | No load migration; remove field before rollback to older strict readers | No removal scheduled |
-| ENT-001 | v1.2.0 → v1.3.0 | Optional platforms.pixiv boolean; absent inherits operator permission (default on) | Legacy files need no rewrite; remove only the pixiv key before rollback to a strict older reader | No reader removal scheduled |
 | ENT-001 | v1.1.0 → v1.2.0 | Optional excludedRoleIds deny list | New readers accept legacy state. Old strict readers reject nonempty role lists: before rollback, disable automatic processing and clear exclusions using the new setup panel (or restore a compatible backup); confirm no excludedRoleIds keys remain. Empty lists serialize without the key. Old images cannot enforce role exclusions; keep automatic processing disabled until the new image returns. | No reader removal scheduled |
+| ENT-001 | v1.2.0 → v1.3.0 | Optional platforms.pixiv boolean; absent inherits operator permission (default on) | Legacy files need no rewrite; remove only the pixiv key before rollback to a strict older reader | No reader removal scheduled |
 | ENT-004 | v1.0.0 -> v1.1.0 | Optional sourceEmbedsSuppressed: true on Reply records; absent=no ownership | No load migration; remove field before rollback to older strict readers (loses suppressed-source refresh eligibility) | No removal scheduled |
 | ENT-008 | Suffix/card → controls | New preferred output uses buttons | Keep all three cleanup readers | No removal scheduled |
 | ENT-012 | Stored v1 → v2 | Explicit MIME | Infer MP4 v1;read both | No removal scheduled |

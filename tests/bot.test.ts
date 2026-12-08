@@ -606,7 +606,7 @@ test('/help reflects persisted choices before and after restarting', async () =>
   const restarted = fixture({ channelIds: [] }, new ServerSettings(path));
   const reply = (await command(restarted.client, 'help', 'new-channel', guildId))[0];
   assert.match(reply.content!, /enabled throughout this server/);
-  assert.match(reply.content!, /open \/setup for channels, mode and platforms/);
+  assert.match(reply.content!, /\/setup selects channels, mode and platforms/);
 });
 
 test('the running bot routes setup to persistence and immediately updates help', { timeout: 3000 }, async () => {

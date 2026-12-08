@@ -2,26 +2,38 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { checkEmbeds, runEmbedCheck } from '../ops/preview-embed-check.mjs';
 import { PreviewWatcher } from '../dist/services/PreviewWatcher.js';
 
 const entry = { source: 'https://x.com/jack/status/20', expect: 'text' };
 const channelId = '1'.repeat(18), token = 'synthetic-operator-credential';
 const now = () => new Date('2026-12-07T12:00:00Z');
-function fixture({ fail = false, abort, gateway = false, deletionFailures = 0, url, sendFailure = false } = {}) {
+function fixture({ fail = false, abort, gateway = false, deletionFailures = 0, url, sendFailure = false, absent = false, errorCard = false, urlLess = false, extraWrong = false, earlyWrongThenErrorCard = false } = {}) {
   const client = new EventEmitter(); client.user = { id: 'test-bot' };
   const watcher = new PreviewWatcher(client, { gatewayWaitMs: 0, reconcileTimeoutMs: 1 });
   let sent = 0, deleted = 0, closed = 0;
-  const embed = { url: url ?? 'https://fixupx.com/jack/status/20', title: 'jack', description: 'Public text' };
+  const wrongEmbed = { url: 'https://fixupx.com/jack/status/21', title: 'other', description: 'Wrong post' };
+  const embed = urlLess ? { title: 'Unlinked card' }
+    : { url: url ?? 'https://fixupx.com/jack/status/20', title: errorCard ? 'Post unavailable' : 'jack',
+        description: errorCard ? '' : 'Public text' };
+  const embeds = extraWrong ? [embed, wrongEmbed] : [embed];
   const message = { id: 'owned-test-message', channelId, author: client.user,
-    embeds: gateway ? [] : [{ toJSON: () => embed }], fetch: async () => ({ embeds: [] }),
+    embeds: gateway || absent || earlyWrongThenErrorCard ? [] : embeds.map(item => ({ toJSON: () => item })), fetch: async () => ({ embeds: [] }),
     delete: async () => { deleted++; if (deleted <= deletionFailures) throw Error('private-error-details'); } };
   const session = async () => ({ watcher: fail ? { arm: () => ({ verify: async () => { throw Error('private'); }, close() {} }), close() {} } : watcher,
     channel: { send: async payload => {
       sent++; assert.deepEqual(payload.allowedMentions, { parse: [] });
       assert.equal(payload.content, 'https://fixupx.com/jack/status/20');
       if (sendFailure) throw Error('private send failure');
-      if (gateway) client.emit('raw', { t: 'MESSAGE_UPDATE', d: { id: message.id, channel_id: channelId, author: client.user, embeds: [embed] } });
+      if (earlyWrongThenErrorCard) {
+        client.emit('raw', { t: 'MESSAGE_CREATE', d: { id: message.id, channel_id: channelId, author: client.user, embeds: [wrongEmbed] } });
+        client.emit('raw', { t: 'MESSAGE_UPDATE', d: { id: message.id, channel_id: channelId, author: client.user, embeds: [embed] } });
+      } else if (gateway && !absent) {
+        client.emit('raw', { t: 'MESSAGE_UPDATE', d: { id: message.id, channel_id: channelId, author: client.user, embeds } });
+      }
       abort?.abort(); return message;
     } }, close: async () => { closed++; watcher.close(); } });
   return { options: { token, channelId, now, session, normalize: async content => ({ content }) },
@@ -70,17 +82,37 @@ test('wrong identity, missing required video, failed sends and unsupported entri
   }
 });
 
-test('unavailable controls record unavailable-met and exit 0 when absent, or unexpected-preview exiting 1 when confirmed', async () => {
-  const metFixture = fixture({ url: 'https://fixupx.com/jack/status/21' });
-  const metReport = await checkEmbeds([{ source: entry.source, expect: 'unavailable' }], metFixture.options);
-  assert.equal(metReport.rows[0].status, 'unavailable-met');
-  assert.equal(metReport.rows[0].observedIdentity, null);
-  assert.equal(metReport.rows[0].cleanup, 'deleted');
-  const unexpectedFixture = fixture();
-  const unexpectedReport = await checkEmbeds([{ source: entry.source, expect: 'unavailable' }], unexpectedFixture.options);
-  assert.equal(unexpectedReport.rows[0].status, 'unexpected-preview');
-  assert(unexpectedReport.rows[0].observedIdentity?.startsWith('sha256:'));
-  assert.equal(unexpectedReport.rows[0].cleanup, 'deleted');
+test('unavailable controls require a recognised provider error card with no non-error preview; silence stays unconfirmed and non-error previews fail', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'linky-unavailable-control-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const corpus = join(directory, 'corpus.json');
+  await writeFile(corpus, JSON.stringify([{ ...entry, expect: 'unavailable' }]));
+  for (const [scenario, expectedStatus, expectedExit, expectIdentity] of [
+    [{ errorCard: true }, 'unavailable-met', 0, false],
+    [{ errorCard: true, gateway: true }, 'unavailable-met', 0, false],
+    [{ absent: true }, 'unconfirmed', 1, false],
+    [{}, 'unexpected-preview', 1, true],
+    [{ gateway: true }, 'unexpected-preview', 1, true],
+    [{ url: 'https://fixupx.com/jack/status/21' }, 'unexpected-preview', 1, false],
+    [{ url: 'https://fixupx.com/jack/status/21', gateway: true }, 'unexpected-preview', 1, false],
+    [{ urlLess: true, gateway: true }, 'unexpected-preview', 1, false],
+    [{ errorCard: true, extraWrong: true }, 'unexpected-preview', 1, false],
+    [{ errorCard: true, earlyWrongThenErrorCard: true }, 'unexpected-preview', 1, false],
+  ]) {
+    const f = fixture(scenario);
+    let output = '';
+    const exit = await runEmbedCheck(['--channel', channelId, '--corpus', corpus], {
+      ...f.options, env: { LINKY_PREVIEW_BOT_TOKEN: token }, write: value => { output += value; },
+    });
+    const report = JSON.parse(output), row = report.rows[0];
+    assert.equal(row.status, expectedStatus, JSON.stringify(scenario));
+    assert.equal(exit, expectedExit, `unexpected exit for ${JSON.stringify(scenario)}`);
+    assert.equal(row.cleanup, 'deleted');
+    assert.equal(report.cleanupFailed, false);
+    if (expectIdentity) assert(row.observedIdentity?.startsWith('sha256:'));
+    else assert.equal(row.observedIdentity, null);
+    assert.deepEqual(f.state(), { sent: 1, deleted: 1, closed: 1, listeners: 0 });
+  }
 });
 
 test('cleanup runs on verify failure and abort after send, retries deletion and reports persistent cleanup failure', async () => {
