@@ -28,6 +28,27 @@ Git history and pull requests, not here.
 
 ### Security
 
+## [v1.2.0] - 2026-12-10
+
+### Verified
+
+- 2026-12-10 V&V pass on Hostinger production (approved live-stage exception) plus isolated local production-profile image, SHA fa89947: TypeScript 1960 passed; ESM 104 passed, 9 container-only skips; deploy 27 checks; container runtime 1 module/storage, 1 archive, 8 video/image passed; evidence ran 6 rows, ci 1 (#47951437766 Trivy), carried 0; batch FEAT-1790270880, FEAT-1796648645, FEAT-1796648647, FEAT-1796648648, FEAT-1796648649, FEAT-1796648650, FEAT-1796648651, FEAT-1796648653, BUG-1796677649; stack fresh (local production image sha256:fe5e6da5089d), data D3 restored (9/9 stores, 0 warnings), Hostinger host checks (3.1, 3.13 15/15 bot-network metadata, 3.14 post-walkthrough archive) and targeted D1/D2 GAMBA desktop probes (3.3 read-only, 3.4 first fixture Replace+Remove, 3.11 !nolinky, 3.12 /diagnose without link:, 3.16 /fix media_only:true Bluesky guild & /fix Pixiv 124748386; remaining Stage 3 walkthrough items, mobile playback, DM/user-install & negative media_only cases, and Stage 4.6 live container restart not run on production); gui n/a (Discord desktop browser walkthrough). Counts grew by 174 TypeScript tests, 16 ESM tests (+15 Windows pass, +1 Linux container skip/test) and 1 container video/image test since 04bad45 across the 9 batch tickets plus 10 merged feasibility evaluation tests (FEAT-1796648654, FEAT-1796648655); no tests retired. Stage 3.13 passed 15/15 (exit 0) in one Hostinger bot-network run (17:56Z); Stage 3.14 reported 118 completed attempts (104 confirmed, 11 unavailable articles, 3 metadata-unconfirmed TikTok, 0 internal/discord/timeout failures; X 36/36 24h archive median 1,605 ms, Pixiv 2/2 median 2,269.5 ms).
+
+### Added
+
+- [FEAT-1790270880] Discord embed and client playback stages for the preview corpus (Req: OPS-FR-028) [minor]
+- [FEAT-1796648645] Hide duplicate native previews in opt-in Reply mode [minor]
+- [FEAT-1796648647] Respect provider-marked sensitive media in X previews [minor]
+- [FEAT-1796648648] Add per-server role exclusions for automatic previews [minor]
+- [FEAT-1796648649] Publish dated preview support observations [minor]
+- [FEAT-1796648650] Pilot order-preserving public Pixiv artwork previews [minor]
+- [FEAT-1796648651] Pilot a private media-only action for existing providers [minor]
+- [FEAT-1796648653] Pilot public Mastodon status previews on known instances [minor]
+
+### Fixed
+
+- [BUG-1796677649] Resolve shipped preview policy, verification and help residuals (Req: FEAT-1796648645, FEAT-1790270880, FEAT-1796648653, FEAT-1796648648, FEAT-1796648651, FEAT-1796648647) [patch]
+
 ## [v1.1.1] - 2026-12-07
 
 ### Verified
