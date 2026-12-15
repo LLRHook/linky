@@ -30,7 +30,7 @@ import { evaluateScope } from './ServerScope';
 import type { RepostRecord, RepostRefreshResult } from './RepostRegistry';
 import { verifyPublishedPreviews, nextProviderContent, waitForPreviews, type PreviewResult, type ExpectedPreview } from './PreviewRecovery';
 import { translateRepost, tweetPostPanel } from './TweetPresentation';
-import { panelLead, tweetPanelComponents, panelMediaReady, panelMediaServed } from './TweetPanel';
+import { panelLead, tweetPanelComponents, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed } from './TweetPanel';
 import { watchMessageMedia } from './MediaWatch';
 import { findReplyContext } from './ReplyContext';
 import { parseEromeUrl } from './Erome';
@@ -436,20 +436,23 @@ export function createLinkRepostHandler(
       const inlineBlock = inlineVideo ?? inlineErome;
       // A lone post with its media is one block: author and media together, with no card beside it.
       const instagramPanel = translated.instagramPanel;
-      const panelMedia = tweetPanel?.media ?? blueskyPanel?.media ?? instagramPanel?.media ?? [];
       const panelLeadLine = formatLinkRepost(panelLead(inputContent), message.author.id, replyContext).trimEnd();
+      const hlsPosterFallback = !tweetPanel && repliesTweet ? tweetPanelPosterFallback(repliesTweet, panelLeadLine) : null;
+      const panelMedia = tweetPanel?.media ?? hlsPosterFallback?.media ?? blueskyPanel?.media ?? instagramPanel?.media ?? [];
+      let posterFallbackUsed = Boolean(hlsPosterFallback && !tweetPanel);
       // An X post's translated card or translation file is that post's fallback, not a second preview beside the block.
-      const otherCards = !tweetPanel && (translationFiles.length > 0 || Boolean(translated.embeds?.length));
+      const otherCards = !(tweetPanel || hlsPosterFallback) && (translationFiles.length > 0 || Boolean(translated.embeds?.length));
       let inlinePost = panelMedia.length && !inlineBlock && !originalMedia && !erome && !attachments.length &&
         !otherCards && !community.length && !articles.length && !youtubeCards.length &&
         !suppressPreviews
         ? tweetPanel ? tweetPanelComponents(tweetPanel.tweet, panelLeadLine)
-          : blueskyPanel ? blueskyPanelComponents(blueskyPanel, panelLeadLine)
-            : instagramPanelComponents(instagramPanel!, panelLeadLine)
+          : hlsPosterFallback ? hlsPosterFallback.components
+            : blueskyPanel ? blueskyPanelComponents(blueskyPanel, panelLeadLine)
+              : instagramPanelComponents(instagramPanel!, panelLeadLine)
         : null;
       // An unconfirmed X or Bluesky block is replaced by the card this message has without it; Instagram keeps its
       // Retry notice.
-      const nativeFallback = Boolean(inlinePost && (tweetPanel || blueskyPanel));
+      const nativeFallback = Boolean(inlinePost && (tweetPanel || hlsPosterFallback || blueskyPanel));
       // The block carries its own media; no native card is requested.
       if (inlinePost) expected = [];
       await progress.stop();
@@ -467,6 +470,7 @@ export function createLinkRepostHandler(
       previewWatch = nativeExpected.length ? armPreview?.(channelId, nativeExpected, delivery.context) : undefined;
       mediaWatcher = originalMedia ? watchEromeMedia(message.client, channelId, originalMedia)
         : inlinePost ? watchMessageMedia(message.client, channelId, value => panelMediaReady(value, panelMedia), { timeoutMs: 10_000,
+          failed: value => panelMediaFailed(value, panelMedia),
           ...(probeMedia ? { served: value => panelMediaServed(value, panelMedia, probeMedia) } : {}) })
           : undefined;
       const preparedMedia = originalMedia;
@@ -552,8 +556,36 @@ export function createLinkRepostHandler(
       const mediaPreviewStage = erome || originalMedia || inlinePost ? delivery.context.trace?.startStage('preview') : undefined;
       const eromeVerified = originalMedia ? await mediaWatcher!.verify(replacement)
         : erome ? await verifyErome(replacement, erome.file) : false;
-      const postVerified = inlinePost ? await mediaWatcher!.verify(replacement) : false;
+      let postVerified = inlinePost ? await mediaWatcher!.verify(replacement) : false;
       mediaPreviewStage?.finish(eromeVerified || postVerified ? 'ok' : 'unavailable');
+      // When a long X video cannot play inline in Discord, switch the Components V2 block in place to its pbs.twimg.com
+      // poster thumbnail with an explicit duration note before falling back to native cards.
+      if (inlinePost && !postVerified && tweetPanel && !posterFallbackUsed && enabled() && !delivery.context.signal?.aborted &&
+          sourceVersion(message) === version) {
+        const posterFallback = tweetPanelPosterFallback(tweetPanel.tweet, panelLeadLine);
+        if (posterFallback) {
+          mediaWatcher?.close();
+          mediaWatcher = watchMessageMedia(message.client, channelId, value => panelMediaReady(value, posterFallback.media), {
+            timeoutMs: 10_000,
+            failed: value => panelMediaFailed(value, posterFallback.media),
+            ...(probeMedia ? { served: value => panelMediaServed(value, posterFallback.media, probeMedia) } : {}),
+          });
+          const fallbackPublishStage = delivery.context.trace?.startStage('publish');
+          replacement = await replacement.edit({
+            components: [...posterFallback.components, ...repostControls(inputContent, { remove: false }).map(row => row.toJSON())],
+            allowedMentions,
+          });
+          fallbackPublishStage?.finish();
+          const fallbackPreviewStage = delivery.context.trace?.startStage('preview');
+          postVerified = await mediaWatcher.verify(replacement);
+          fallbackPreviewStage?.finish(postVerified ? 'ok' : 'unavailable');
+          if (postVerified) {
+            inlinePost = posterFallback.components;
+            posterFallbackUsed = true;
+            log.info(resultContext, 'Post block video unconfirmed; published thumbnail fallback block instead');
+          }
+        }
+      }
       // Discord cannot turn a Components V2 message back into a card, so an unconfirmed block is deleted and the
       // card this message has without one is published and checked in its place.
       if (inlinePost && !postVerified && nativeFallback && enabled() && !delivery.context.signal?.aborted &&
@@ -587,7 +619,7 @@ export function createLinkRepostHandler(
         if (delivery.context.signal?.aborted) return { ok: false, missing: [...expected], videoMetadata: false };
         // The block was checked above; it carries no embed for the card matcher to read.
         if (inlineVideo) return { ok: true, missing: [], videoMetadata: true };
-        if (inlinePost) return { ok: postVerified, missing: [], videoMetadata: postVerified };
+        if (inlinePost) return { ok: postVerified, missing: [], videoMetadata: postVerified && !posterFallbackUsed };
         if (inlineErome) return { ok: eromeVerified, missing: [], videoMetadata: Boolean(eromeVerified && erome?.kind !== 'image') };
         const stage = expected.length ? delivery.context.trace?.startStage('preview') : undefined;
         const result = await verifyPublishedPreviews(replacement, expected, {
