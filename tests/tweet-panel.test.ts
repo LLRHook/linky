@@ -12,7 +12,7 @@ import { Client, ChannelType, ComponentType, Events, MessageFlags, PermissionFla
 import { execute } from '../src/commands/fix';
 import type { Config } from '../src/config';
 import { createLinkRepostHandler } from '../src/services/SocialLinkService';
-import { panelLead, tweetPanelComponents, tweetPanelMedia, panelMediaReady, panelMediaServed, MEDIA_PROBE_TIMEOUT } from '../src/services/TweetPanel';
+import { formatVideoDuration, panelLead, tweetPanelComponents, tweetPanelMedia, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed, MEDIA_PROBE_TIMEOUT } from '../src/services/TweetPanel';
 import type { ExpectedPreview, PreviewResult } from '../src/services/PreviewRecovery';
 import { tweetPostPanel } from '../src/services/TweetPresentation';
 import type { TweetLookup, TweetMedia, TweetTranslation } from '../src/services/TweetTranslation';
@@ -676,4 +676,227 @@ for (const scenario of ['block fallback', 'timeout'] as const) test(`ME owned ${
   assert.equal(queued, 1); assert.equal(cleanups, 1); assert.equal(pages.size, 0);
   assert.equal(thread.name, 'Replies removed'); assert.equal(thread.archived, true);
   assert.equal(registry.findByReplacement(f.replacement.id), undefined);
+});
+
+const LONG_VIDEO = 'https://video.twimg.com/amplify_video/99/vid/avc1/480x270/long.mp4';
+const LONG_THUMB = 'https://pbs.twimg.com/amplify_video_thumb/99/img/poster.jpg';
+const LONG_TWEET: TweetTranslation = {
+  text: 'Full 44-minute interview.', language: null, url: SOURCE,
+  author: { name: 'Arco', url: 'https://x.com/ArcoCunnivoro', icon_url: AVATAR, handle: 'ArcoCunnivoro' },
+  photos: [], media: [{ type: 'video', url: LONG_VIDEO, duration: 2640, thumbnailUrl: LONG_THUMB }],
+  hasMedia: true, hasVideo: true,
+};
+const HLS_TWEET: TweetTranslation = {
+  ...LONG_TWEET,
+  text: 'HLS-only recording.',
+  media: [{ type: 'video', url: 'https://video.twimg.com/amplify_video/99/pl/master.m3u8', thumbnailUrl: LONG_THUMB }],
+};
+
+test('formatVideoDuration, panelMediaFailed and tweetPanelPosterFallback handle long and HLS-only X videos honestly', () => {
+  assert.equal(formatVideoDuration(180), '3:00');
+  assert.equal(formatVideoDuration(2640), '44:00');
+  assert.equal(formatVideoDuration(2645), '44:05');
+  assert.equal(formatVideoDuration(7638.831), '2:07:19');
+
+  const block = tweetPanelComponents(LONG_TWEET, '')!;
+  const media = tweetPanelMedia(LONG_TWEET)!;
+  assert.equal(panelMediaFailed({ components: block }, media), false);
+  assert.equal(panelMediaFailed({ components: proxying(block) }, media), false);
+  assert.equal(panelMediaFailed({ components: loaded(block) }, media), false);
+  assert.equal(panelMediaFailed({ components: proxying(block, item => ({ ...item, loading_state: 3 })) }, media), true);
+  assert.equal(panelMediaFailed({ components: proxying(block, item => ({ ...item, loading_state: 3 })) }, []), false);
+
+  const poster = tweetPanelPosterFallback(LONG_TWEET, '> **Shared by <@1>**');
+  assert(poster);
+  assert.deepEqual(poster.media, [{ type: 'photo', url: LONG_THUMB }]);
+  const shown = texts(poster.components).join('\n');
+  assert.match(shown, /Full 44-minute interview\./);
+  assert.match(shown, /Video \(44:00\) could not play inline in Discord\. Showing thumbnail; use Original post to watch\./);
+  assert.match(JSON.stringify(poster.components), /"description":"Video thumbnail from the post\."/);
+
+  const hlsPoster = tweetPanelPosterFallback(HLS_TWEET, '');
+  assert(hlsPoster);
+  assert.match(texts(hlsPoster.components).join('\n'), /Video could not play inline in Discord\. Showing thumbnail; use Original post to watch\./);
+
+  // Multiple videos note reports longest duration.
+  const multiPoster = tweetPanelPosterFallback({
+    ...LONG_TWEET,
+    media: [
+      { type: 'video', url: LONG_VIDEO, duration: 2640, thumbnailUrl: LONG_THUMB },
+      { type: 'video', url: VIDEO, duration: 60, thumbnailUrl: PHOTO },
+    ],
+  }, '');
+  assert(multiPoster);
+  assert.match(texts(multiPoster.components).join('\n'), /Videos \(up to 44:00\) could not play inline in Discord\. Showing thumbnails; use Original post to watch\./);
+
+  // Short playable videos, sensitive posts, missing/off-host thumbnails, off-host videos and over-budget text return null.
+  assert.equal(tweetPanelPosterFallback({ ...LONG_TWEET, media: [{ type: 'video', url: VIDEO, duration: 60, thumbnailUrl: LONG_THUMB }] }, ''), null);
+  assert.equal(tweetPanelPosterFallback({ ...LONG_TWEET, sensitivity: 'sensitive' }, ''), null);
+  assert.equal(tweetPanelPosterFallback({ ...LONG_TWEET, media: [{ type: 'video', url: LONG_VIDEO, duration: 2640 }] }, ''), null);
+  assert.equal(tweetPanelPosterFallback({ ...LONG_TWEET, media: [{ type: 'video', url: LONG_VIDEO, duration: 2640, thumbnailUrl: 'https://evil.example/p.jpg' }] }, ''), null);
+  assert.equal(tweetPanelPosterFallback({ ...LONG_TWEET, media: [{ type: 'video', url: 'https://evil.example/v.mp4', duration: 2640, thumbnailUrl: LONG_THUMB }] }, ''), null);
+  assert.equal(tweetPanelPosterFallback({ ...LONG_TWEET, text: 'x'.repeat(3_950) }, ''), null);
+});
+
+test('automatic delivery fast-fails on loading_state 3 and switches a 44-minute X video in place to its poster block', async () => {
+  const observed: PreviewResult[] = [];
+  const f = automatic({ ready: false, translate: false, lookup: async () => LONG_TWEET,
+    wiring: { observePreview: (_expected, result) => observed.push(result) } });
+  const origSend = f.source.channel.send;
+  f.source.channel.send = async (payload: MessageCreateOptions) => {
+    const msg = await origSend(payload);
+    // Discord immediately marks the oversized video as loading_state 3 (failed to load).
+    const comps = published(payload);
+    f.client.emit(Events.Raw, {
+      t: 'MESSAGE_UPDATE',
+      d: { id: msg.id, channel_id: CHANNEL, author: { id: BOT }, components: proxying(comps, item => ({ ...item, loading_state: 3 })) },
+    });
+    return msg;
+  };
+  const origEdit = f.replacement.edit;
+  f.replacement.edit = async (payload: { components: APIMessageTopLevelComponent[] }) => {
+    const msg = await origEdit(payload);
+    if (JSON.stringify(payload.components).includes(LONG_THUMB)) {
+      f.client.emit(Events.Raw, {
+        t: 'MESSAGE_UPDATE',
+        d: { id: msg.id, channel_id: CHANNEL, author: { id: BOT }, components: loaded(payload.components) },
+      });
+    }
+    return msg;
+  };
+  const started = performance.now();
+  await f.run();
+  assert(performance.now() - started < 2_000, 'loading_state 3 aborts immediately without sleeping 10 s');
+  assert.equal(f.sends.length, 1, 'edited the V2 block in place without sending a native card');
+  assert(!f.events.includes('delete block'), 'the block was updated in place');
+  assert(f.events.includes('delete original'));
+  const final = JSON.stringify(f.edits.at(-1));
+  assert.match(final, /amplify_video_thumb\/99\/img\/poster\.jpg/);
+  assert.match(final, /Video \(44:00\) could not play inline in Discord/);
+  assert.match(final, /linky:remove/);
+  assert.deepEqual(observed, [{ ok: true, missing: [], videoMetadata: false }]);
+  assert.equal(f.client.listenerCount(Events.Raw), 0);
+});
+
+test('/fix fast-fails on loading_state 3 and switches a 44-minute X video in place to its poster block', async () => {
+  const f = manual({ ready: false });
+  const observed: PreviewResult[] = [];
+  const origEdit = f.interaction.editReply.bind(f.interaction);
+  f.interaction.editReply = (async (payload: Payload) => {
+    const msg = await origEdit(payload as never);
+    if (payload.components) {
+      const json = JSON.stringify(payload.components);
+      if (json.includes(LONG_VIDEO)) {
+        f.client.emit(Events.Raw, {
+          t: 'MESSAGE_UPDATE',
+          d: { id: msg.id, channel_id: 'channel', author: { id: BOT },
+            components: proxying(payload.components, item => ({ ...item, loading_state: 3 })) },
+        });
+      } else if (json.includes(LONG_THUMB)) {
+        f.client.emit(Events.Raw, {
+          t: 'MESSAGE_UPDATE',
+          d: { id: msg.id, channel_id: 'channel', author: { id: BOT }, components: loaded(payload.components) },
+        });
+      }
+    }
+    return msg;
+  }) as typeof f.interaction.editReply;
+  const started = performance.now();
+  await execute(f.interaction, config, {
+    lookupTweet: async () => LONG_TWEET,
+    verifyPreview: forbidden.forbid('Poster fallback block avoids native card verification'),
+    observePreview: (_expected, result) => observed.push(result),
+  });
+  assert(performance.now() - started < 2_000, 'loading_state 3 aborts immediately without sleeping 10 s');
+  assert(!f.events.some(event => event.name === 'follow-up' || event.name === 'delete'), 'in-place V2 edit avoids follow-up/delete');
+  const last = JSON.stringify(f.events.filter(event => event.name === 'edit').at(-1));
+  assert.match(last, /amplify_video_thumb\/99\/img\/poster\.jpg/);
+  assert.match(last, /Video \(44:00\) could not play inline in Discord/);
+  assert.match(last, /linky:remove-manual/);
+  assert.deepEqual(observed, [{ ok: true, missing: [], videoMetadata: false }]);
+  assert.equal(f.client.listenerCount(Events.Raw), 0);
+});
+
+test('HLS-only X video with a pbs.twimg.com thumbnail publishes the honest poster block in automatic and /fix', async () => {
+  const autoObserved: PreviewResult[] = [];
+  const auto = automatic({ ready: true, translate: false, lookup: async () => HLS_TWEET,
+    wiring: { observePreview: (_expected, result) => autoObserved.push(result) } });
+  await auto.run();
+  assert.equal(auto.sends.length, 1);
+  assert.match(JSON.stringify(published(auto.sends[0])), /amplify_video_thumb\/99\/img\/poster\.jpg/);
+  assert.match(JSON.stringify(published(auto.sends[0])), /Video could not play inline in Discord/);
+  assert.deepEqual(autoObserved, [{ ok: true, missing: [], videoMetadata: false }]);
+
+  const man = manual({ ready: true });
+  const manObserved: PreviewResult[] = [];
+  await execute(man.interaction, config, {
+    lookupTweet: async () => HLS_TWEET,
+    verifyPreview: forbidden.forbid('HLS poster block needs no native card check'),
+    observePreview: (_expected, result) => manObserved.push(result),
+  });
+  const last = JSON.stringify(man.events.filter(event => event.name === 'edit').at(-1));
+  assert.match(last, /amplify_video_thumb\/99\/img\/poster\.jpg/);
+  assert.match(last, /Video could not play inline in Discord/);
+  assert.deepEqual(manObserved, [{ ok: true, missing: [], videoMetadata: false }]);
+});
+
+test('short X video hitting loading_state 3 fast-fails straight to the native card without a poster block', async () => {
+  const shortVideoTweet: TweetTranslation = {
+    ...LONG_TWEET,
+    media: [{ type: 'video', url: VIDEO, duration: 30, thumbnailUrl: LONG_THUMB }],
+  };
+  const f = automatic({ ready: false, translate: false, lookup: async () => shortVideoTweet,
+    verifyPreview: async (_message, expected) => ({ ok: true, missing: [], videoMetadata: true, attributed: [...expected] }) });
+  const origSend = f.source.channel.send;
+  f.source.channel.send = async (payload: MessageCreateOptions) => {
+    const msg = await origSend(payload);
+    if (Number(payload.flags ?? 0) & MessageFlags.IsComponentsV2) {
+      f.client.emit(Events.Raw, {
+        t: 'MESSAGE_UPDATE',
+        d: { id: msg.id, channel_id: CHANNEL, author: { id: BOT },
+          components: proxying(published(payload), item => ({ ...item, loading_state: 3 })) },
+      });
+    }
+    return msg;
+  };
+  const started = performance.now();
+  await f.run();
+  assert(performance.now() - started < 2_000, 'loading_state 3 aborts immediately without sleeping 10 s');
+  assert(f.events.includes('delete block'));
+  assert(f.events.includes('send card'));
+  assert.doesNotMatch(JSON.stringify(f.edits), /could not play inline/);
+});
+
+test('refetch returning loading_state 3 aborts media probe verification immediately without sleeping 10 s', async () => {
+  const proxy = mediaProxy();
+  const f = automatic({ ready: false, translate: false, lookup: async () => LONG_TWEET, probeMedia: proxy.probe });
+  let firstFetch = true;
+  f.replacement.fetch = async () => {
+    if (firstFetch) {
+      firstFetch = false;
+      const comps = published(f.sends[0]);
+      // Simulate Discord returning loading_state 3 on the fresh read right after publish.
+      Object.defineProperty(f.replacement, 'components', {
+        configurable: true,
+        get: () => proxying(comps, item => ({ ...item, loading_state: 3 })).map(component => ({ toJSON: () => component })),
+      });
+    }
+    return f.replacement;
+  };
+  const origEdit = f.replacement.edit;
+  f.replacement.edit = async (payload: { components: APIMessageTopLevelComponent[] }) => {
+    const msg = await origEdit(payload);
+    if (JSON.stringify(payload.components).includes(LONG_THUMB)) {
+      Object.defineProperty(f.replacement, 'components', {
+        configurable: true,
+        get: () => loaded(payload.components).map(component => ({ toJSON: () => component })),
+      });
+    }
+    return msg;
+  };
+  const started = performance.now();
+  await f.run();
+  assert(performance.now() - started < 2_000, 'refetch loading_state 3 aborts immediately without sleeping 10 s');
+  assert.deepEqual(proxy.requests, [], 'no HEAD probe is sent once refetch reports loading_state 3');
+  assert.match(JSON.stringify(f.edits.at(-1)), /Video \(44:00\) could not play inline in Discord/);
 });

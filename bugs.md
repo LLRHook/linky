@@ -63,3 +63,20 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** fixed-pending-migration
 - **Fix:** Added O(1) plain-message :// fast path in bot.ts (after guild gate) and SocialLinkService.ts; cached per-record JSON and coalesced intermediate stage updates in DeliveryDiagnostics.ts; added O(1) Map/Set indexes, O(N) pruning and single-pass serialization in RepostRegistry.ts; overlapped Replace-mode diagnostic binding with source deletion while keeping controls strictly post-delete.
 - **Docs:** none
+
+### [BUG-1797365999] Long X videos fail preview delivery when default 1080p MP4 exceeds Discord media-proxy limits
+- [x] **Severity:** med
+- **Area:** previews, x
+- **File(s):** src/services/TweetTranslation.ts, src/services/TweetPanel.ts, src/services/MediaWatch.ts, src/services/SocialLinkService.ts, src/commands/fix.ts
+- **Observation:** TweetTranslation.ts ignores FxTwitter item.duration and item.formats and always selects the highest-bitrate 1080p MP4 (item.url), which on long X videos (such as 44-minute posts) exceeds Discord's media-proxy file size limit. MediaWatch.ts also waits the full 10 seconds even after Discord reports loading_state 3, and both fixupx.com and vxtwitter.com fallbacks fail video confirmation on oversized or HLS-only X videos.
+- **Expected:** Select a lower-bitrate H.264 MP4 variant from FxTwitter item.formats when a long X video would exceed Discord's media-proxy budget, fail fast when Discord marks a gallery item loading_state 3, and fall back to an honest pbs.twimg.com poster-thumbnail post block noting the video duration and Original post button when a long or HLS-only X video cannot play inline.
+- **Req:** CORE-FR-008
+- **Depends on:** none
+- **Repro / Notes:** Reported on a 44-minute X video /fix failure; reproduced against live FxTwitter /2/status/1755734526678925682 (7638.8 s: default 1080p MP4 is 636.7 MB vs 480x270 288 kbps MP4 at 75.4 MB; proportional 44-minute 480x270 MP4 is ~26 MB) and production Hostinger logs showing 10.1 s V2 block stalls before fallback.
+- **Found by:** production
+- **Class:** reliability
+- **Bump:** patch
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Parsed FxTwitter video duration and pbs.twimg.com thumbnail_url in TweetTranslation.ts and selected proxy-sized H.264 MP4 renditions from item.formats for long (>90 s) or HLS-primary X videos (keeping 1080p for short clips); added panelMediaFailed and WatchMessageMedia fast-fail on Discord loading_state 3; added honest pbs.twimg.com poster-thumbnail Components V2 fallback blocks with formatted duration and Original post link in TweetPanel.ts, SocialLinkService.ts, fix.ts, and fixMedia.ts when long (>=3 min) or HLS-only X videos cannot play inline.
+- **Docs:** none

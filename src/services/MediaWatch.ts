@@ -11,26 +11,38 @@ export type MediaMessage = { id?: unknown; channel_id?: unknown; author?: { id?:
  * that confirms media Discord has not yet marked loaded. The Gateway wait covers whatever time remains.
  */
 export function watchMessageMedia(client: Client, channelId: string, matches: (value: MediaMessage) => boolean,
-  { timeoutMs = 6000, served }: { timeoutMs?: number; served?: (value: MediaMessage) => Promise<boolean> } = {}) {
+  { timeoutMs = 6000, served, failed }: {
+    timeoutMs?: number;
+    served?: (value: MediaMessage) => Promise<boolean>;
+    failed?: (value: MediaMessage) => boolean;
+  } = {}) {
   const ready = new Set<string>();
+  const failedIds = new Set<string>();
   let closed = false;
   let target: string | undefined, resolve: ((value: boolean) => void) | undefined;
+  const remember = (set: Set<string>, id: string) => {
+    set.add(id);
+    if (set.size > 16) set.delete(set.values().next().value!);
+  };
   const listener = (packet: { t?: string; d?: MediaMessage }) => {
     const value = packet.d;
     if (!['MESSAGE_CREATE', 'MESSAGE_UPDATE'].includes(packet.t ?? '') || !value ||
       value.channel_id !== channelId || typeof value.id !== 'string' ||
-      value.author?.id && value.author.id !== client.user?.id || !matches(value)) return;
-    remember(value.id);
-    if (target === value.id) resolve?.(true);
-  };
-  const remember = (id: string) => {
-    ready.add(id);
-    if (ready.size > 16) ready.delete(ready.values().next().value!);
+      value.author?.id && value.author.id !== client.user?.id) return;
+    if (matches(value)) {
+      failedIds.delete(value.id);
+      remember(ready, value.id);
+      if (target === value.id) resolve?.(true);
+    } else if (failed?.(value)) {
+      remember(failedIds, value.id);
+      if (target === value.id) resolve?.(false);
+    }
   };
   client.on(Events.Raw, listener);
   const identity = (message: Message) => message.channelId === channelId && message.author.id === client.user?.id;
   const raw = (message: Message): MediaMessage => ({ components: message.components.map(component => component.toJSON()) });
   const inspect = (message: Message) => !closed && message.id === target && identity(message) && matches(raw(message));
+  const isFailed = (message: Message) => Boolean(failed) && !closed && message.id === target && identity(message) && failed!(raw(message));
   const isServed = async (message: Message) => Boolean(served) && !closed && message.id === target && identity(message) &&
     await served!(raw(message)).catch(() => false) && !closed;
   return {
@@ -39,27 +51,39 @@ export function watchMessageMedia(client: Client, channelId: string, matches: (v
       target = message.id;
       const deadline = Date.now() + timeoutMs;
       if (ready.has(target) || inspect(message)) return true;
+      if (failedIds.has(target) || isFailed(message)) return false;
       if (served) {
         // The publish response can precede Discord's proxy addresses; one fresh read is checked too. Served media
         // counts as ready for this message, as a matching Gateway update would, so a later check of it passes at once.
         let confirmed = await isServed(message);
-        if (!confirmed) try { confirmed = await isServed(await refetch()); } catch { /* the Gateway wait below still applies */ }
+        if (!confirmed && !failedIds.has(target)) {
+          try {
+            const fresh = await refetch();
+            if (inspect(fresh)) { remember(ready, target); return true; }
+            if (isFailed(fresh)) { remember(failedIds, target); return false; }
+            confirmed = await isServed(fresh);
+          } catch { /* the Gateway wait below still applies */ }
+        }
         if (closed) return false;
-        if (confirmed) remember(target);
+        if (confirmed) remember(ready, target);
         if (ready.has(target)) return true;
+        if (failedIds.has(target)) return false;
       }
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         const observed = await new Promise<boolean>(done => {
-          resolve = done; timer = setTimeout(() => done(false), Math.max(0, deadline - Date.now()));
-          if (ready.has(message.id)) done(true);
+          resolve = done;
+          if (ready.has(message.id)) { done(true); return; }
+          if (failedIds.has(message.id)) { done(false); return; }
+          timer = setTimeout(() => done(false), Math.max(0, deadline - Date.now()));
         });
         if (closed) return false;
         if (observed) return true;
+        if (failedIds.has(target)) return false;
         try { return inspect(await refetch()); } catch { return false; }
       } finally { clearTimeout(timer); resolve = undefined; }
     },
-    close() { closed = true; client.off(Events.Raw, listener); resolve?.(false); resolve = undefined; ready.clear(); },
+    close() { closed = true; client.off(Events.Raw, listener); resolve?.(false); resolve = undefined; ready.clear(); failedIds.clear(); },
   };
 }
 

@@ -35,7 +35,7 @@ import type { InstagramPost } from '../services/InstagramPost';
 import type { BlueskyLookup } from '../services/BlueskyPost';
 import { blueskyPanelComponents, blueskyPostPanel } from '../services/BlueskyPanel';
 import { translateRepost, tweetPostPanel } from '../services/TweetPresentation';
-import { tweetPanelComponents, panelMediaReady, panelMediaServed } from '../services/TweetPanel';
+import { tweetPanelComponents, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed } from '../services/TweetPanel';
 import { watchMessageMedia } from '../services/MediaWatch';
 import type { TweetLookup, TweetTranslation } from '../services/TweetTranslation';
 import { prepareTweetDelivery, sensitiveTweetNotice, withTweetSensitivity, type TweetSources } from '../services/TweetSensitivity';
@@ -386,12 +386,14 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     const nativeExpected = expected.filter(item => !item.explicitEmbeds);
     // A lone post with its media is one block: author and media together, with no card beside it.
     const instagramPanel = presentation.instagramPanel;
-    const panelMedia = tweetPanel?.media ?? blueskyPanel?.media ?? instagramPanel?.media ?? [];
+    const hlsPosterFallback = !tweetPanel && repliesTweet ? tweetPanelPosterFallback(repliesTweet, '') : null;
+    const panelMedia = tweetPanel?.media ?? hlsPosterFallback?.media ?? blueskyPanel?.media ?? instagramPanel?.media ?? [];
     // An X post's translated card or translation file is that post's fallback, not a second preview beside the block.
-    const otherCards = !tweetPanel && Boolean(presentation.embeds?.length || presentation.translationFiles?.length);
+    const otherCards = !(tweetPanel || hlsPosterFallback) && Boolean(presentation.embeds?.length || presentation.translationFiles?.length);
     const postBlock = panelMedia.length && links.length === 1 && !erome && !otherCards && !community.length && !articles.length
       ? tweetPanel ? tweetPanelComponents(tweetPanel.tweet, '')
-        : blueskyPanel ? blueskyPanelComponents(blueskyPanel, '') : instagramPanelComponents(instagramPanel!, '') : null;
+        : hlsPosterFallback ? hlsPosterFallback.components
+          : blueskyPanel ? blueskyPanelComponents(blueskyPanel, '') : instagramPanelComponents(instagramPanel!, '') : null;
     const repliesButton = () => preferences.replies === true && !privateResponse &&
       interaction.authorizingIntegrationOwners?.[ApplicationIntegrationType.GuildInstall] === interaction.guildId && interaction.guild?.members.me
       ? xRepliesButton(repliesTweet, interaction.channel?.type, true) ?? blueskyRepliesButton(repliesBluesky, interaction.channel?.type, true) ?? linkedInCommentsButton(articleEmbeds(articles), interaction.channel?.type, true, articles.length === 1 ? articles[0].linkedInComments : null) : undefined;
@@ -406,13 +408,31 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
       context.trace?.setPath('explicit');
       const watcher = watchMessageMedia(interaction.client, interaction.channelId,
         value => panelMediaReady(value, panelMedia), { timeoutMs: 10_000,
+          failed: value => panelMediaFailed(value, panelMedia),
           ...(probeMedia ? { served: value => panelMediaServed(value, panelMedia, probeMedia) } : {}) });
       try {
         // An unconfirmed X or Bluesky block is replaced by the card below; Instagram keeps the block's notice.
         blockUnconfirmed = await publishManualMediaBlock({ interaction, attempt, block: postBlock, files: [], buttonRows,
           verifyMedia: message => watcher.verify(message, () => interaction.fetchReply()),
-          preferencesCurrent, sourceCurrent, confirmedButtonRows, expected: [], observePreview, fallback: Boolean(tweetPanel || blueskyPanel) }) === 'unconfirmed';
+          preferencesCurrent, sourceCurrent, confirmedButtonRows, expected: [], observePreview,
+          fallback: Boolean(tweetPanel || hlsPosterFallback || blueskyPanel),
+          videoMetadata: !(hlsPosterFallback && !tweetPanel) }) === 'unconfirmed';
       } finally { watcher.close(); }
+      if (blockUnconfirmed && tweetPanel) {
+        const posterFallback = tweetPanelPosterFallback(tweetPanel.tweet, '');
+        if (posterFallback) {
+          const posterWatcher = watchMessageMedia(interaction.client, interaction.channelId,
+            value => panelMediaReady(value, posterFallback.media), { timeoutMs: 10_000,
+              failed: value => panelMediaFailed(value, posterFallback.media),
+              ...(probeMedia ? { served: value => panelMediaServed(value, posterFallback.media, probeMedia) } : {}) });
+          try {
+            blockUnconfirmed = await publishManualMediaBlock({ interaction, attempt, block: posterFallback.components, files: [], buttonRows,
+              verifyMedia: message => posterWatcher.verify(message, () => interaction.fetchReply()),
+              preferencesCurrent, sourceCurrent, confirmedButtonRows, expected: [], observePreview,
+              fallback: true, videoMetadata: false }) === 'unconfirmed';
+          } finally { posterWatcher.close(); }
+        }
+      }
       if (!blockUnconfirmed) return;
       context.trace?.setPath('native');
     }
