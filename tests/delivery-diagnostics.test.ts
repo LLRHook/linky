@@ -354,3 +354,36 @@ test('a burst of full-span records keeps only the newest whole records within th
   assert.ok(Buffer.byteLength(snapshot) + Buffer.byteLength(JSON.stringify(records[0])) + 1 > maxBytes,
     'The newest whole record that fits should not be discarded');
 });
+
+test('intermediate stage updates coalesce without extra disk writes while bind and finish persist them in order', async t => {
+  let writes = 0, snapshot = '';
+  let wall = 2_000;
+  const diagnostics = createDiagnostics({ path: await fixture(t), wallNow: () => wall,
+    write: async (_path, content) => { writes++; snapshot = content; } });
+  await diagnostics.ready;
+  const newer = diagnostics.begin(request);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  const afterBegin = writes;
+  assert.equal(afterBegin, 1);
+
+  newer.setPath('native');
+  newer.setCache?.('miss');
+  newer.startStage('publish').finish('ok');
+  newer.startStage('ownership').finish('ok');
+  newer.startStage('preview').finish('ok');
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(writes, afterBegin, 'intermediate stage updates must not trigger redundant full-file writes');
+
+  // Out-of-order startedAt exercises fallback sorting alongside the per-record JSON cache.
+  wall = 1_500;
+  const older = diagnostics.begin(request);
+  assert.equal(await diagnostics.bind(newer.id, messageId), true);
+  newer.finish('confirmed');
+  await diagnostics.flush();
+  const attempts = JSON.parse(snapshot).attempts as { id: string; stages: { stage: string }[]; path?: string; outcome?: string; messageId?: string }[];
+  assert.deepEqual(attempts.map(a => a.id), [older.id, newer.id]);
+  assert.deepEqual(attempts[1].stages.map(s => s.stage), ['publish', 'ownership', 'preview']);
+  assert.equal(attempts[1].path, 'native');
+  assert.equal(attempts[1].messageId, messageId);
+  assert.equal(attempts[1].outcome, 'confirmed');
+});
