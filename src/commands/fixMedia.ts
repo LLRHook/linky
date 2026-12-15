@@ -24,6 +24,8 @@ interface ManualMediaBlockDelivery {
   /** The caller can publish a card in place of a block whose media is not confirmed. */
   fallback?: boolean;
   confirmedButtonRows?: () => ActionRowBuilder<ButtonBuilder>[];
+  /** Reported to `observePreview` on success; false for poster-thumbnail fallbacks. */
+  videoMetadata?: boolean;
 }
 
 /**
@@ -32,7 +34,8 @@ interface ManualMediaBlockDelivery {
  * the block for the caller to replace and the attempt unfinished.
  */
 export async function publishManualMediaBlock({ interaction, attempt, verifyMedia, block, files, buttonRows,
-  preferencesCurrent, sourceCurrent, expected, failureText, observePreview, fallback = false, confirmedButtonRows }: ManualMediaBlockDelivery,
+  preferencesCurrent, sourceCurrent, expected, failureText, observePreview, fallback = false, confirmedButtonRows,
+  videoMetadata = true }: ManualMediaBlockDelivery,
 ): Promise<'unconfirmed' | undefined> {
   const context = attempt.context;
   let published: Message | undefined, rollbackAttempted = false;
@@ -68,7 +71,7 @@ export async function publishManualMediaBlock({ interaction, attempt, verifyMedi
       await interaction.editReply({ components: [...block, ...confirmed.map(row => row.toJSON()),
         ...details.map(row => row.toJSON())], allowedMentions: { parse: [] } });
     }
-    observePreview?.(expected, { ok: true, missing: [], videoMetadata: true });
+    observePreview?.(expected, { ok: true, missing: [], videoMetadata });
     attempt.finish('confirmed');
   } catch (error) {
     if (rollbackAttempted) throw error;
