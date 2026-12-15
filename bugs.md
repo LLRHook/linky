@@ -31,3 +31,35 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Class:** observability
 - **Bump:** patch
 - **Status:** open
+
+### [BUG-1797348689] TikTok previews time out at 8 seconds while slow video platforms allow 10 seconds
+- [x] **Severity:** med
+- **Area:** previews, tiktok
+- **File(s):** src/services/PreviewWatcher.ts, tests/preview-watcher.test.ts
+- **Observation:** Over 14 days on production, 38 of 218 non-cancelled TikTok attempts (17.4%) timed out at ~8.1 s (metadata-unconfirmed) while confirmed TikTok previews already had p95 6.8 s and max 8.15 s. PreviewWatcher gives X, Reddit, Facebook and Twitch a 10 s Gateway wait window but leaves TikTok at 8 s.
+- **Expected:** TikTok shares the 10-second Gateway wait window with X, Reddit, Facebook and Twitch while still waking immediately on useful Gateway updates.
+- **Req:** CORE-FR-008
+- **Depends on:** none
+- **Repro / Notes:** Observed on live TikTok share https://www.tiktok.com/t/ZPFjj7bGp/ (resolved to video 7717775054003588383) timing out at 8,142 ms before tnktok unfurl arrived.
+- **Found by:** production
+- **Class:** reliability
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** Raised TikTok Gateway wait window from 8 s to 10 s in PreviewWatcher (matching X, Reddit, Facebook and Twitch) while preserving immediate wake on Gateway updates; updated tests/preview-watcher.test.ts.
+- **Docs:** none
+
+### [BUG-1797348690] Plain-message hot path, full-file JSON rewrites and sequential post-confirm I/O add avoidable runtime overhead
+- [x] **Severity:** med
+- **Area:** perf, storage, previews
+- **File(s):** src/bot.ts, src/services/SocialLinkService.ts, src/services/DeliveryDiagnostics.ts, src/services/RepostRegistry.ts
+- **Observation:** Plain messages without URLs run preference cloning, two JSON.stringify calls and ten mapLinks passes. DeliveryDiagnostics re-sorts and re-serializes all retained records on every intermediate stage tick (~6 full-file double-fsync writes per message). RepostRegistry deep-clones all records, calls JSON.stringify three times per write, scans linearly on lookups and uses O(N^2) pruning. Post-confirm delivery awaits diagnostic binding after deletion instead of overlapping them.
+- **Expected:** Messages without :// exit in O(1) before preference/link scanning; DeliveryDiagnostics caches per-record JSON, skips intermediate-stage disk flushes while keeping begin/discard/bind/finish/close durability intact; RepostRegistry uses O(1) Map/Set indexes, O(N) pruning and single-pass serialization; independent reply context and post-delete diagnostic binding overlap safely without weakening source-race or ownership invariants.
+- **Req:** CORE-NFR-004
+- **Depends on:** none
+- **Repro / Notes:** Measured locally on Node 26.13.0 and observed in production /app/data (432 KB delivery-diagnostics.json, 452 KB reposts.json, ~1 s unmeasured post-confirm latency).
+- **Found by:** audit
+- **Class:** performance
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** Added O(1) plain-message :// fast path in bot.ts (after guild gate) and SocialLinkService.ts; cached per-record JSON and coalesced intermediate stage updates in DeliveryDiagnostics.ts; added O(1) Map/Set indexes, O(N) pruning and single-pass serialization in RepostRegistry.ts; overlapped Replace-mode diagnostic binding with source deletion while keeping controls strictly post-delete.
+- **Docs:** none

@@ -83,6 +83,9 @@ function restore(value: unknown): DeliveryRecord | undefined {
 export class DeliveryDiagnostics {
   readonly ready: Promise<void>;
   private records = new Map<string, DeliveryRecord>();
+  private encodedCache = new Map<string, { json: string; bytes: number }>();
+  private maxStartedAt = -Infinity;
+  private needsSort = false;
   private persistedBindings = new Map<string, string>();
   private tail: Promise<boolean> = Promise.resolve(true);
   private dirty = false;
@@ -117,9 +120,14 @@ export class DeliveryDiagnostics {
       id, requesterId: request.requesterId, channelId: request.channelId, guildId: request.guildId,
       mode: request.mode, platform: request.platform, startedAt: this.wallNow(), stages: [],
     } : undefined;
-    const changed = () => { if (this.records.has(id)) this.changed(); };
+    const changed = (scheduleFlush = true) => {
+      if (!this.records.has(id)) return;
+      this.encodedCache.delete(id);
+      if (scheduleFlush) this.changed();
+      else this.dirty = true;
+    };
     if (record) {
-      this.records.set(id, record);
+      this.insertRecord(record);
       this.changed();
     }
     const duration = (from: number) => Math.round(Math.min(MAX_DURATION, Math.max(0, this.monotonicNow() - from)));
@@ -135,16 +143,17 @@ export class DeliveryDiagnostics {
           finished = true; openSpans.delete(finish);
           if (!record || record.outcome || !STAGE_OUTCOMES.includes(outcome)) return;
           record.stages.push({ stage, durationMs: duration(stageStart), outcome, ...(itemIndex !== undefined ? { itemIndex } : {}) });
-          changed();
+          // Intermediate stage spans are persisted on bind, finish, flush, or close without extra full-file fsyncs.
+          changed(false);
         };
         if (accepted) openSpans.add(finish);
         return { finish };
       },
       setPath: path => {
-        if (record && !record.outcome && DELIVERY_PATHS.includes(path)) { record.path = path; changed(); }
+        if (record && !record.outcome && DELIVERY_PATHS.includes(path)) { record.path = path; changed(false); }
       },
       setCache: cache => {
-        if (record && !record.outcome && (cache === 'hit' || cache === 'miss')) { record.cache = cache; changed(); }
+        if (record && !record.outcome && (cache === 'hit' || cache === 'miss')) { record.cache = cache; changed(false); }
       },
       finish: outcome => {
         if (record && !record.outcome && DELIVERY_OUTCOMES.includes(outcome)) {
@@ -152,7 +161,7 @@ export class DeliveryDiagnostics {
             : outcome === 'timeout' ? 'timeout' : ['cancelled', 'interrupted', 'disabled'].includes(outcome) ? 'cancelled'
               : ['partial', 'unavailable', 'metadata-unconfirmed'].includes(outcome) ? 'unavailable' : 'failed';
           for (const finish of openSpans) finish(stageOutcome);
-          record.outcome = outcome; record.durationMs = duration(start); changed();
+          record.outcome = outcome; record.durationMs = duration(start); changed(true);
           this.archive(record);
         }
       },
@@ -174,6 +183,7 @@ export class DeliveryDiagnostics {
       const record = this.records.get(id);
       if (!record || !LEGACY_SNOWFLAKE.test(messageId) || (record.messageId !== undefined && record.messageId !== messageId)) return false;
       record.messageId = messageId;
+      this.encodedCache.delete(id);
       this.dirty = true;
       return await this.flush() && this.persistedBindings.get(id) === messageId;
     })(), false);
@@ -196,9 +206,15 @@ export class DeliveryDiagnostics {
       await this.ready;
       if (!this.dirty) return true;
       this.prune();
-      const encoded = [...this.records.values()].sort((a, b) => a.startedAt - b.startedAt).map(record => {
-        const json = JSON.stringify(record);
-        return { id: record.id, messageId: record.messageId, json, bytes: Buffer.byteLength(json) };
+      const ordered = this.orderedRecords();
+      const encoded = ordered.map(record => {
+        let cached = this.encodedCache.get(record.id);
+        if (!cached) {
+          const json = JSON.stringify(record);
+          cached = { json, bytes: Buffer.byteLength(json) };
+          this.encodedCache.set(record.id, cached);
+        }
+        return { id: record.id, messageId: record.messageId, json: cached.json, bytes: cached.bytes };
       });
       let size = Buffer.byteLength('{"version":1,"attempts":[]}') +
         encoded.reduce((total, entry) => total + entry.bytes, 0) + Math.max(0, encoded.length - 1);
@@ -240,7 +256,28 @@ export class DeliveryDiagnostics {
     queueMicrotask(() => { this.scheduled = false; void this.flush(); });
   }
 
-  private remove(id: string): void { this.records.delete(id); this.persistedBindings.delete(id); this.dirty = true; }
+  private insertRecord(record: DeliveryRecord): void {
+    this.records.set(record.id, record);
+    this.encodedCache.delete(record.id);
+    if (record.startedAt < this.maxStartedAt) this.needsSort = true;
+    else this.maxStartedAt = record.startedAt;
+  }
+
+  private orderedRecords(): DeliveryRecord[] {
+    if (!this.needsSort) return [...this.records.values()];
+    const ordered = [...this.records.values()].sort((a, b) => a.startedAt - b.startedAt);
+    this.records = new Map(ordered.map(record => [record.id, record]));
+    this.needsSort = false;
+    this.maxStartedAt = ordered.length ? ordered[ordered.length - 1].startedAt : -Infinity;
+    return ordered;
+  }
+
+  private remove(id: string): void {
+    this.records.delete(id);
+    this.encodedCache.delete(id);
+    this.persistedBindings.delete(id);
+    this.dirty = true;
+  }
 
   private archive(record: DeliveryRecord): void {
     try { this.options.archive?.record(record); } catch { /* An optional diagnostic sink cannot reject delivery. */ }
@@ -252,7 +289,7 @@ export class DeliveryDiagnostics {
       if (now - record.startedAt >= this.retentionMs || record.startedAt > now + 60_000) this.remove(record.id);
     }
     if (this.records.size > this.maxAttempts) {
-      const ordered = [...this.records.values()].sort((a, b) => a.startedAt - b.startedAt);
+      const ordered = this.orderedRecords();
       for (const record of ordered.slice(0, ordered.length - this.maxAttempts)) this.remove(record.id);
     }
   }
@@ -282,7 +319,7 @@ export class DeliveryDiagnostics {
       for (const item of parsed.attempts) {
         const record = restore(item);
         if (record && !this.records.has(record.id)) {
-          this.records.set(record.id, record);
+          this.insertRecord(record);
           if (record.messageId) this.persistedBindings.set(record.id, record.messageId);
           if (record.outcome === 'interrupted') this.changed();
           this.archive(record);

@@ -120,6 +120,8 @@ export function createLinkRepostHandler(
 
   return async (message, { refresh = false, forceReply = false, manualRetry = false, gatewayMember = false, allowSuppressedSource = false } = {}) => {
     if (!message.inGuild()) return;
+    // Fast-path plain messages without any URL scheme before cloning preferences or scanning links.
+    if (!refresh && !message.content.includes('://')) return;
     const preferences = serverPreferences?.(message.guildId) ?? {};
     const preferenceVersion = JSON.stringify(preferences);
     const eromeSources = findEromeLinks(message.content);
@@ -128,7 +130,7 @@ export function createLinkRepostHandler(
     const blockedErome = eromeSources.length > 0 && !eromePermitted;
     let inputContent = blockedErome ? mapLinks(message.content, (url, position) =>
       visibleLink(message.content, position) && parseEromeUrl(url) ? `<${url}>` : url) : message.content;
-    const enabled = () => !signal?.aborted && (manualRetry || !isOptedOut?.(message.guildId, message.author.id)) &&
+    const enabled = (checkPreferences = true) => !signal?.aborted && (manualRetry || !isOptedOut?.(message.guildId, message.author.id)) &&
       (!eromeSources.length || operatorErome() === eromePermitted &&
       (!eromePermitted || canPreviewErome(message.channel, preferences.eromeChannels))) && evaluateScope({
       guildId: message.guildId, channelId: message.channelId,
@@ -136,7 +138,7 @@ export function createLinkRepostHandler(
       serverEnabled: serverEnabled?.(message.guildId), preferences,
       operatorChannelIds: allowedChannelIds, operatorServerIds: serverIds,
     }).enabled &&
-      JSON.stringify(serverPreferences?.(message.guildId) ?? {}) === preferenceVersion;
+      (!checkPreferences || JSON.stringify(serverPreferences?.(message.guildId) ?? {}) === preferenceVersion);
     const checkRoles = (useGateway = false) =>
       roleExclusion(message.guild, message.author.id, preferences.excludedRoleIds,
         useGateway ? message.member : undefined);
@@ -150,7 +152,7 @@ export function createLinkRepostHandler(
     let reply = pixivSource || forceReply || blockedErome || mixedCommunity || mixedArticles || preferences.mode === 'reply';
     const ownedSuppressedRefresh = refresh && forceReply && allowSuppressedSource;
     const suppressPreviews = message.flags.has(MessageFlags.SuppressEmbeds) && !ownedSuppressedRefresh;
-    if (!enabled() ||
+    if (!enabled(false) ||
         !canCopy(message) || bypassLinky(message.content) || suppressPreviews ||
         (!refresh && reposted.has(message.id))) return;
     if (inFlight.has(message.id)) {
@@ -674,6 +676,8 @@ export function createLinkRepostHandler(
         return;
       }
       let restricted: number | undefined;
+      // Overlap local diagnostic persistence with source deletion; Remove/Details buttons are still added only after deletion completes.
+      const detailsPromise = delivery.controls(replacement.id);
       if (reply) {
         if (!originalMedia && !explicitCards.length) rollback = undefined;
         log.info(resultContext, 'Replied with fixed social links; kept original message');
@@ -684,7 +688,7 @@ export function createLinkRepostHandler(
         try { await confirmed.delete(); }
         catch (err) {
           const code = typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'number' ? err.code : undefined;
-          if (code !== 60003 && code !== 50013) throw err;
+          if (code !== 60003 && code !== 50013) { await detailsPromise.catch(() => []); throw err; }
           // Discord rejected the request, so the source still exists.
           if (rememberRepost) {
             let remembered = false;
@@ -693,6 +697,7 @@ export function createLinkRepostHandler(
                 replacementId: replacement.id, authorId: message.author.id, mode: 'reply' });
             } catch { /* A failed downgrade cannot retain this copy. */ }
             if (!remembered) {
+              await detailsPromise.catch(() => []);
               await removeReplacement();
               log.warn({ ...resultContext, errorCode: code }, 'Keeping original: could not save reply ownership after deletion was refused');
               delivery.finish('permission');
@@ -708,7 +713,7 @@ export function createLinkRepostHandler(
         if (!restricted) log.info(resultContext, 'Replaced social links and deleted original message');
       }
       // Do not expose a Remove action while original deletion is still in flight.
-      const details = await delivery.controls(replacement.id);
+      const details = await detailsPromise;
       // Automatic album policy refuses a retained source with suppressed embeds, including owned refreshes.
       const albumControl = originalMedia && eromeSource && rememberRepost &&
         !(reply && confirmed.flags.has(MessageFlags.SuppressEmbeds)) ? albums?.register({ media: originalMedia,
