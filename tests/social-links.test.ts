@@ -2627,3 +2627,71 @@ test('Pixiv missing gallery confirmation and changed source revoke the reply whi
     assert.equal(f.events.includes('delete replacement'), true, JSON.stringify(f.logs));
   }
 });
+
+test('plain messages without a URL scheme return before reading preferences or scanning links', async () => {
+  const f = fixture();
+  f.source.content = 'just normal chat with no links at all';
+  let preferenceReads = 0, enabledReads = 0;
+  await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+    serverPreferences: () => { preferenceReads++; return {}; },
+    serverEnabled: () => { enabledReads++; return true; },
+  })(f.source as unknown as Message);
+  assert.equal(preferenceReads, 0);
+  assert.equal(enabledReads, 0);
+  assert.deepEqual(f.events, []);
+});
+
+test('Replace mode overlaps diagnostic binding with source deletion while adding controls only after deletion', async t => {
+  const f = fixture();
+  const order: string[] = [];
+  let releaseDelete: (() => void) | undefined;
+  let bindStartedDuringDelete = false;
+  let deleting = false;
+  const originalDelete = f.source.delete;
+  f.source.delete = async () => {
+    deleting = true;
+    order.push('delete-start');
+    await new Promise<void>(resolve => { releaseDelete = resolve; });
+    deleting = false;
+    order.push('delete-end');
+    return originalDelete();
+  };
+  const { DeliveryDiagnostics } = await import('../src/services/DeliveryDiagnostics');
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const dir = await mkdtemp(join(tmpdir(), 'linky-overlap-'));
+  const diagnostics = new DeliveryDiagnostics({
+    path: join(dir, 'diag.json'),
+    write: async (_path, content) => {
+      if (content.includes('messageId') && deleting) bindStartedDuringDelete = true;
+    },
+  });
+  t.after(async () => { await diagnostics.close(); await rm(dir, { recursive: true, force: true }); });
+  const send = f.source.channel.send;
+  f.source.channel.send = async options => {
+    const rep = await send(options);
+    rep.id = '100000000000000099';
+    const origEdit = rep.edit;
+    rep.edit = async editOpts => {
+      order.push('controls-edit');
+      return origEdit(editOpts);
+    };
+    return rep;
+  };
+  f.source.author.id = '100000000000000001';
+  f.source.channelId = '100000000000000002';
+  f.source.guildId = '100000000000000003';
+  const pending = createLinkRepostHandler(f.source.channelId, f.log, undefined, {
+    diagnostics,
+    rememberRepost: async () => true,
+  })(f.source as unknown as Message);
+  for (let i = 0; i < 40 && !releaseDelete; i++) await new Promise(r => setTimeout(r, 5));
+  assert.ok(releaseDelete, 'expected source deletion to start');
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(bindStartedDuringDelete, true, 'diagnostic binding should overlap with in-flight source deletion');
+  assert.equal(order.includes('controls-edit'), false, 'controls edit must wait until source deletion finishes');
+  releaseDelete();
+  await pending;
+  assert.deepEqual(order, ['delete-start', 'delete-end', 'controls-edit']);
+});

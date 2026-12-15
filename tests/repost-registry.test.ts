@@ -779,3 +779,44 @@ test('suppression ownership is optional true-only Reply metadata with strict jou
     assert.equal(await registry.remember(record as RepostRecord), false);
   }
 });
+
+test('indexed lookups, immutable downgrade rollback and batch pruning stay consistent across mutations', async t => {
+  const f = await fixture(t);
+  let failWrite = false;
+  let now = Number(BigInt(f.replacement.id) >> 22n) + 1_420_070_400_000 + 1_000;
+  const registry = f.manager({
+    now: () => now,
+    write: async (path, value) => {
+      if (failWrite) throw new Error('simulated disk error');
+      await writeFile(path, value);
+    },
+  });
+  const replaceRecord: RepostRecord = { ...f.record, mode: 'replace' };
+  assert.equal(await registry.remember(replaceRecord), true);
+  assert.equal(registry.findBySource(replaceRecord.sourceId)?.mode, 'replace');
+  assert.equal(registry.findByReplacement(replaceRecord.replacementId)?.mode, 'replace');
+
+  // A failed replace->reply downgrade must not mutate the in-memory record or indexes.
+  failWrite = true;
+  assert.equal(await registry.remember({ ...replaceRecord, mode: 'reply' }), false);
+  assert.equal(registry.findBySource(replaceRecord.sourceId)?.mode, 'replace');
+  assert.equal(registry.findByReplacement(replaceRecord.replacementId)?.mode, 'replace');
+
+  // Succeeding downgrade updates both indexes cleanly.
+  failWrite = false;
+  assert.equal(await registry.remember({ ...replaceRecord, mode: 'reply' }), true);
+  assert.equal(registry.findBySource(replaceRecord.sourceId)?.mode, 'reply');
+  assert.equal(registry.findByReplacement(replaceRecord.replacementId)?.mode, 'reply');
+
+  // Expired unprotected records are pruned in one pass on the next remember().
+  now += 40 * 24 * 60 * 60 * 1000;
+  const fresh: RepostRecord = {
+    ...replaceRecord,
+    sourceId: '1580000000000000101',
+    replacementId: '1580000000000000102',
+  };
+  assert.equal(await registry.remember(fresh), true);
+  assert.equal(registry.findBySource(replaceRecord.sourceId), undefined);
+  assert.equal(registry.findByReplacement(replaceRecord.replacementId), undefined);
+  assert.equal(registry.findBySource(fresh.sourceId)?.replacementId, fresh.replacementId);
+});
