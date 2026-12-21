@@ -1,6 +1,6 @@
 # Linky — End-to-End Verification & Validation Protocol
 
-Last verified: 2026-12-10 — SHA fa89947 — see `CHANGELOG.md / Verified`
+Last verified: 2026-12-21 — SHA d8821de — see `CHANGELOG.md / Verified`
 
 This document is the canonical checklist for taking Linky from "compiles" to
 "ship-ready". Run it before any release, after any large refactor, and any
@@ -99,12 +99,12 @@ A failure in 1.0–1.3 is a hard block.
 ## Stage 2 — Automated builds & tests
 
 Run `local-gate` as the run kind says (`/protocol-v-and-v` §3.0a). Each suite runs once;
-counts come from that run. Baseline (2026-12-10, SHA fa89947, Node 26.13.0 on the host;
+counts come from that run. Baseline (2026-12-21, SHA d8821de, Node 26.13.0 on the host;
 rows overwritten by each run with fresh counts):
 
 | Layer | Tier | Runner | Count | Command | CI job | Needs stack | Mem (low-mem) |
 |-------|------|--------|-------|---------|--------|-------------|---------------|
-| TypeScript unit/integration | bot | tsx test runner | 1,960 | `npm test` | Test link fixing and bot startup | no | — |
+| TypeScript unit/integration | bot | tsx test runner | 1,981 | `npm test` | Test link fixing and bot startup | no | — |
 | Node ESM ops/runtime | ops | node --test | 113 (104 passed; 9 skipped off Linux) | `npm test` | Test link fixing and bot startup | no | — |
 | Deployment safeguards | deploy | bash | 27 checks | `bash tests/deploy.test.sh` | Test deployment safeguards | no | — |
 | Container: modules and settings storage | container | docker run | 1 | `docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --volume /app/data linky:ci node -e` | Production container | no | — |

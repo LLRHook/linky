@@ -18,11 +18,20 @@ Git history and pull requests, not here.
 
 ### Verified
 
+- 2026-12-21 V&V pass on local Node v26.13.0 and isolated local production-profile image (`sha256:618cc5cb8258`, fresh build) plus exact-SHA CI and Hostinger production checks, SHA d8821de: TypeScript 1981 passed; ESM 104 passed, 9 container-only skips; deploy 27 checks; local container runtime 1 module/storage (`uid=1000`), 1 archive, 8 video/image passed; evidence ran 6 rows locally, ci 1 (#50754656067 Trivy 0.74.0, Secret scan Gitleaks 8.30.1, Node 22/24/26, 7/7 jobs success), carried 0; batch BUG-1797348689, BUG-1797348690, BUG-1797365999, BUG-1797824210, BUG-1796285529, BUG-1796678003; data D3 restored locally (9/9 prior production JSON stores loaded without error); Deploy #50754938843 success; Hostinger live container verified on d8821de (running, restarts=0, user=node, readonly=true, capDrop=[ALL], no-new-privileges:true, EROME_MEDIA_ENABLED=true, Logged in as Linky#0805, Serving 100 guild(s)); Stage 3.13 bot-network provider check (08:08Z) met 14/15 expectations (1 external Reddit single-image fixture `1wkbubh` returned `vxreddit` HTTP 200 `satisfied=true` `media=none`); Stage 3.14 prescribed `delivery-archive-report.mjs` reported 904 finalized attempts over 7 days (744 confirmed 82.3%, 97 unavailable, 11 permission, 15 metadata-unconfirmed, 37 cancelled, 0 timeout/discord/internal, 0 warnings/drops; 904 retained in `delivery-diagnostics.json`), 119 attempts over 24h (100 confirmed, X 38/38, TikTok 11/13) across prior images plus d8821de, and 1 post-deploy d8821de attempt (`tiktok:confirmed=1` since 07:53:02Z); waived by owner: Stage 3 interactive Discord client walkthrough/playback, Stage 3.13 external `1wkbubh` corpus drift, Stage 4.6 live production container restart, Stage 4.8 exploratory Erome scheduling benchmark, and shipped unit test for docs-only BUG-1796285529 (verified by direct inspection, L1 7/7 check and R1 replay); gui n/a. Counts grew by 21 TypeScript tests since fa89947 (preview-watcher +3, social-links +7, delivery-diagnostics +1, repost-registry +1, tweet-translation +2, tweet-panel +7); ESM (113) and deploy (27) counts unchanged; no tests retired.
+
 ### Added
 
 ### Changed
 
 ### Fixed
+
+- [BUG-1797348689] TikTok previews time out at 8 seconds while slow video platforms allow 10 seconds (Req: CORE-FR-008) [patch]
+- [BUG-1797348690] Plain-message hot path, full-file JSON rewrites and sequential post-confirm I/O add avoidable runtime overhead (Req: CORE-NFR-004) [patch]
+- [BUG-1797365999] Long X videos fail preview delivery when default 1080p MP4 exceeds Discord media-proxy limits (Req: CORE-FR-008) [patch]
+- [BUG-1797824210] X post blocks and translated embeds omit tweet engagement stats (Req: CORE-FR-008) [patch]
+- [BUG-1796285529] Discord verification page still reports the fixed privacy-policy gaps as open [patch]
+- [BUG-1796678003] Unresolved mobile shares can create permission diagnostics before resolution (Req: FEAT-1796648647) [patch]
 
 ### Removed
 
