@@ -179,7 +179,8 @@ export function createLinkRepostHandler(
       const communityLinks = activePlatforms.includes('youtube') ? findYouTubeCommunityLinks(inputContent, 6) : [];
       const articleLinks = lookupArticle ? findAuthoredLinks(inputContent, activePlatforms) : [];
       if (articleLinks.length > 3) return;
-      if (rewritten === inputContent && !youtubeLinks.length && !communityLinks.length && !articleLinks.length && !eromeSource &&
+      const immediateWork = rewritten !== inputContent || Boolean(youtubeLinks.length || communityLinks.length || articleLinks.length || eromeSource);
+      if (!immediateWork &&
           !hasMobileShareLinks(inputContent, activePlatforms)) return;
       if (!mixedCommunity && (communityLinks.length > 5 || communityLinks.length && !lookupYouTubeCommunity)) return;
       if (preferences.excludedRoleIds?.length) {
@@ -188,10 +189,11 @@ export function createLinkRepostHandler(
         if (verdict === 'unknown') return refresh && enabled() ? 'retry' : undefined;
         if (!enabled()) return;
       }
-      const delivery = createDeliveryAttempt({ requesterId: message.author.id, channelId, guildId: message.guildId,
-        mode: 'automatic', platform: deliveryPlatform(inputContent) }, diagnostics,
-        event => progress?.update(event), signal);
-      cleanupDelivery = delivery;
+      const platform = deliveryPlatform(inputContent);
+      const beginDelivery = () => cleanupDelivery = createDeliveryAttempt({ requesterId: message.author.id, channelId, guildId: message.guildId,
+        mode: 'automatic', platform }, diagnostics, event => progress?.update(event), signal);
+      // A share token alone is not yet a delivery: resolution may leave it unsupported.
+      const pendingDelivery = immediateWork ? beginDelivery() : undefined;
       const channel = message.channel;
       const member = message.guild.members.me;
       if (!member || !channel.isSendable()) return;
@@ -199,8 +201,10 @@ export function createLinkRepostHandler(
       const required = requiredRepostPermissions({ reply, thread: channel.isThread(),
         attachments: message.attachments.size > 0, erome: Boolean(eromeSource) && !mixedCommunity });
       if ((!reply && !message.deletable) || !permissions?.has(required)) {
-        delivery.finish('permission');
-        log.warn(context, 'Skipping link replacement: missing channel permissions');
+        if (pendingDelivery) {
+          pendingDelivery.finish('permission');
+          log.warn(context, 'Skipping link replacement: missing channel permissions');
+        }
         return;
       }
 
@@ -210,7 +214,7 @@ export function createLinkRepostHandler(
           Boolean(translateTweet) && preferences.translateTweets !== false)
         : { blocked: false, sensitivity: new Map(), lookupTweet: undefined, translateTweet: undefined };
       // Keep the complete source, including attachments, before any media fetch, publication or fallback.
-      if (tweetDelivery.blocked) { delivery.discard(); return; }
+      if (tweetDelivery.blocked) { pendingDelivery?.discard(); return; }
       if (normalizeMobileLinks && !mixedCommunity) {
         inputContent = (await normalizeMobileLinks(inputContent, activePlatforms, signal)).content;
         if (!enabled() || !canCopy(message) || bypassLinky(message.content) || sourceVersion(message) !== version) {
@@ -218,6 +222,8 @@ export function createLinkRepostHandler(
         }
       }
       rewritten = rewriteSocialLinks(inputContent, activePlatforms);
+      if (!immediateWork && rewritten === inputContent) return;
+      const delivery = pendingDelivery ?? beginDelivery();
 
       const nonce = refresh ? randomBytes(12).toString('hex') : message.id;
       const silentFlag = message.flags.has(MessageFlags.SuppressNotifications) ? MessageFlags.SuppressNotifications : 0;
