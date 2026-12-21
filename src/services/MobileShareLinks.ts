@@ -78,6 +78,18 @@ function canonicalDestination(url: URL, platform: MobilePlatform): string | null
   return canonical.sourceUrl;
 }
 
+/** Concrete mobile aliases that already carry a canonical post identity and require no resolver lookup. */
+export function hasDirectMobileLinks(content: string, enabledPlatforms: readonly string[]): boolean {
+  if (!enabledPlatforms.includes('reddit') || /(?:^|\s)!nolinky(?=\s|$)/i.test(content)) return false;
+  let found = false;
+  mapLinks(content, (raw, position) => {
+    const url = visibleLink(content, position) && strictUrl(raw);
+    if (url && redditAlias(url)) found = true;
+    return raw;
+  });
+  return found;
+}
+
 /** Synchronous eligibility lets interactions acknowledge before any resolver network work. */
 export function hasMobileShareLinks(content: string, enabledPlatforms: readonly string[]): boolean {
   if (/(?:^|\s)!nolinky(?=\s|$)/i.test(content)) return false;

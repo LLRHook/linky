@@ -405,6 +405,82 @@ test('plain and unsupported messages skip diagnostics, archives and warnings in 
   }
 });
 
+for (const restricted of [false, true]) test(`unresolved mobile shares skip diagnostics and warnings in ${restricted ? 'restricted' : 'normal'} channels`, async t => {
+  for (const share of [
+    'https://www.reddit.com/r/public/s/Share123',
+    'https://www.instagram.com/share/Share123',
+    'https://www.facebook.com/share/r/Share123/',
+  ]) {
+    const f = fixture(), d = await recordedDiagnostics(t);
+    f.source.content = share;
+    if (restricted) f.permissions.remove(PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageMessages);
+    let resolutions = 0;
+    const handler = createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+      diagnostics: d.diagnostics,
+      normalizeMobileLinks: async content => { resolutions++; return { content, originals: new Map() }; },
+    });
+    await handler(f.source as unknown as Message);
+    await handler(f.source as unknown as Message);
+    await d.diagnostics.flush();
+    assert.equal(resolutions, restricted ? 0 : 2, 'permissions gate resolution; unsuccessful work releases inFlight');
+    assert.equal(d.begin.mock.callCount(), 0, `${restricted}: ${share}`);
+    assert.deepEqual(d.archived, []);
+    assert.deepEqual(d.writes, []);
+    assert.deepEqual(f.logs, []);
+    assert.deepEqual(f.sent, []);
+    assert.equal(f.source.content, share);
+    assert(!f.events.includes('delete original'));
+  }
+});
+
+test('actionable links alongside mobile shares retain permission diagnostics without resolution', async t => {
+  const f = fixture(), d = await recordedDiagnostics(t);
+  f.source.content += ' https://www.instagram.com/share/Share123';
+  f.permissions.remove(PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageMessages);
+  await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+    diagnostics: d.diagnostics, normalizeMobileLinks: forbid('permission denial must prevent resolution'),
+  })(f.source as unknown as Message);
+  await d.diagnostics.flush();
+  assert.equal(d.begin.mock.callCount(), 1);
+  assert.deepEqual(d.archived.map(value => (value as DeliveryRecord).outcome), ['permission']);
+  assert.match(JSON.stringify(f.logs), /missing channel permissions/);
+  assert.deepEqual(f.sent, []);
+  assert(!f.events.includes('delete original'));
+});
+
+test('concrete Reddit mobile aliases retain permission diagnostics in restricted channels without resolution', async t => {
+  for (const link of [
+    'https://redd.it/abc123',
+    'https://m.reddit.com/r/public/comments/abc123/title/',
+  ]) {
+    const f = fixture(), d = await recordedDiagnostics(t);
+    f.source.content = link;
+    f.permissions.remove(PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageMessages);
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+      diagnostics: d.diagnostics, normalizeMobileLinks: forbid('permission denial must prevent resolution'),
+    })(f.source as unknown as Message);
+    await d.diagnostics.flush();
+    assert.equal(d.begin.mock.callCount(), 1, link);
+    assert.deepEqual(d.archived.map(value => [((value as DeliveryRecord).platform), ((value as DeliveryRecord).outcome)]), [['reddit', 'permission']], link);
+    assert.match(JSON.stringify(f.logs), /missing channel permissions/, link);
+    assert.deepEqual(f.sent, []);
+    assert(!f.events.includes('delete original'));
+  }
+});
+
+test('sensitive X alongside a mobile share blocks resolution before any publication', async () => {
+  const f = fixture();
+  f.source.content += ' https://www.instagram.com/share/Share123';
+  let checks = 0;
+  await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+    lookupTweetStatus: async () => { checks++; return { post: null, translation: null, sensitivity: 'sensitive' }; },
+    normalizeMobileLinks: forbid('sensitive X must block mobile resolution'),
+  })(f.source as unknown as Message);
+  assert.equal(checks, 1);
+  assert.deepEqual(f.sent, []);
+  assert(!f.events.includes('delete original'));
+});
+
 test('concurrent mobile shares archive the original platform without extra resolution or duplicate delivery', async t => {
   const cases = [
     ['reddit', 'https://www.reddit.com/r/public/s/Share123', 'https://www.reddit.com/r/public/comments/abc123/title/'],

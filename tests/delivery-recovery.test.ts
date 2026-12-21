@@ -1220,12 +1220,16 @@ test('automatic scope, bypass and copying gates run before an injected mobile re
 });
 
 test('source and preference edits during mobile resolution cancel stale work before publication', async () => {
-  for (const change of ['source', 'preferences', 'optout']) {
+  for (const change of ['source', 'preferences', 'optout', 'abort']) {
     const share = 'https://www.instagram.com/share/Mobile123', f = delivery(share);
+    const controller = new AbortController();
     let optedOut = false;
-    await f.create({ isOptedOut: () => optedOut, normalizeMobileLinks: async () => {
+    await f.create({ signal: controller.signal, isOptedOut: () => optedOut,
+      diagnostics: { begin: forbidden.forbid('stale mobile resolution must not begin diagnostics') } as unknown as DeliveryDiagnostics,
+      normalizeMobileLinks: async () => {
       if (change === 'source') Object.assign(f.source, { content: 'The author changed this.', editedTimestamp: 123 });
       else if (change === 'preferences') f.state.preferences = { ...f.state.preferences, platforms: { instagram: false } };
+      else if (change === 'abort') controller.abort();
       else optedOut = true;
       return { content: 'https://www.instagram.com/p/ABC/', originals: new Map() };
     } })(f.source);
