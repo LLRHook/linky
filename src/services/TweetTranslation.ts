@@ -2,8 +2,15 @@ import { parseSocialUrl } from './SocialProviders';
 import { readBoundedJson } from './BoundedJson';
 import { escapePlainText, inlineLink } from './MaskedLink';
 
-/** One validated photo, video or GIF address with the dimensions the provider reported. */
-export interface TweetMedia { type: 'photo' | 'video' | 'gif'; url: string; width?: number; height?: number }
+/** One validated photo, video or GIF address with the dimensions, duration and poster the provider reported. */
+export interface TweetMedia {
+  type: 'photo' | 'video' | 'gif';
+  url: string;
+  width?: number;
+  height?: number;
+  duration?: number;
+  thumbnailUrl?: string;
+}
 
 export interface TweetTranslation {
   /** Source label for this post and its quotes; absent in legacy adapters means unknown. */
@@ -21,12 +28,30 @@ export interface TweetTranslation {
   /** Every photo, video and GIF in source order; absent from hand-built values. */
   media?: TweetMedia[];
   replies?: number;
+  likes?: number;
+  reposts?: number;
+  views?: number;
+  createdAt?: number;
   hasMedia: boolean;
   hasVideo: boolean;
 }
 
 const dimension = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= 16_384 ? value : undefined;
+
+const nonNegativeInt = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+
+const unixSeconds = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= 253_402_300_799 ? value : undefined;
+
+const mediaDuration = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 86_400 ? value : undefined;
+
+const SHORT_VIDEO_SECONDS = 90;
+// X reports peak VBR bitrate, typically 2.5-15x actual average file size. Keeping peak duration * bitrate / 8
+// within 128 MiB selects a lower-bitrate MP4 that fits Discord's media proxy on long videos while keeping 720p/1080p on clips.
+const PROXY_PEAK_BYTES = 128 * 1024 * 1024;
 
 const languageNames = new Intl.DisplayNames(['en'], { type: 'language' });
 const record = (value: unknown): Record<string, unknown> =>
@@ -48,6 +73,51 @@ function httpsUrl(value: unknown): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+function hostUrl(value: unknown, host: string): string | undefined {
+  const href = httpsUrl(value);
+  if (!href) return undefined;
+  const url = new URL(href);
+  return url.hostname === host && !url.port ? href : undefined;
+}
+
+interface VideoFormat { url: string; bitrate?: number }
+
+function videoFormats(value: unknown): VideoFormat[] {
+  if (!Array.isArray(value)) return [];
+  const formats: VideoFormat[] = [];
+  for (const entry of value) {
+    const format = record(entry);
+    const url = hostUrl(format.url, 'video.twimg.com');
+    if (!url || !/\.mp4$/i.test(new URL(url).pathname)) continue;
+    if (format.container !== undefined && format.container !== 'mp4') continue;
+    if (typeof format.codec === 'string' && format.codec.toLowerCase() !== 'h264') continue;
+    const bitrate = typeof format.bitrate === 'number' && Number.isFinite(format.bitrate) && format.bitrate > 0
+      ? format.bitrate : undefined;
+    formats.push({ url, ...(bitrate ? { bitrate } : {}) });
+  }
+  return formats;
+}
+
+/**
+ * Pick an X-hosted H.264 MP4 rendition from FxTwitter's format list when the video is long (> 90 s) or the primary
+ * URL is not an MP4 (e.g., an HLS playlist). Short MP4 clips keep FxTwitter's default highest-bitrate stream.
+ */
+function selectVideoUrl(item: Record<string, unknown>, duration: number | undefined): string | undefined {
+  const primary = httpsUrl(item.url);
+  if (!primary) return undefined;
+  const primaryMp4 = hostUrl(item.url, 'video.twimg.com') !== undefined && /\.mp4$/i.test(new URL(primary).pathname);
+  const formats = videoFormats(item.formats);
+  if (!formats.length) return primary;
+  const rated = formats.filter((format): format is { url: string; bitrate: number } => format.bitrate !== undefined)
+    .sort((a, b) => a.bitrate - b.bitrate);
+  if (duration && duration > SHORT_VIDEO_SECONDS && rated.length) {
+    const fitting = rated.filter(format => (duration * format.bitrate) / 8 <= PROXY_PEAK_BYTES);
+    return (fitting.at(-1) ?? rated[0]).url;
+  }
+  if (primaryMp4) return primary;
+  return (rated.at(-1) ?? formats[0]).url;
 }
 
 /** Keep post prose literal and shorten displayed URLs without changing their targets. */
@@ -128,9 +198,18 @@ function parseStatus(value: unknown, fallbackId?: string, depth = 0, translate =
   const icon = httpsUrl(author.avatar_url);
   const handle = typeof author.screen_name === 'string' && /^[A-Za-z0-9_]{1,15}$/.test(author.screen_name)
     ? author.screen_name : undefined;
+  const replies = nonNegativeInt(status.replies);
+  const likes = nonNegativeInt(status.likes);
+  const reposts = nonNegativeInt(status.reposts) ?? nonNegativeInt(status.retweets);
+  const views = nonNegativeInt(status.views);
+  const createdAt = unixSeconds(status.created_timestamp);
   return {
     text, url, sensitivity: statusSensitivity(status),
-    ...(Number.isSafeInteger(status.replies) && Number(status.replies) >= 0 ? { replies: Number(status.replies) } : {}),
+    ...(replies !== undefined ? { replies } : {}),
+    ...(likes !== undefined ? { likes } : {}),
+    ...(reposts !== undefined ? { reposts } : {}),
+    ...(views !== undefined ? { views } : {}),
+    ...(createdAt !== undefined ? { createdAt } : {}),
     language: translate && !empty && language ? languageNames.of(language) ?? language : null,
     author: {
       name: author.name.trim().slice(0, 256),
@@ -140,9 +219,17 @@ function parseStatus(value: unknown, fallbackId?: string, depth = 0, translate =
     },
     photos,
     media: media.slice(0, 10).map((item) => {
+      const type = item.type as TweetMedia['type'];
       const width = dimension(item.width), height = dimension(item.height);
-      return { type: item.type as TweetMedia['type'], url: httpsUrl(item.url)!,
-        ...(width && height ? { width, height } : {}) };
+      const duration = type === 'video' ? mediaDuration(item.duration) : undefined;
+      const thumbnailUrl = type === 'video' || type === 'gif' ? hostUrl(item.thumbnail_url, 'pbs.twimg.com') : undefined;
+      const url = type === 'video' ? selectVideoUrl(item, duration)! : httpsUrl(item.url)!;
+      return {
+        type, url,
+        ...(width && height ? { width, height } : {}),
+        ...(duration ? { duration } : {}),
+        ...(thumbnailUrl ? { thumbnailUrl } : {}),
+      };
     }),
     hasMedia: media.length > 0,
     hasVideo: media.some((item) => item.type === 'video' || item.type === 'gif'),

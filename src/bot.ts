@@ -260,18 +260,20 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     queueMicrotask(() => gatewayMembers.delete(key));
   });
   client.on(Events.MessageCreate, message => {
-    if (!accepting) return;
-    if (message.inGuild() && !message.author.bot) {
+    if (!accepting || !message.inGuild()) return;
+    const hasUrl = typeof message.content === 'string' && message.content.includes('://');
+    if (!message.author.bot) {
       seenLive?.add(message.id);
       // Catch-up only revisits channels where Linky could act on a link.
-      if (settings.catchUp && /https?:\/\//i.test(message.content) && evaluateScope({
+      if (settings.catchUp && hasUrl && /https?:\/\//i.test(message.content) && evaluateScope({
         guildId: message.guildId, channelId: message.channelId,
         threadParentId: message.channel.isThread() ? message.channel.parentId : undefined,
         serverEnabled: servers.get(message.guildId), preferences: servers.getPreferences(message.guildId),
         operatorChannelIds: settings.channelIds, operatorServerIds: settings.serverIds,
       }).enabled) checkpoint.observe(message.channelId);
     }
-    const gatewayMember = message.inGuild() && gatewayMembers.delete(`${message.guildId}:${message.author.id}:${message.id}`);
+    const gatewayMember = gatewayMembers.delete(`${message.guildId}:${message.author.id}:${message.id}`);
+    if (!hasUrl) return;
     void work.track(repost(message, { gatewayMember }));
   });
   client.on(Events.GuildDelete, guild => {

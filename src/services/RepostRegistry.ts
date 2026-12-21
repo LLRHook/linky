@@ -117,7 +117,13 @@ function changed(before: SourceMessage, after: SourceMessage, record: RepostReco
 /** Durable ownership and retry intents; never stores message text or API data. */
 export class RepostRegistry {
   private journal: Journal = { records: [], remove: [], refresh: [] };
+  private bySource = new Map<string, RepostRecord>();
+  private byReplacement = new Map<string, RepostRecord>();
+  private removeSet = new Set<string>();
+  private refreshSet = new Set<string>();
+  private lastJournalJson = '{"records":[],"remove":[],"refresh":[]}\n';
   private permissionFailures: Record<string, number> = {};
+  private lastFailuresJson = '{}\n';
   private pending: Promise<unknown> = Promise.resolve();
   private sources = new Map<string, Promise<unknown>>();
   // Bounded hashes recognize only the exact flag transition we requested, including delayed duplicate events.
@@ -154,33 +160,51 @@ export class RepostRegistry {
       throw new Error('Invalid repost ownership records.');
     }
     this.journal = data;
+    this.rebuildIndexes();
+    this.lastJournalJson = JSON.stringify(this.journal) + '\n';
     // Permission observations are expendable and live outside the ownership journal.
     try {
       const observations: unknown = JSON.parse(readFileSync(this.permissionPath, 'utf8'));
       if (observations && typeof observations === 'object' && !Array.isArray(observations) &&
         Object.keys(observations).length <= CAPACITY && Object.entries(observations).every(([id, since]) =>
           DISCORD_ID.test(id) && Number.isSafeInteger(since) && typeof since === 'number' && since >= 0)) {
-        const ids = new Set(data.records.map(record => record.replacementId));
-        this.permissionFailures = Object.fromEntries(Object.entries(observations).filter(([id]) => ids.has(id)));
+        this.permissionFailures = Object.fromEntries(Object.entries(observations).filter(([id]) => this.byReplacement.has(id)));
+        this.lastFailuresJson = JSON.stringify(this.permissionFailures) + '\n';
       }
     } catch { /* Missing, unreadable or malformed observations must never block ownership loading. */ }
   }
 
+  private rebuildIndexes(): void {
+    this.bySource = new Map(this.journal.records.map(record => [record.sourceId, record]));
+    this.byReplacement = new Map(this.journal.records.map(record => [record.replacementId, record]));
+    this.removeSet = new Set(this.journal.remove);
+    this.refreshSet = new Set(this.journal.refresh);
+  }
+
   private async change<T>(update: (next: Journal, failures: Record<string, number>) => T): Promise<T> {
     const operation = this.pending.then(async () => {
-      const next: Journal = { records: this.journal.records.map(r => ({ ...r })), remove: [...this.journal.remove], refresh: [...this.journal.refresh] };
+      // Callers replace modified record objects rather than mutating them in place, avoiding O(N) deep clones.
+      const next: Journal = { records: [...this.journal.records], remove: [...this.journal.remove], refresh: [...this.journal.refresh] };
       const failures = { ...this.permissionFailures };
       const result = update(next, failures);
-      const ids = new Set(next.records.map(record => record.replacementId));
-      for (const id of Object.keys(failures)) if (!ids.has(id)) delete failures[id];
+      const failureKeys = Object.keys(failures);
+      if (failureKeys.length) {
+        const ids = new Set(next.records.map(record => record.replacementId));
+        for (const id of failureKeys) if (!ids.has(id)) delete failures[id];
+      }
       // A failed observation write must prevent retirement. If the journal write then fails, ownership stays intact;
       // a restart may lose only observation history and conservatively start another grace period.
-      if (JSON.stringify(failures) !== JSON.stringify(this.permissionFailures)) {
-        await (this.options.write ?? atomicWrite)(this.permissionPath, JSON.stringify(failures) + '\n');
+      const failuresJson = Object.keys(failures).length ? JSON.stringify(failures) + '\n' : '{}\n';
+      if (failuresJson !== this.lastFailuresJson) {
+        await (this.options.write ?? atomicWrite)(this.permissionPath, failuresJson);
+        this.lastFailuresJson = failuresJson;
       }
-      if (JSON.stringify(next) !== JSON.stringify(this.journal)) {
-        await (this.options.write ?? atomicWrite)(this.path, JSON.stringify(next) + '\n');
+      const nextJson = JSON.stringify(next) + '\n';
+      if (nextJson !== this.lastJournalJson) {
+        await (this.options.write ?? atomicWrite)(this.path, nextJson);
         this.journal = next;
+        this.rebuildIndexes();
+        this.lastJournalJson = nextJson;
       }
       this.permissionFailures = failures;
       return result;
@@ -210,34 +234,38 @@ export class RepostRegistry {
   }
 
   private prune(next: Journal): void {
+    const cutoff = this.now() - REPOST_RETENTION_MS;
+    const protectedIds = new Set([...next.remove, ...next.refresh]);
+    let pruned = false;
+    const kept: RepostRecord[] = [];
     for (const record of next.records) {
-      if (createdAt(record.replacementId) + REPOST_RETENTION_MS <= this.now() &&
-        !next.remove.includes(record.replacementId) && !next.refresh.includes(record.replacementId)) this.drop(next, record.replacementId);
+      if (createdAt(record.replacementId) <= cutoff && !protectedIds.has(record.replacementId)) pruned = true;
+      else kept.push(record);
     }
+    if (pruned) next.records = kept;
   }
 
   findBySource(sourceId: string): RepostRecord | undefined {
-    const record = this.journal.records.find(r => r.sourceId === sourceId);
+    const record = this.bySource.get(sourceId);
     return record && { ...record };
   }
 
   findByReplacement(replacementId: string): RepostRecord | undefined {
-    const record = this.journal.records.find(r => r.replacementId === replacementId);
+    const record = this.byReplacement.get(replacementId);
     return record && { ...record };
   }
 
   /** Pending deletion is no longer eligible for controls that create related resources. */
   isActive(replacementId: string): boolean {
-    return Boolean(this.findByReplacement(replacementId)) && !this.journal.remove.includes(replacementId);
+    return this.byReplacement.has(replacementId) && !this.removeSet.has(replacementId);
   }
 
   async suppressSourceEmbeds(source: SourceMessage & { suppressEmbeds(suppress: boolean): Promise<unknown> }, replacementId: string): Promise<boolean> {
     const record = this.findByReplacement(replacementId);
     if (!record || record.mode !== 'reply' || !sameSource(record, source) || source.author?.id !== record.authorId ||
-      !this.isActive(replacementId) || this.sources.has(source.id) || this.journal.refresh.includes(replacementId) ||
+      !this.isActive(replacementId) || this.sources.has(source.id) || this.refreshSet.has(replacementId) ||
       source.partial || typeof source.content !== 'string' || !source.flags || source.flags.bitfield & MessageFlags.SuppressEmbeds) return false;
-    const retained = new Set(this.journal.records.map(entry => entry.replacementId));
-    for (const [id, entry] of this.embedSuppressions) if (!retained.has(entry.replacementId)) this.embedSuppressions.delete(id);
+    for (const [id, entry] of this.embedSuppressions) if (!this.byReplacement.has(entry.replacementId)) this.embedSuppressions.delete(id);
     if (this.embedSuppressions.size >= CAPACITY) return false;
     this.embedSuppressions.set(source.id, { replacementId, before: suppressionFingerprint(source),
       after: suppressionFingerprint(source, source.flags.bitfield | MessageFlags.SuppressEmbeds) });
@@ -260,8 +288,10 @@ export class RepostRegistry {
 
   private markSourceEmbedsSuppressed(replacementId: string): Promise<void> {
     return this.change(next => {
-      const record = next.records.find(r => r.replacementId === replacementId);
-      if (record?.mode === 'reply') record.sourceEmbedsSuppressed = true;
+      const index = next.records.findIndex(r => r.replacementId === replacementId);
+      if (index !== -1 && next.records[index].mode === 'reply') {
+        next.records[index] = { ...next.records[index], sourceEmbedsSuppressed: true };
+      }
     });
   }
 
@@ -278,14 +308,15 @@ export class RepostRegistry {
     try {
       return await this.change(next => {
         this.prune(next);
-        const existing = next.records.find(r => r.sourceId === copy.sourceId || r.replacementId === copy.replacementId);
+        const existingIndex = next.records.findIndex(r => r.sourceId === copy.sourceId || r.replacementId === copy.replacementId);
+        const existing = existingIndex !== -1 ? next.records[existingIndex] : undefined;
         if (existing) {
           if (FIELDS.every(key => existing[key as keyof RepostRecord] === copy[key as keyof RepostRecord])) return true;
           if (existing.sourceId === copy.sourceId && existing.replacementId === copy.replacementId &&
             existing.guildId === copy.guildId && existing.channelId === copy.channelId && existing.authorId === copy.authorId &&
             existing.mode === 'replace' && copy.mode === 'reply' &&
             !next.refresh.includes(existing.replacementId) && !next.remove.includes(existing.replacementId)) {
-            existing.mode = 'reply';
+            next.records[existingIndex] = { ...existing, mode: 'reply' };
             return true;
           }
           if (existing.sourceId !== copy.sourceId || existing.replacementId === copy.replacementId ||
@@ -511,8 +542,8 @@ export class RepostRegistry {
     const operation = (async () => {
       await this.change(next => this.prune(next));
       const records = this.journal.records;
-      const pending = records.filter(r => this.journal.remove.includes(r.replacementId) || this.journal.refresh.includes(r.replacementId));
-      const ordinary = records.filter(r => r.mode === 'reply' && !pending.includes(r));
+      const pending = records.filter(r => this.removeSet.has(r.replacementId) || this.refreshSet.has(r.replacementId));
+      const ordinary = records.filter(r => r.mode === 'reply' && !this.removeSet.has(r.replacementId) && !this.refreshSet.has(r.replacementId));
       const take = (entries: RepostRecord[], offset: number, count: number) =>
         Array.from({ length: Math.min(entries.length, count) }, (_, i) => entries[(offset + i) % entries.length]);
       const retries = take(pending, this.pendingCursor, ordinary.length ? 50 : 100);
