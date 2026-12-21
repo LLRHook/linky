@@ -530,3 +530,38 @@ test('selects proxy-sized H.264 MP4 renditions for long and HLS-primary X videos
   );
   assert.deepEqual(sensitive, { post: null, translation: null, sensitivity: 'sensitive' });
 });
+
+test('parses X engagement stats and created_timestamp while ignoring malformed values', async () => {
+  const full = await fetchTweetStatus('20', { translate: false }, jsonFetch(payload({
+    lang: 'en', text: 'Stats post', translation: null,
+    likes: 166_404, reposts: 9_015, replies: 315, views: 3_206_720, created_timestamp: 1_795_343_622,
+  })));
+  assert.equal(full.post?.likes, 166_404);
+  assert.equal(full.post?.reposts, 9_015);
+  assert.equal(full.post?.replies, 315);
+  assert.equal(full.post?.views, 3_206_720);
+  assert.equal(full.post?.createdAt, 1_795_343_622);
+
+  // Zero counts and legacy `retweets` fallback are preserved.
+  const legacyZero = await fetchTweetStatus('20', { translate: false }, jsonFetch(payload({
+    lang: 'en', text: 'Brand new post', translation: null,
+    likes: 0, retweets: 0, replies: 0, views: null,
+  })));
+  assert.equal(legacyZero.post?.likes, 0);
+  assert.equal(legacyZero.post?.reposts, 0);
+  assert.equal(legacyZero.post?.replies, 0);
+  assert.equal(legacyZero.post?.views, undefined);
+  assert.equal(legacyZero.post?.createdAt, undefined);
+
+  // Negative, fractional, string or millisecond timestamps are dropped without failing the post.
+  const malformed = await fetchTweetStatus('20', { translate: false }, jsonFetch(payload({
+    lang: 'en', text: 'Malformed stats', translation: null,
+    likes: -1, reposts: 1.5, replies: '10', views: Number.NaN, created_timestamp: 1_795_343_622_000,
+  })));
+  assert.equal(malformed.post?.text, 'Malformed stats');
+  assert.equal(malformed.post?.likes, undefined);
+  assert.equal(malformed.post?.reposts, undefined);
+  assert.equal(malformed.post?.replies, undefined);
+  assert.equal(malformed.post?.views, undefined);
+  assert.equal(malformed.post?.createdAt, undefined);
+});

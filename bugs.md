@@ -80,3 +80,20 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** fixed-pending-migration
 - **Fix:** Parsed FxTwitter video duration and pbs.twimg.com thumbnail_url in TweetTranslation.ts and selected proxy-sized H.264 MP4 renditions from item.formats for long (>90 s) or HLS-primary X videos (keeping 1080p for short clips); added panelMediaFailed and WatchMessageMedia fast-fail on Discord loading_state 3; added honest pbs.twimg.com poster-thumbnail Components V2 fallback blocks with formatted duration and Original post link in TweetPanel.ts, SocialLinkService.ts, fix.ts, and fixMedia.ts when long (>=3 min) or HLS-only X videos cannot play inline.
 - **Docs:** none
+
+### [BUG-1797824210] X post blocks and translated embeds omit tweet engagement stats
+- [x] **Severity:** med
+- **Area:** previews, x
+- **File(s):** src/services/TweetTranslation.ts, src/services/TweetPanel.ts, src/services/TweetPresentation.ts
+- **Observation:** Single X media posts rendered as Components V2 post blocks and translated text-only X embeds do not display tweet engagement counts (likes, reposts, replies, views) or post date, even though api.fxtwitter.com already returns them on every status lookup. Previously native fixupx.com embed footers displayed those stats.
+- **Expected:** Parse likes, reposts, replies, views and created_timestamp from FxTwitter status payloads and show a compact stats footer line on X Components V2 post blocks (including poster fallbacks) and translated text-only X embeds without breaking character limits or hand-built statless posts.
+- **Req:** CORE-FR-008
+- **Depends on:** none
+- **Repro / Notes:** Reported by user after X media posts switched to Components V2 post blocks; verified live api.fxtwitter.com/2/status/2124451245704261749 returns likes, reposts, replies, views and created_timestamp.
+- **Found by:** user
+- **Class:** usability
+- **Bump:** patch
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Parsed non-negative likes, reposts/retweets, replies, views and created_timestamp from FxTwitter in TweetTranslation.ts; added compact formatTweetStatCounts/formatTweetStats subtext footers (e.g. likes, reposts, replies, views and Discord date) to X Components V2 post blocks and poster fallbacks in TweetPanel.ts and to translated text-only X embeds in TweetPresentation.ts, dropping optional stats cleanly when near Discord's character limits.
+- **Docs:** none
