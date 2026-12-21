@@ -1,7 +1,7 @@
 import { AttachmentBuilder, type APIEmbed } from 'discord.js';
 import type { TweetLookup, TweetMedia, TweetTranslation } from './TweetTranslation';
 import { tweetSensitivity } from './TweetTranslation';
-import { tweetPanelMedia } from './TweetPanel';
+import { formatTweetStatCounts, tweetPanelMedia } from './TweetPanel';
 import type { RewritePlatform } from './LinkConfiguration';
 import { escapeAuthorText } from './MaskedLink';
 import { mapLinks, visibleLink } from './LinkTokens';
@@ -48,6 +48,7 @@ function splitDescription(text: string, limit = 4_096): string[] | undefined {
 export function translationEmbeds(tweet: TweetTranslation, sourceUrl: string): APIEmbed[] | undefined {
   if (tweetSensitivity(tweet) === 'sensitive') return undefined;
   const embeds: APIEmbed[] = [];
+  let outerLast: APIEmbed | undefined;
   for (const [partIndex, part] of tweetParts(tweet).entries()) {
     const chunks = splitDescription(part.text);
     if (!chunks) return undefined;
@@ -55,23 +56,35 @@ export function translationEmbeds(tweet: TweetTranslation, sourceUrl: string): A
     if (!chunks.length && part.photos.length) chunks.push('');
     const url = partIndex ? part.url! : sourceUrl;
     const label = languageLabel(part);
+    const stats = partIndex === 0 ? formatTweetStatCounts(part) : null;
+    const date = partIndex === 0 && part.createdAt !== undefined ? new Date(part.createdAt * 1000).toISOString() : undefined;
     for (const [index, description] of chunks.entries()) {
       const continuation = new URL(url);
       continuation.hash = `translation-${index + 1}`;
-      embeds.push({
+      const isLast = index === chunks.length - 1;
+      const footerText = isLast ? [label, stats].filter(Boolean).join(' · ') : '';
+      const embed: APIEmbed = {
         url: index ? continuation.href : url, ...(description ? { description } : {}), color: 0x637dff,
         ...(index === 0 ? {
           author: { ...part.author, name: `${partIndex ? 'Quoted: ' : ''}${part.author.name}`.slice(0, 256) },
           ...(part.photos[0] ? { image: { url: part.photos[0] } } : {}),
         } : {}),
-        ...(label && index === chunks.length - 1 ? { footer: { text: label } } : {}),
-      });
+        ...(footerText ? { footer: { text: footerText } } : {}),
+        ...(isLast && date ? { timestamp: date } : {}),
+      };
+      embeds.push(embed);
+      if (partIndex === 0 && isLast) outerLast = embed;
     }
     for (const photo of part.photos.slice(1)) embeds.push({ url, image: { url: photo } });
   }
-  const length = embeds.reduce((total, embed) => total + (embed.description?.length ?? 0) +
+  const totalLength = () => embeds.reduce((total, embed) => total + (embed.description?.length ?? 0) +
     (embed.author?.name.length ?? 0) + (embed.footer?.text.length ?? 0), 0);
-  return embeds.length <= 10 && length <= 6_000 ? embeds : undefined;
+  if (totalLength() > 6_000 && outerLast?.footer) {
+    const outerLabel = languageLabel(tweet);
+    if (outerLabel) outerLast.footer = { text: outerLabel };
+    else delete outerLast.footer;
+  }
+  return embeds.length <= 10 && totalLength() <= 6_000 ? embeds : undefined;
 }
 
 function translationAttachment(tweets: TweetTranslation[]): AttachmentBuilder {
