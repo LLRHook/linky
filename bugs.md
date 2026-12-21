@@ -22,7 +22,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** docs/discord-verification.md
 
 ### [BUG-1796678003] Unresolved mobile shares can create permission diagnostics before resolution
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** diagnostics, mobile-shares
 - **File(s):** src/services/SocialLinkService.ts
 - **Observation:** R3b N1 also observed that an unresolved Reddit, Instagram or Facebook mobile share in a restricted Replace channel records a permission failure and warning before resolution; in a normal channel it begins and then discards a diagnostic attempt. The archive platform label is repaired separately.
@@ -33,7 +33,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** build
 - **Class:** observability
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Deferred automatic delivery diagnostic start in SocialLinkService.ts for share-only candidates (excluding concrete Reddit redd.it and m.reddit.com/comments aliases via hasDirectMobileLinks) until mobile share normalization produces concrete work, skipping unresolved share-only messages quietly in normal and restricted channels without moving sensitive X checks behind resolution or weakening permission/concurrency/sourceVersion/abort guards.
+- **Docs:** none
 
 ### [BUG-1797348689] TikTok previews time out at 8 seconds while slow video platforms allow 10 seconds
 - [x] **Severity:** med
