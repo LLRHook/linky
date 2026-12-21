@@ -448,6 +448,26 @@ test('actionable links alongside mobile shares retain permission diagnostics wit
   assert(!f.events.includes('delete original'));
 });
 
+test('concrete Reddit mobile aliases retain permission diagnostics in restricted channels without resolution', async t => {
+  for (const link of [
+    'https://redd.it/abc123',
+    'https://m.reddit.com/r/public/comments/abc123/title/',
+  ]) {
+    const f = fixture(), d = await recordedDiagnostics(t);
+    f.source.content = link;
+    f.permissions.remove(PermissionFlagsBits.Administrator, PermissionFlagsBits.ManageMessages);
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+      diagnostics: d.diagnostics, normalizeMobileLinks: forbid('permission denial must prevent resolution'),
+    })(f.source as unknown as Message);
+    await d.diagnostics.flush();
+    assert.equal(d.begin.mock.callCount(), 1, link);
+    assert.deepEqual(d.archived.map(value => [((value as DeliveryRecord).platform), ((value as DeliveryRecord).outcome)]), [['reddit', 'permission']], link);
+    assert.match(JSON.stringify(f.logs), /missing channel permissions/, link);
+    assert.deepEqual(f.sent, []);
+    assert(!f.events.includes('delete original'));
+  }
+});
+
 test('sensitive X alongside a mobile share blocks resolution before any publication', async () => {
   const f = fixture();
   f.source.content += ' https://www.instagram.com/share/Share123';

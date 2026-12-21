@@ -48,7 +48,7 @@ import type { EromeAlbumSessions } from './EromeAlbumSessions';
 import { REWRITE_PLATFORMS, type RewritePlatform } from './LinkConfiguration';
 import { formatLinkRepost, repostControls } from './RepostPresentation';
 import { sourceMentionUsers } from './SourceMentions';
-import { hasMobileShareLinks, type MobileShareLinkNormalizer } from './MobileShareLinks';
+import { hasDirectMobileLinks, hasMobileShareLinks, type MobileShareLinkNormalizer } from './MobileShareLinks';
 import { type ArticleLookup } from './ArticlePreview';
 import { ARTICLE_MIXED_GUIDANCE, findAuthoredLinks, articleAttachments, articleEmbeds, fitArticleFiles, hasMixedArticleLinks,
   articleVideoComponents, isArticleVideo, messageHasArticleVideo, prepareArticlePosts } from './ArticlePosts';
@@ -179,7 +179,8 @@ export function createLinkRepostHandler(
       const communityLinks = activePlatforms.includes('youtube') ? findYouTubeCommunityLinks(inputContent, 6) : [];
       const articleLinks = lookupArticle ? findAuthoredLinks(inputContent, activePlatforms) : [];
       if (articleLinks.length > 3) return;
-      const immediateWork = rewritten !== inputContent || Boolean(youtubeLinks.length || communityLinks.length || articleLinks.length || eromeSource);
+      const immediateWork = rewritten !== inputContent || Boolean(youtubeLinks.length || communityLinks.length || articleLinks.length || eromeSource) ||
+        hasDirectMobileLinks(inputContent, activePlatforms);
       if (!immediateWork &&
           !hasMobileShareLinks(inputContent, activePlatforms)) return;
       if (!mixedCommunity && (communityLinks.length > 5 || communityLinks.length && !lookupYouTubeCommunity)) return;

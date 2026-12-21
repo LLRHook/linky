@@ -35,7 +35,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Bump:** patch
 - **Assignee:** Victor Ivanov
 - **Status:** fixed-pending-migration
-- **Fix:** Defer share-only diagnostics until normalization produces actionable work; silently retain permission-denied share-only sources without resolution while preserving concrete-link warnings, sensitive-X ordering and concurrency/cancellation guards. Regression and mutation checks cover both channel modes, mixed links, resolved platform labels and stale work.
+- **Fix:** Deferred automatic delivery diagnostic start in SocialLinkService.ts for share-only candidates (excluding concrete Reddit redd.it and m.reddit.com/comments aliases via hasDirectMobileLinks) until mobile share normalization produces concrete work, skipping unresolved share-only messages quietly in normal and restricted channels without moving sensitive X checks behind resolution or weakening permission/concurrency/sourceVersion/abort guards.
 - **Docs:** none
 
 ### [BUG-1797348689] TikTok previews time out at 8 seconds while slow video platforms allow 10 seconds
