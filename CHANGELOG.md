@@ -18,11 +18,20 @@ Git history and pull requests, not here.
 
 ### Verified
 
+- 2026-12-21 V&V pass on local Node v26.13.0 plus exact-SHA CI and Hostinger production checks, SHA d8821de: TypeScript 1981 passed; ESM 104 passed, 9 container-only skips; deploy 27 checks; container runtime & Trivy ci-green via CI #50754656067 (7/7 jobs success including Secret scan, Dependency audit, Build Node 22/24/26, Production container, CI gate); evidence ran 3 rows locally, ci 4 (#50754656067), carried 0; batch BUG-1797348689, BUG-1797348690, BUG-1797365999, BUG-1797824210, BUG-1796285529, BUG-1796678003; Deploy #50754938843 success; Hostinger live container verified on d8821de (running, restarts=0, user=node, readonly=true, capDrop=[ALL], no-new-privileges:true, Logged in as Linky#0805, Serving 100 guild(s)); Stage 3.14 archive (`2026-12-21.jsonl`, 48 records) showed 41 confirmed (X 23, Instagram 12, TikTok 5, Reddit 1), 7 unavailable articles, and 0 timeout/discord/metadata-unconfirmed failures; Stage 3 interactive Discord client walkthrough, Stage 3.13 bot-network provider rerun, local fresh Docker build/D3 restore, and live Stage 4.6 container restart were not run in this automated pass; gui n/a. Counts grew by 21 TypeScript tests since fa89947 (preview-watcher +3, social-links +7, delivery-diagnostics +1, repost-registry +1, tweet-translation +2, tweet-panel +7); ESM (113) and deploy (27) counts unchanged; no tests retired. Docs-only BUG-1796285529 verified by direct inspection, L1 external check (7/7) and R1 cold review replay.
+
 ### Added
 
 ### Changed
 
 ### Fixed
+
+- [BUG-1797348689] TikTok previews time out at 8 seconds while slow video platforms allow 10 seconds (Req: CORE-FR-008) [patch]
+- [BUG-1797348690] Plain-message hot path, full-file JSON rewrites and sequential post-confirm I/O add avoidable runtime overhead (Req: CORE-NFR-004) [patch]
+- [BUG-1797365999] Long X videos fail preview delivery when default 1080p MP4 exceeds Discord media-proxy limits (Req: CORE-FR-008) [patch]
+- [BUG-1797824210] X post blocks and translated embeds omit tweet engagement stats (Req: CORE-FR-008) [patch]
+- [BUG-1796285529] Discord verification page still reports the fixed privacy-policy gaps as open [patch]
+- [BUG-1796678003] Unresolved mobile shares can create permission diagnostics before resolution (Req: FEAT-1796648647) [patch]
 
 ### Removed
 
