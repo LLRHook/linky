@@ -12,9 +12,9 @@ import { Client, ChannelType, ComponentType, Events, MessageFlags, PermissionFla
 import { execute } from '../src/commands/fix';
 import type { Config } from '../src/config';
 import { createLinkRepostHandler } from '../src/services/SocialLinkService';
-import { formatVideoDuration, panelLead, tweetPanelComponents, tweetPanelMedia, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed, MEDIA_PROBE_TIMEOUT } from '../src/services/TweetPanel';
+import { formatTweetStatCounts, formatTweetStats, formatVideoDuration, panelLead, tweetPanelComponents, tweetPanelMedia, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed, MEDIA_PROBE_TIMEOUT } from '../src/services/TweetPanel';
 import type { ExpectedPreview, PreviewResult } from '../src/services/PreviewRecovery';
-import { tweetPostPanel } from '../src/services/TweetPresentation';
+import { translationEmbeds, tweetPostPanel } from '../src/services/TweetPresentation';
 import type { TweetLookup, TweetMedia, TweetTranslation } from '../src/services/TweetTranslation';
 import { botMessage, commandInteraction, createForbidden, repostSource, sendableChannel, type InteractionEvent } from './support/discord';
 
@@ -899,4 +899,63 @@ test('refetch returning loading_state 3 aborts media probe verification immediat
   assert(performance.now() - started < 2_000, 'refetch loading_state 3 aborts immediately without sleeping 10 s');
   assert.deepEqual(proxy.requests, [], 'no HEAD probe is sent once refetch reports loading_state 3');
   assert.match(JSON.stringify(f.edits.at(-1)), /Video \(44:00\) could not play inline in Discord/);
+});
+
+test('tweet blocks, poster fallbacks and translated embeds display compact engagement stats while respecting text limits', async () => {
+  const withStats: TweetTranslation = {
+    ...PHOTO_POST,
+    likes: 166_404, reposts: 9_015, replies: 315, views: 3_206_720, createdAt: 1_795_343_622,
+  };
+  assert.equal(formatTweetStatCounts(withStats), '166.4K likes · 9K reposts · 315 replies · 3.2M views');
+  assert.equal(formatTweetStats(withStats), '-# 166.4K likes · 9K reposts · 315 replies · 3.2M views · <t:1795343622:d>');
+  assert.equal(formatTweetStats({ ...PHOTO_POST, likes: 1, reposts: 1, replies: 1, views: 1 }),
+    '-# 1 like · 1 repost · 1 reply · 1 view');
+  assert.equal(formatTweetStats({ ...PHOTO_POST, likes: 0, reposts: 0, replies: 0 }),
+    '-# 0 likes · 0 reposts · 0 replies');
+  assert.equal(formatTweetStats(PHOTO_POST), null);
+
+  // Normal V2 block includes the stats footer after the gallery.
+  const block = tweetPanelComponents(withStats, '') as unknown as Component[];
+  assert(block);
+  assert.deepEqual(block[0].components!.at(-1), {
+    type: ComponentType.TextDisplay,
+    content: '-# 166.4K likes · 9K reposts · 315 replies · 3.2M views · <t:1795343622:d>',
+  });
+
+  // Poster fallback block includes the stats footer too.
+  const longWithStats: TweetTranslation = {
+    ...LONG_TWEET, likes: 4_200, reposts: 120, replies: 18, createdAt: 1_795_343_622,
+  };
+  const poster = tweetPanelPosterFallback(longWithStats, '');
+  assert(poster);
+  assert.deepEqual((poster.components[0] as unknown as Component).components!.at(-1), {
+    type: ComponentType.TextDisplay,
+    content: '-# 4.2K likes · 120 reposts · 18 replies · <t:1795343622:d>',
+  });
+
+  // Near the 4,000-character Components V2 ceiling, optional stats are dropped instead of rejecting the block.
+  const tightText = 'a'.repeat(3_900);
+  const tightBlock = tweetPanelComponents({ ...withStats, text: tightText }, '');
+  assert(tightBlock);
+  assert.doesNotMatch(JSON.stringify(tightBlock), /166\.4K likes/);
+
+  // Translated text-only embed puts engagement counts in footer and createdAt in timestamp.
+  const translatedWithStats: TweetTranslation = {
+    ...TRANSLATED_PHOTO, photos: [], media: [], hasMedia: false,
+    likes: 166_404, reposts: 9_015, replies: 315, views: 3_206_720, createdAt: 1_795_343_622,
+  };
+  const embeds = translationEmbeds(translatedWithStats, SOURCE);
+  assert(embeds && embeds.length === 1);
+  assert.equal(embeds[0].footer?.text, 'Translated from Japanese · 166.4K likes · 9K reposts · 315 replies · 3.2M views');
+  assert.equal(embeds[0].timestamp, new Date(1_795_343_622 * 1000).toISOString());
+
+  // Near the 6,000-character embed ceiling, optional stats drop cleanly while keeping the translation label.
+  const nearEmbedLimit = translationEmbeds({ ...translatedWithStats, text: 'b'.repeat(5_965) }, SOURCE);
+  assert(nearEmbedLimit);
+  assert.equal(nearEmbedLimit.at(-1)?.footer?.text, 'Translated from Japanese');
+
+  // End-to-end automatic delivery retains the stats footer through the final controls edit.
+  const f = automatic({ translate: false, lookup: async () => withStats });
+  await f.run();
+  assert.match(JSON.stringify(f.edits.at(-1)), /166\.4K likes · 9K reposts · 315 replies · 3\.2M views · <t:1795343622:d>/);
 });
