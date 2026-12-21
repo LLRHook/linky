@@ -19,7 +19,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** open
 
 ### [BUG-1796678003] Unresolved mobile shares can create permission diagnostics before resolution
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** diagnostics, mobile-shares
 - **File(s):** src/services/SocialLinkService.ts
 - **Observation:** R3b N1 also observed that an unresolved Reddit, Instagram or Facebook mobile share in a restricted Replace channel records a permission failure and warning before resolution; in a normal channel it begins and then discards a diagnostic attempt. The archive platform label is repaired separately.
@@ -30,7 +30,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** build
 - **Class:** observability
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Defer share-only diagnostics until normalization produces actionable work; silently retain permission-denied share-only sources without resolution while preserving concrete-link warnings, sensitive-X ordering and concurrency/cancellation guards. Regression and mutation checks cover both channel modes, mixed links, resolved platform labels and stale work.
+- **Docs:** none
 
 ### [BUG-1797348689] TikTok previews time out at 8 seconds while slow video platforms allow 10 seconds
 - [x] **Severity:** med
