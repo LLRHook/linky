@@ -28,12 +28,22 @@ export interface TweetTranslation {
   /** Every photo, video and GIF in source order; absent from hand-built values. */
   media?: TweetMedia[];
   replies?: number;
+  likes?: number;
+  reposts?: number;
+  views?: number;
+  createdAt?: number;
   hasMedia: boolean;
   hasVideo: boolean;
 }
 
 const dimension = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= 16_384 ? value : undefined;
+
+const nonNegativeInt = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+
+const unixSeconds = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= 253_402_300_799 ? value : undefined;
 
 const mediaDuration = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 86_400 ? value : undefined;
@@ -188,9 +198,18 @@ function parseStatus(value: unknown, fallbackId?: string, depth = 0, translate =
   const icon = httpsUrl(author.avatar_url);
   const handle = typeof author.screen_name === 'string' && /^[A-Za-z0-9_]{1,15}$/.test(author.screen_name)
     ? author.screen_name : undefined;
+  const replies = nonNegativeInt(status.replies);
+  const likes = nonNegativeInt(status.likes);
+  const reposts = nonNegativeInt(status.reposts) ?? nonNegativeInt(status.retweets);
+  const views = nonNegativeInt(status.views);
+  const createdAt = unixSeconds(status.created_timestamp);
   return {
     text, url, sensitivity: statusSensitivity(status),
-    ...(Number.isSafeInteger(status.replies) && Number(status.replies) >= 0 ? { replies: Number(status.replies) } : {}),
+    ...(replies !== undefined ? { replies } : {}),
+    ...(likes !== undefined ? { likes } : {}),
+    ...(reposts !== undefined ? { reposts } : {}),
+    ...(views !== undefined ? { views } : {}),
+    ...(createdAt !== undefined ? { createdAt } : {}),
     language: translate && !empty && language ? languageNames.of(language) ?? language : null,
     author: {
       name: author.name.trim().slice(0, 256),

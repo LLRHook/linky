@@ -73,10 +73,33 @@ function partText(part: TweetTranslation, quoted: boolean): string {
   return quoted ? lines.map(line => `> ${line}`).join('\n') : lines.join('\n');
 }
 
+const compactCount = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+const statCount = (value: number, singular: string, plural: string): string =>
+  `${compactCount.format(value)} ${value === 1 ? singular : plural}`;
+
+/** Compact engagement counts for an X post (likes, reposts, replies, views), or null when none were reported. */
+export function formatTweetStatCounts(tweet: TweetTranslation): string | null {
+  const counts = [
+    tweet.likes !== undefined ? statCount(tweet.likes, 'like', 'likes') : '',
+    tweet.reposts !== undefined ? statCount(tweet.reposts, 'repost', 'reposts') : '',
+    tweet.replies !== undefined ? statCount(tweet.replies, 'reply', 'replies') : '',
+    tweet.views !== undefined ? statCount(tweet.views, 'view', 'views') : '',
+  ].filter(Boolean);
+  return counts.length ? counts.join(' · ') : null;
+}
+
+/** Subtext footer line with engagement counts and post date for a Components V2 X post block. */
+export function formatTweetStats(tweet: TweetTranslation): string | null {
+  const counts = formatTweetStatCounts(tweet);
+  const date = tweet.createdAt !== undefined ? `<t:${tweet.createdAt}:d>` : '';
+  const parts = [counts ?? '', date].filter(Boolean);
+  return parts.length ? `-# ${parts.join(' · ')}` : null;
+}
+
 /**
  * One post as a single Components V2 block: an optional lead line (the sharer credit), then a container holding the
- * author, the post text, each quoted post's text (translated parts labelled) and every photo or video. Null when the
- * media cannot be shown from X's hosts or the text does not fit.
+ * author, the post text, each quoted post's text (translated parts labelled), every photo or video, and engagement stats.
+ * Null when the media cannot be shown from X's hosts or the text does not fit.
  */
 export function tweetPanelComponents(tweet: TweetTranslation, lead: string,
   controls: APIMessageTopLevelComponent[] = []): APIMessageTopLevelComponent[] | null {
@@ -85,7 +108,10 @@ export function tweetPanelComponents(tweet: TweetTranslation, lead: string,
   const [post, ...quotes] = parts(tweet);
   const body = partText(post, false);
   const quoted = quotes.map(part => partText(part, true));
-  if (lead.length + body.length + quoted.reduce((total, text) => total + text.length, 0) > MAX_COMPONENT_TEXT) return null;
+  const coreLength = lead.length + body.length + quoted.reduce((total, text) => total + text.length, 0);
+  if (coreLength > MAX_COMPONENT_TEXT) return null;
+  const rawStats = formatTweetStats(post);
+  const stats = rawStats && coreLength + rawStats.length <= MAX_COMPONENT_TEXT ? rawStats : null;
   const text = { type: ComponentType.TextDisplay as const, content: body };
   const icon = post.author.icon_url && onHost(post.author.icon_url, 'pbs.twimg.com') ? post.author.icon_url : undefined;
   return [
@@ -96,6 +122,7 @@ export function tweetPanelComponents(tweet: TweetTranslation, lead: string,
       ...quoted.map(content => ({ type: ComponentType.TextDisplay as const, content })),
       { type: ComponentType.MediaGallery, items: media.map(item => ({ media: { url: item.url },
         description: item.type === 'photo' ? 'Photo from the post.' : 'Video from the post.' })) },
+      ...(stats ? [{ type: ComponentType.TextDisplay as const, content: stats }] : []),
     ] },
     ...controls,
   ];
@@ -172,9 +199,12 @@ export function tweetPanelPosterFallback(
   const [post, ...quotes] = allParts;
   const body = partText(post, false);
   const quoted = quotes.map(part => partText(part, true));
-  if (lead.length + body.length + quoted.reduce((total, text) => total + text.length, 0) + note.length > MAX_COMPONENT_TEXT) {
+  const coreLength = lead.length + body.length + quoted.reduce((total, text) => total + text.length, 0) + note.length;
+  if (coreLength > MAX_COMPONENT_TEXT) {
     return null;
   }
+  const rawStats = formatTweetStats(post);
+  const stats = rawStats && coreLength + rawStats.length <= MAX_COMPONENT_TEXT ? rawStats : null;
   const text = { type: ComponentType.TextDisplay as const, content: body };
   const icon = post.author.icon_url && onHost(post.author.icon_url, 'pbs.twimg.com') ? post.author.icon_url : undefined;
   return {
@@ -195,6 +225,7 @@ export function tweetPanelPosterFallback(
             type: ComponentType.MediaGallery,
             items: gallery.map(entry => ({ media: { url: entry.item.url }, description: entry.description })),
           },
+          ...(stats ? [{ type: ComponentType.TextDisplay as const, content: stats }] : []),
         ],
       },
       ...controls,
