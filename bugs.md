@@ -5,7 +5,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 ## Open
 
 ### [BUG-1796285529] Discord verification page still reports the fixed privacy-policy gaps as open
-- [ ] **Severity:** low
+- [x] **Severity:** low
 - **Area:** docs
 - **File(s):** docs/discord-verification.md
 - **Observation:** The 'Privacy policy gaps (30 November 2026)' section (lines 47-53) and the Linky's position table row 'Privacy policy' (line 18) still say the public policy omits reposts-permission.json, the /prompt integration and the Erome channel preference, filed as BUG-1796076300. That bug was fixed in linky-web PR 70 (0b30af1), verified live on 2026-12-01 and migrated by the 2026-12-03 V&V at 04bad45, so the page now contradicts the live policy.
@@ -16,7 +16,10 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Found by:** protocol
 - **Class:** docs drift
 - **Bump:** patch
-- **Status:** open
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Updated the privacy-policy position row and retained the 30 November audit as history with a dated resolution citing linky-web PR 70 (0b30af1), live verification on 2026-12-01 and v1.1.1 migration (04bad45).
+- **Docs:** docs/discord-verification.md
 
 ### [BUG-1796678003] Unresolved mobile shares can create permission diagnostics before resolution
 - [ ] **Severity:** low
