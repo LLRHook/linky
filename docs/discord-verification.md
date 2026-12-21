@@ -15,7 +15,7 @@ Prepared 30 November 2026. On that day Discord emailed the owner that Linky had 
 |---|---|---|
 | Privileged intents | Message Content only. Guilds and Guild Messages are not privileged. No Server Members or Presence intent. | `src/bot.ts` client intents |
 | Unique-user count | Unknown in the repository. Check the Bot page in the portal for a privileged-intent notice and its 90-day date. | Developer Portal |
-| Privacy policy | Published at https://linkybot.dev/privacy, reviewed 26 November 2026. The 30 November audit found three omissions (see below). | linky-web `content/privacy.md` |
+| Privacy policy | Published at https://linkybot.dev/privacy. All three omissions from the 30 November audit are resolved; verified live on 2026-12-01 (see the dated resolution below). | linky-web `content/privacy.md`, [PR 70](https://github.com/LLRHook/linky-web/pull/70) (`0b30af1`) |
 | Terms | Published at https://linkybot.dev/terms, reviewed 11 November 2026. | linky-web `content/terms.md` |
 | Support | Email and GitHub issues. The App Directory also needs a Community-enabled support server, which does not exist yet. | Terms, Privacy |
 | Erome | Disabled for the hosted bot; self-hosted only. Keep it disabled for review and listing. | `docs/product-roadmap.md` |
@@ -46,11 +46,13 @@ Discord's guide asks what the bot does with the data, why interactions cannot re
 
 ## Privacy policy gaps (30 November 2026)
 
-The public policy matched the stored-data contracts in `docs/DATA_CONTRACTS.md` except for three items, filed as BUG-1796076300:
+As of 30 November 2026, the public policy matched the stored-data contracts in `docs/DATA_CONTRACTS.md` except for three items, filed as BUG-1796076300:
 
-- `reposts-permission.json` (ENT-005) records when a registered replacement first lost permission, keyed by message ID, for a 24-hour grace period. The policy does not mention it.
-- The optional `/prompt` coding-request integration (ENT-014, [Discord coding requests](discord-prompt.md)) is not mentioned. It is off by default and limited to operator-approved servers. If any server is approved on the hosted bot, the policy must say that the request text becomes public GitHub input processed by OpenAI, and that `prompt-jobs.json` keeps server and requester IDs for 14 days after completion.
-- The saved-settings list omits the Erome channel preference (`eromeChannels`).
+- `reposts-permission.json` (ENT-005) records when a registered replacement first lost permission, keyed by message ID, for a 24-hour grace period. The policy did not mention it.
+- The optional `/prompt` coding-request integration (ENT-014, [Discord coding requests](discord-prompt.md)) was not mentioned. It is off by default and limited to operator-approved servers. The missing disclosure was that, if any server is approved on the hosted bot, the request text becomes public GitHub input processed by OpenAI, and `prompt-jobs.json` keeps server and requester IDs for 14 days after completion.
+- The saved-settings list omitted the Erome channel preference (`eromeChannels`).
+
+**Resolution (2026-12-03):** All three omissions were fixed in [linky-web PR 70](https://github.com/LLRHook/linky-web/pull/70) (`0b30af1`) and verified live on 2026-12-01. BUG-1796076300 was migrated to `CHANGELOG.md` under `v1.1.1` during the 2026-12-03 V&V (`04bad45`). The audit above is historical; none of these three omissions remains open. This policy resolution does not indicate that Discord verification has been submitted; FEAT-1796076300 remains open.
 
 ## After verification
 
