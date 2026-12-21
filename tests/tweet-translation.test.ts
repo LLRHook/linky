@@ -453,3 +453,115 @@ test('the status lookup reads at most 1 MiB of a response and keeps at most 100 
   await lookup('1', { translate: true });
   assert.equal(requested.length, 102, 'the oldest status was dropped to keep 100');
 });
+
+test('selects proxy-sized H.264 MP4 renditions for long and HLS-primary X videos while preserving short 1080p clips', async () => {
+  const formats = [
+    { url: 'https://video.twimg.com/amplify_video/1/pl/master.m3u8', container: 'm3u8' },
+    { url: 'https://video.twimg.com/amplify_video/1/vid/avc1/480x270/low.mp4', bitrate: 288_000, container: 'mp4', codec: 'h264' },
+    { url: 'https://video.twimg.com/amplify_video/1/vid/avc1/640x360/mid.mp4', bitrate: 832_000, container: 'mp4', codec: 'h264' },
+    { url: 'https://video.twimg.com/amplify_video/1/vid/avc1/1280x720/hd.mp4', bitrate: 2_176_000, container: 'mp4', codec: 'h264' },
+    { url: 'https://video.twimg.com/amplify_video/1/vid/avc1/1920x1080/full.mp4', bitrate: 10_368_000, container: 'mp4', codec: 'h264' },
+  ];
+  const thumb = 'https://pbs.twimg.com/amplify_video_thumb/1/img/poster.jpg';
+  const fetchStatus = (mediaItem: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    fetchTweetStatus('20', { translate: false }, jsonFetch(payload({
+      lang: 'en', text: 'Video post', translation: null,
+      media: { all: [mediaItem] }, ...extra,
+    })));
+
+  // 44-minute video (2640 s): 288 kbps fits the 128 MiB peak estimate (~95 MB peak, ~26 MB VBR); 832 kbps does not.
+  const long44 = await fetchStatus({
+    type: 'video', url: formats[4].url, width: 1920, height: 1080,
+    duration: 2640, thumbnail_url: thumb, formats,
+  });
+  assert.deepEqual(long44.post?.media, [{
+    type: 'video', url: formats[1].url, width: 1920, height: 1080,
+    duration: 2640, thumbnailUrl: thumb,
+  }]);
+
+  // 5-minute video (300 s): 2.176 Mbps 720p fits (81.6 MB peak <= 128 MiB), 1080p does not.
+  const fiveMin = await fetchStatus({
+    type: 'video', url: formats[4].url, duration: 300, thumbnail_url: thumb, formats,
+  });
+  assert.equal(fiveMin.post?.media?.[0].url, formats[3].url);
+
+  // 2-hour video (7638.831 s): none fits 128 MiB peak, so picks the lowest-bitrate H.264 MP4.
+  const twoHour = await fetchStatus({
+    type: 'video', url: formats[4].url, duration: 7638.831, thumbnail_url: thumb, formats,
+  });
+  assert.equal(twoHour.post?.media?.[0].url, formats[1].url);
+  assert.equal(twoHour.post?.media?.[0].duration, 7638.831);
+
+  // Short clip (<= 90 s): keeps default 1080p MP4 with zero quality downgrade.
+  const shortClip = await fetchStatus({
+    type: 'video', url: formats[4].url, duration: 45, thumbnail_url: thumb, formats,
+  });
+  assert.equal(shortClip.post?.media?.[0].url, formats[4].url);
+
+  // Primary .m3u8 with MP4 formats: upgrades to highest-bitrate MP4 when short, fitting MP4 when long.
+  const hlsShort = await fetchStatus({ type: 'video', url: formats[0].url, duration: 30, formats });
+  assert.equal(hlsShort.post?.media?.[0].url, formats[4].url);
+  const hlsLong = await fetchStatus({ type: 'video', url: formats[0].url, duration: 2640, formats });
+  assert.equal(hlsLong.post?.media?.[0].url, formats[1].url);
+
+  // Rejects off-host/port/non-H.264 formats, off-host thumbnails, and out-of-range durations.
+  const untrusted = await fetchStatus({
+    type: 'video', url: formats[4].url, duration: 2640,
+    thumbnail_url: 'https://evil.example/poster.jpg',
+    formats: [
+      { url: 'https://evil.example/low.mp4', bitrate: 100_000, container: 'mp4', codec: 'h264' },
+      { url: 'https://video.twimg.com:8443/low.mp4', bitrate: 100_000, container: 'mp4', codec: 'h264' },
+      { url: 'https://video.twimg.com/hevc.mp4', bitrate: 100_000, container: 'mp4', codec: 'hevc' },
+    ],
+  });
+  assert.equal(untrusted.post?.media?.[0].url, formats[4].url, 'untrusted formats are ignored');
+  assert.equal(untrusted.post?.media?.[0].thumbnailUrl, undefined, 'off-host thumbnails are ignored');
+
+  for (const badDuration of [0, -10, 86_401, Number.NaN, '2640']) {
+    const res = await fetchStatus({ type: 'video', url: formats[4].url, duration: badDuration, formats });
+    assert.equal(res.post?.media?.[0].duration, undefined);
+    assert.equal(res.post?.media?.[0].url, formats[4].url);
+  }
+
+  // Sensitive long video remains strictly withheld.
+  const sensitive = await fetchStatus(
+    { type: 'video', url: formats[4].url, duration: 2640, thumbnail_url: thumb, formats },
+    { possibly_sensitive: true },
+  );
+  assert.deepEqual(sensitive, { post: null, translation: null, sensitivity: 'sensitive' });
+});
+
+test('parses X engagement stats and created_timestamp while ignoring malformed values', async () => {
+  const full = await fetchTweetStatus('20', { translate: false }, jsonFetch(payload({
+    lang: 'en', text: 'Stats post', translation: null,
+    likes: 166_404, reposts: 9_015, replies: 315, views: 3_206_720, created_timestamp: 1_795_343_622,
+  })));
+  assert.equal(full.post?.likes, 166_404);
+  assert.equal(full.post?.reposts, 9_015);
+  assert.equal(full.post?.replies, 315);
+  assert.equal(full.post?.views, 3_206_720);
+  assert.equal(full.post?.createdAt, 1_795_343_622);
+
+  // Zero counts and legacy `retweets` fallback are preserved.
+  const legacyZero = await fetchTweetStatus('20', { translate: false }, jsonFetch(payload({
+    lang: 'en', text: 'Brand new post', translation: null,
+    likes: 0, retweets: 0, replies: 0, views: null,
+  })));
+  assert.equal(legacyZero.post?.likes, 0);
+  assert.equal(legacyZero.post?.reposts, 0);
+  assert.equal(legacyZero.post?.replies, 0);
+  assert.equal(legacyZero.post?.views, undefined);
+  assert.equal(legacyZero.post?.createdAt, undefined);
+
+  // Negative, fractional, string or millisecond timestamps are dropped without failing the post.
+  const malformed = await fetchTweetStatus('20', { translate: false }, jsonFetch(payload({
+    lang: 'en', text: 'Malformed stats', translation: null,
+    likes: -1, reposts: 1.5, replies: '10', views: Number.NaN, created_timestamp: 1_795_343_622_000,
+  })));
+  assert.equal(malformed.post?.text, 'Malformed stats');
+  assert.equal(malformed.post?.likes, undefined);
+  assert.equal(malformed.post?.reposts, undefined);
+  assert.equal(malformed.post?.replies, undefined);
+  assert.equal(malformed.post?.views, undefined);
+  assert.equal(malformed.post?.createdAt, undefined);
+});

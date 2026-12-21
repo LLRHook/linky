@@ -245,6 +245,7 @@ for (const [platform, original, rewritten] of [
   ['Reddit', 'https://www.reddit.com/r/example/comments/abc123/example/', 'https://vxreddit.com/r/example/comments/abc123/example/'],
   ['Facebook', 'https://www.facebook.com/reel/1060921586772217', 'https://facebed.com/reel/1060921586772217'],
   ['Twitch', 'https://clips.twitch.tv/ExampleClip', 'https://fxtwitch.seria.moe/clip/ExampleClip'],
+  ['TikTok', 'https://www.tiktok.com/@auramonster_67_69/video/7695457160653851935', 'https://tnktok.com/@auramonster_67_69/video/7695457160653851935'],
 ]) {
   test(`${platform} video metadata at nine seconds confirms without a premature reconcile`, async t => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -297,6 +298,7 @@ for (const [platform, source, url] of [
   ['X', 'https://x.com/public/status/123', 'https://fixupx.com/public/status/123'],
   ['Facebook', 'https://www.facebook.com/reel/1060921586772217', 'https://facebed.com/reel/1060921586772217'],
   ['Twitch', 'https://clips.twitch.tv/ExampleClip', 'https://fxtwitch.seria.moe/clip/ExampleClip'],
+  ['TikTok', 'https://www.tiktok.com/@auramonster_67_69/video/7695457160653851935', 'https://tnktok.com/@auramonster_67_69/video/7695457160653851935'],
 ]) for (const sendMs of [21_000, 25_999]) {
   test(`a ${sendMs} ms send still reconciles a missed ${platform} Gateway preview`, async t => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -494,16 +496,16 @@ for (const [platform, source, fixed] of [
   });
 }
 
-for (const [source, fixed] of [
-  ['https://www.instagram.com/reel/RealPost/', 'https://oginstagram.com/reel/RealPost/'],
-  ['https://www.tiktok.com/@nba/video/7111722063571782958', 'https://tnktok.com/@nba/video/7111722063571782958'],
-]) {
-  test(`${source} still ends its Gateway wait at eight seconds`, async t => {
+for (const [source, fixed, waitMs] of [
+  ['https://www.instagram.com/reel/RealPost/', 'https://oginstagram.com/reel/RealPost/', 8_000],
+  ['https://www.tiktok.com/@nba/video/7111722063571782958', 'https://tnktok.com/@nba/video/7111722063571782958', 10_000],
+] as const) {
+  test(`${source} ends its Gateway wait at ${waitMs / 1_000} seconds`, async t => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const { watcher } = fixture(t, { gatewayWaitMs: undefined });
     let fetches = 0;
     const pending = watcher.arm(channel, expectedPreviews(source, fixed)).verify(message([], async () => { fetches++; return message(); }));
-    t.mock.timers.tick(7_999); await Promise.resolve();
+    t.mock.timers.tick(waitMs - 1); await Promise.resolve();
     assert.equal(fetches, 0);
     t.mock.timers.tick(1);
     assert.equal((await pending).ok, false);
