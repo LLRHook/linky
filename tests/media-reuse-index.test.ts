@@ -53,10 +53,15 @@ test('idle expiry is written by the periodic sweep without a preparation request
 });
 
 test('the index admits at most1024 descriptors and a corrupt index disables reuse safely', async t => {
-  const f = await fixture(t), index = await f.open();
-  for (let i = 0; i < 1025; i++) await index.remember({ ...source, etag: `"${i}"` }, value);
-  assert.equal(await index.get({ ...source, etag: '"0"' }), null);
-  assert.ok(await index.get({ ...source, etag: '"1024"' }));
+  const f = await fixture(t); let index = await f.open();
+  await index.remember({ ...source, etag: '"oldest"' }, value); await index.close();
+  // Fill the file directly: 1,023 separate saves would only repeat the same write.
+  const saved = JSON.parse(await readFile(f.path, 'utf8'));
+  for (let i = 1; i < 1024; i++) saved.entries.push({ ...saved.entries[0], key: i.toString(16).padStart(64, '0') });
+  await writeFile(f.path, JSON.stringify(saved));
+  index = await f.open(); await index.remember({ ...source, etag: '"newest"' }, value);
+  assert.equal(await index.get({ ...source, etag: '"oldest"' }), null);
+  assert.ok(await index.get({ ...source, etag: '"newest"' }));
   const disk = await readFile(f.path); assert.ok(disk.length < 2 * 1024 * 1024);
   assert.equal(JSON.parse(disk.toString()).entries.length, 1024);
   await index.close(); await writeFile(f.path, '{broken'); const broken = await f.open();
