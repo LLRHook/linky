@@ -55,8 +55,9 @@ cleanup as successful while inaccessible.
 
 ## Offline evidence and remaining unknowns
 
-`tests/approved-bot-feeds-evaluation.test.ts` is a self-contained deterministic
-in-memory model using the existing strict HTTPS parser, social URL recognition
+The December 7, 2026 evaluation used a self-contained deterministic in-memory
+model (`tests/approved-bot-feeds-evaluation.test.ts`, removed from the suite on
+December 22 because it covers no shipped code; the last copy is at `c5232f5`) using the existing strict HTTPS parser, social URL recognition
 and built-in rewriter. It generates no Discord calls or network traffic. Two
 positive fixtures cover the exact external bot and exact webhook; negatives
 cover sender/channel spoofing, own-app webhooks, anonymous feeds, duplicates,
@@ -66,11 +67,6 @@ malformed edits and a 100-source capacity limit. Inputs are frozen and checked
 unchanged; outputs have no human owner, no mentions and false source mutation
 authority. Only supported single bare post URLs are admitted in this model;
 it intentionally makes no claim to reproduce all production delivery rules.
-
-```bash
-npm ci
-node node_modules/tsx/dist/cli.mjs --test tests/approved-bot-feeds-evaluation.test.ts
-```
 
 The monotonic revision number, in-memory tombstones, cleanup queue and capacity
 are fixture assumptions. Production Discord events do not supply that revision
