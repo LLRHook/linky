@@ -161,7 +161,7 @@ The system shall offer youtube_display:preview, counts or counts-and-comment wit
 - Traces: ENT-001, API-003, CMP-092
 
 ### CMD-FR-012 — Replies setting
-The system shall offer an off-by-default replies Boolean for eligible X, Bluesky, YouTube and LinkedIn reply/comment controls.
+The system shall offer an off-by-default replies Boolean that shows the top comment under single X, Bluesky, LinkedIn and YouTube posts.
 
 - Priority: Should
 - Rationale: Preserve the documented replies setting behavior and failure boundary.
@@ -169,9 +169,9 @@ The system shall offer an off-by-default replies Boolean for eligible X, Bluesky
 - Verification: Inspection
 - Status: Approved
 - Delivery: Implemented (source: `src/commands/settings.ts`)
-- UI: Discord — Replies setting response and controls
+- UI: Discord — Top comment setting response
 - Acceptance:
-  - Given no saved replies:true, when resolving, then replies are off. Given true, when saved, then eligible controls may be offered under docs/srs/replies.md. (derived, confirm)
+  - Given no saved replies:true, when resolving, then replies are off. Given true, when saved, then the top comment is shown under docs/srs/replies.md. (derived, confirm)
 - Traces: ENT-001, API-003, CMP-092
 
 ### CMD-FR-013 — Erome channel setting

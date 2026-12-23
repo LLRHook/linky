@@ -1,7 +1,6 @@
 import { isPixivUrl } from './Pixiv';
-import { linkedInCommentsButton } from './LinkedInComments';
 import type { BlueskyPost } from './BlueskyPost';
-import { blueskyRepliesButton, xRepliesButton } from './ReplyThreads';
+import { blockWithTopComment, contentWithTopComment, findTopComment, formatTopComment, topCommentInTime, type TopCommentSources } from './TopComment';
 import { mapLinks, visibleLink } from './LinkTokens';
 import { randomBytes } from 'node:crypto';
 import {
@@ -65,7 +64,7 @@ export { bypassLinky } from './RepostEligibility';
 const MAX_CONTENT_LENGTH = 2_000;
 const RECENT_MESSAGE_LIMIT = 1_000;
 
-export interface LinkRepostOptions extends TweetSources {
+export interface LinkRepostOptions extends TweetSources, TopCommentSources {
   platforms?: readonly RewritePlatform[];
   translateTweet?: (statusId: string) => Promise<TweetTranslation | null>;
   /** The lone X post a one-post block shows; needs only the X platform, not tweet translation. */
@@ -80,7 +79,7 @@ export interface LinkRepostOptions extends TweetSources {
   lookupYouTube?: (ids: readonly string[], display?: YouTubeDisplay) => Promise<Map<string, YouTubeStatistics>>;
   lookupYouTubeCommunity?: YouTubeCommunityLookup;
   lookupArticle?: ArticleLookup;
-  publishYouTube?: (message: Message, embeds: APIEmbed[], singleVideo: boolean) => Promise<StatsPublication | null>;
+  publishYouTube?: (message: Message, embeds: APIEmbed[]) => Promise<StatsPublication | null>;
   prepareErome?: EromePreparer;
   eromeAvailable?: (guildId: string) => boolean;
   prepareEromeMedia?: EromeMediaPreparer;
@@ -112,7 +111,7 @@ export function createLinkRepostHandler(
     eromeAvailable = () => true,
     verifyErome = verifyEromeAttachment,
     verifyPreview = waitForPreviews, observePreview, rememberRepost, removeRepost, findRepost, diagnostics, armPreview, providerHealth, albums,
-    normalizeMobileLinks, isOptedOut, signal, suppressReplyEmbeds }: LinkRepostOptions = {}
+    normalizeMobileLinks, isOptedOut, signal, suppressReplyEmbeds, lookupXReply, lookupBlueskyReply }: LinkRepostOptions = {}
 ): (message: Message, options?: { refresh?: boolean; forceReply?: boolean; manualRetry?: boolean; gatewayMember?: boolean; allowSuppressedSource?: true }) => Promise<RepostRefreshResult> {
   const allowedChannelIds = typeof channelIds === 'string' ? [channelIds] : channelIds;
   const inFlight = new Set<string>();
@@ -296,7 +295,7 @@ export function createLinkRepostHandler(
         return undefined;
       };
       const articleStage = articleLinks.length ? delivery.context.trace?.startStage('resolve') : undefined;
-      const prepared = articleLinks.length ? await prepareArticlePosts(articleLinks, lookupArticle, delivery.context.signal, preferences.replies === true) : [];
+      const prepared = articleLinks.length ? await prepareArticlePosts(articleLinks, lookupArticle, delivery.context.signal) : [];
       // Truth Social and LinkedIn media is uploaded with its card; without Attach Files the card links the original addresses.
       const articles = prepared && fitArticleFiles(prepared, Boolean(permissions?.has(PermissionFlagsBits.AttachFiles)));
       articleStage?.finish(articles ? 'ok' : delivery.context.signal?.aborted ? 'cancelled' : 'unavailable');
@@ -361,14 +360,17 @@ export function createLinkRepostHandler(
         return;
       }
       // A lone X post is one block in any language; the translation setting decides only which words it shows.
-      let repliesTweet: TweetTranslation | undefined;
-      let repliesBluesky: BlueskyPost | undefined;
+      let loneTweet: TweetTranslation | undefined;
+      let loneBluesky: BlueskyPost | undefined;
       const tweetPanel = tweetDelivery.lookupTweet && activePlatforms.includes('x') && !suppressPreviews
-        ? await tweetPostPanel(inputContent, activePlatforms, async (id) => { const tweet = await tweetDelivery.lookupTweet!(id); repliesTweet = tweet ?? undefined; return tweet; },
+        ? await tweetPostPanel(inputContent, activePlatforms, async (id) => { const tweet = await tweetDelivery.lookupTweet!(id); loneTweet = tweet ?? undefined; return tweet; },
           Boolean(translateTweet) && preferences.translateTweets !== false) : undefined;
       // A lone Bluesky post with images is one block too, read from the public AppView.
       const blueskyPanel = !tweetPanel && lookupBluesky && activePlatforms.includes('bluesky') &&
-        !suppressPreviews ? await blueskyPostPanel(inputContent, activePlatforms, async id => { const post = await lookupBluesky(id); repliesBluesky = post ?? undefined; return post; }) : undefined;
+        !suppressPreviews ? await blueskyPostPanel(inputContent, activePlatforms, async id => { const post = await lookupBluesky(id); loneBluesky = post ?? undefined; return post; }) : undefined;
+      // Fetched while the post is published and checked; the final controls edit adds it.
+      const pendingComment = preferences.replies === true ? findTopComment({ tweet: loneTweet, bluesky: loneBluesky,
+        linkedIn: articles.length === 1 ? articles[0].topComment : null }, { lookupXReply, lookupBlueskyReply }) : undefined;
       const translated: NonNullable<typeof tweetPresentation> & {
         instagramSources?: string[]; instagramVideos?: string[]; instagramPanel?: InstagramPanel;
       } =
@@ -445,7 +447,7 @@ export function createLinkRepostHandler(
       // A lone post with its media is one block: author and media together, with no card beside it.
       const instagramPanel = translated.instagramPanel;
       const panelLeadLine = formatLinkRepost(panelLead(inputContent), message.author.id, replyContext).trimEnd();
-      const hlsPosterFallback = !tweetPanel && repliesTweet ? tweetPanelPosterFallback(repliesTweet, panelLeadLine) : null;
+      const hlsPosterFallback = !tweetPanel && loneTweet ? tweetPanelPosterFallback(loneTweet, panelLeadLine) : null;
       const panelMedia = tweetPanel?.media ?? hlsPosterFallback?.media ?? blueskyPanel?.media ?? instagramPanel?.media ?? [];
       let posterFallbackUsed = Boolean(hlsPosterFallback && !tweetPanel);
       // An X post's translated card or translation file is that post's fallback, not a second preview beside the block.
@@ -671,7 +673,7 @@ export function createLinkRepostHandler(
           inlinePost ? 'Post block media confirmed; client playback not checked' :
           expected.length ? 'Useful Discord preview observed' : 'Translated text delivered');
       if (youtubeCards.length) {
-        try { publication = await publishYouTube!(replacement, youtubeCards, youtubeLinks.length === 1); }
+        try { publication = await publishYouTube!(replacement, youtubeCards); }
         catch { log.warn(resultContext, 'Could not publish YouTube details'); }
         if (!publication && rewritten === inputContent && !community.length) {
           await removeReplacement();
@@ -763,13 +765,19 @@ export function createLinkRepostHandler(
         !(reply && confirmed.flags.has(MessageFlags.SuppressEmbeds)) ? albums?.register({ media: originalMedia,
         source: eromeSource, requesterId: message.author.id, guildId: message.guildId, channelId,
         messageId: replacement.id, ...(reply ? { sourceMessageId: message.id } : {}), mode: 'automatic' }) : undefined;
-      const replyButton = xRepliesButton(repliesTweet, message.channel.type, preferences.replies === true) ?? blueskyRepliesButton(repliesBluesky, message.channel.type, preferences.replies === true) ?? linkedInCommentsButton(articleEmbeds(articles), message.channel.type, preferences.replies === true, articles?.length === 1 ? articles[0].linkedInComments : null);
-      const finalControls = () => repostControls(inputContent, { replies: replyButton });
+      // A YouTube comment is shown only while its cleanup record exists, and leaves with the other YouTube data.
+      const video = publication && preferences.replies === true && youtubeLinks.length === 1
+        ? youtube.get(youtubeLinks[0].id)?.topComment : undefined;
+      const topComment = video ? formatTopComment({ name: video.author, text: video.text }, 'YouTube comment')
+        : rememberRepost ? await topCommentInTime(pendingComment, delivery.context.signal) : null;
+      const withComment = (block: NonNullable<typeof inlineBlock>) => topComment ? blockWithTopComment(block, topComment) : block;
+      const finalControls = () => repostControls(inputContent);
       if (rememberRepost) await replacement.edit({
+        ...(topComment && !originalMedia && !inlineBlock && !inlinePost ? { content: contentWithTopComment(content, topComment) } : {}),
         components: originalMedia ? eromeMediaComponents(originalMedia, content,
           [...finalControls(), ...details].map(row => row.toJSON()).concat(albumControl ? [albumControl] : []))
-          : inlineBlock ? [...inlineBlock, ...[...finalControls(), ...details].map(row => row.toJSON())]
-          : inlinePost ? [...inlinePost, ...[...finalControls(), ...details].map(row => row.toJSON())]
+          : inlineBlock ? [...withComment(inlineBlock), ...[...finalControls(), ...details].map(row => row.toJSON())]
+          : inlinePost ? [...withComment(inlinePost), ...[...finalControls(), ...details].map(row => row.toJSON())]
           : [...finalControls(), ...publication?.controls ?? [], ...details], allowedMentions,
       });
       if ((originalMedia || inlineErome || explicitCards.length) && reply) {

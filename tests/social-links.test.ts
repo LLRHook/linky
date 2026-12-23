@@ -2461,14 +2461,19 @@ test('article replies remove stale cards when revocation races Details binding o
   }
 });
 
-test('multi-video partial statistics success never qualifies for comments', async () => {
-  const f = fixture(); f.source.content = `https://youtu.be/${YOUTUBE_ID}\nhttps://youtu.be/abcdefghijk`;
-  let singleVideo: boolean | undefined;
+for (const [name, videos, replies, publishes, shown] of [['on', 1, true, true, true], ['off', 1, false, true, false], ['on without a cleanup record', 1, true, false, false],
+  ['on for two videos', 2, true, true, false]] as const) test(`the YouTube comment needs the setting, one video and a cleanup record: ${name}`, async () => {
+  const f = fixture(); const edits: { content?: string }[] = [];
+  f.source.content = `https://youtu.be/${YOUTUBE_ID}${videos === 2 ? '\nhttps://youtu.be/abcdefghijk' : ''}`;
+  Object.assign(f.replacement, { edit: async (payload: { content?: string }) => { edits.push(payload); return f.replacement; } });
   await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
-    lookupYouTube: async () => new Map([[YOUTUBE_ID, YOUTUBE_STATS]]),
-    publishYouTube: async (_message, cards, single) => { assert.equal(cards.length, 1); singleVideo = single; return { remove: async () => {} }; },
+    serverPreferences: () => ({ replies }), rememberRepost: async () => true,
+    lookupYouTube: async () => new Map([[YOUTUBE_ID, { ...YOUTUBE_STATS, topComment: { author: 'Viewer', text: 'Great @everyone' } }]]),
+    publishYouTube: async () => publishes ? { controls: [], remove: async () => {} } as never : null,
   })(f.source as unknown as Message);
-  assert.equal(singleVideo, false);
+  assert.equal(edits.length > 0, publishes, 'the controls are still added');
+  assert.equal(edits.some(edit => edit.content?.endsWith('-# 💬 Top YouTube comment · **Viewer**\n> Great @\u200beveryone')), shown);
+  assert.equal(edits.some(edit => edit.content !== undefined), shown);
 });
 
 const EXCLUDED_ROLE = '333333333333333333';

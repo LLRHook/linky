@@ -15,7 +15,7 @@ The [dated preview support observations](docs/provider-checks.md#dated-preview-s
 
 ## Add to Discord
 
-**[Add Linky to your server](https://discord.com/oauth2/authorize?client_id=1491240385031311470&permissions=311385254912&integration_type=0&scope=bot+applications.commands)**
+**[Add Linky to your server](https://discord.com/oauth2/authorize?client_id=1491240385031311470&permissions=277025516544&integration_type=0&scope=bot+applications.commands)**
 
 **[Add Linky to your account](https://discord.com/oauth2/authorize?client_id=1491240385031311470&integration_type=1&scope=applications.commands)** to use `/fix link:` and a message's **Apps → Fix with Linky** action in servers or DMs. Each request handles up to three supported links, or five YouTube community posts together within Discord's shared card limits. Share community posts separately from other supported links and YouTube videos. It keeps the source message; YouTube videos use native previews without API statistics. Personal installation does not watch your DMs or enable automatic fixing in servers.
 
@@ -157,34 +157,24 @@ python .cycle\trackers.py install
 ```
 <!-- cycle:tracker-setup end -->
 
-### Replies and comments on X, Bluesky, YouTube and LinkedIn
+### Top comment
 
-Replies are off by default. Server admins can enable `/settings replies:true` (or disable with `replies:false`). Eligible single X and Bluesky posts, including public server `/fix` previews, show **Replies (N)** after publication is confirmed. Replies opens a public thread under Linky's post: up to ten direct, non-sensitive X replies or 25 eligible Bluesky replies, most liked first. Eligible single YouTube videos offer **Comments (N)** for up to 25 top-level comments in relevance order, as detailed below. Existing threads are linked again; no refresh or paging is offered.
+Off by default. Server admins turn it on with `/settings replies:true` and off with `replies:false`. Linky then adds one line of attribution and one comment, trimmed to 200 characters, inside its own post when a message or `/fix` request holds a single X, Bluesky, LinkedIn or YouTube post:
 
-The click sends the public post ID to `https://api.fxtwitter.com/2/conversation/{id}`. Linky fetches one page without cookies or credentials, with a five-second timeout and a 256 KiB limit; parsed results stay in memory for five minutes (failures for 30 seconds). The header distinguishes the source count, returned entries, hidden entries and shown replies. Copied text escapes Markdown and mentions and replaces embedded links with `[link]`; Open reply opens X. Remove deletes Linky's own copied replies and renames/archives the thread as **Replies removed**; members' messages and other Linky previews stay. Retry and source changes also clean up the old thread.
+```
+💬 Top reply · Ada @ada · 1.2K likes
+Nice post
+```
 
-Each comment has an author heading and a divider before the next comment. X and Bluesky include the handle as plain text, with a separate **Profile** link beside **Open reply** in the subtext; available provider avatars appear beside the text. Replies show up to four images or video posters on approved provider hosts. Unavailable media is noted with the source link. Discord loads these URLs through its media proxy; Linky does not fetch or upload the files. Pages pack under 40 components, 3,800 text characters and ten comments per message.
+No extra permission is needed and no thread is opened. The post is published and checked first; the comment is added in the edit that adds Linky's buttons. If the comment is not ready within 1.5 seconds, or its source fails, the post stays without one.
 
-The invite includes **Create Public Threads** and **Send Messages in Threads**. Existing installs may need a server admin to grant Create Public Threads in the bot role and channel overrides. `/diagnose` reports both permissions when replies are enabled. This feature applies to server text and announcement channels; multi-link posts, threads, forum/media posts, voice/stage chat, DMs and personal installation contexts have no Replies button.
+| Platform | Which comment | Where it comes from |
+| --- | --- | --- |
+| X | Most liked direct reply, newest on a tie | One request to `https://api.fxtwitter.com/2/conversation/{id}`, only when the post reports replies and is not marked sensitive |
+| Bluesky | Most liked direct reply, newest on a tie | One request to `https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread`, only when the post reports replies |
+| LinkedIn | Most liked comment on the signed-out page, first on a tie | The page already read for the card |
+| YouTube | First comment in YouTube's relevance order | The lookup already made for **Top comment**; needs `YOUTUBE_API_KEY` and `/settings youtube_display:counts-and-comment` |
 
-Linky remembers up to **100,000 parent message IDs** in `reply-creation-history.json` before creating reply/comment threads. This respects moderator deletion even after restart when Discord clears the parent's thread flag. At capacity, the oldest parent snowflake is evicted (message age, not insertion order); at an assumed 1,000 new thread parents per day across the bot, this retains about 100 days. A moderator-deleted thread on a very old post outside retained history (evicted or too old to record) can be recreated. The JSON file contains IDs only, with at most 2,300,002 bytes written; files over the 2,400,002-byte read limit are quarantined. Existing deleted threads from before this history was introduced cannot be recovered from Discord's cleared flag.
+X and Bluesky replies by the poster, without likes, or marked sensitive, labelled or hidden are never chosen. The choice comes from the replies the provider returns on its first page, so it can miss a more popular one. Mentions, links and formatting in the comment are made inert. X and Bluesky requests carry no cookies or credentials, refuse redirects, stop after five seconds and accept at most 256 KiB (X) or 1 MiB (Bluesky). Answers stay in memory for five minutes and failures for 30 seconds; comment text is never saved to disk. The comment is a snapshot and is not refreshed. A YouTube comment is removed with Linky's other YouTube data after 24 hours; if Discord refuses that edit, removal is retried for up to seven more days.
 
-Bluesky replies use the same off-by-default `/settings replies:true` opt-in and public thread controls.
-A single eligible unlabelled post (image block or bskx.app card) with a positive AppView replyCount shows **Replies (N)**.
-Opening it sends only the post identity to `https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread`
-with `depth=1` and `parentHeight=0`: no credentials, no redirects, a five-second timeout and a 1 MiB response cap.
-An oversized response gives a private too-many-replies notice. Successful parsed pages stay in memory five minutes;
-failures stay 30 seconds, with at most 100 entries and eight requests in flight. Linky shows up to 25 direct
-replies sorted by likes then newest, skipping author-hidden, blocked, unavailable and labelled replies (including
-labels on authors). The header reports the fresh source count, returned, hidden and shown entries separately.
-Reply links use DID identities; text, packing, quiet flags, permissions, cooldowns and cleanup follow the shared
-X replies behaviour. Nested replies, authenticated access and the unstable V2 endpoint are excluded.
-
-Bluesky reply dates use the earlier of the author creation time and AppView indexing time for both newest-first ties and the displayed time.
-
-YouTube comments threads: with `/settings replies:true`, a configured `YOUTUBE_API_KEY`, and `/settings youtube_display:counts-and-comment`, single-video posts with a positive comment count include **Comments (N)**. Clicking opens a public thread with up to 25 top-level comments in YouTube relevance order. Each uncached click costs **1 YouTube Data API quota unit**; parsed comments are cached for 5 minutes in a separate cache of at most 100 videos. Counts-only mode does not offer comments. Cleanup starts when the YouTube controls expire after **24 hours**, removing copied comments and renaming and archiving the thread while preserving members' messages. Transient failures retry through the existing durable queue, but records are dropped after more than seven days of failed cleanup. If the parent is deleted while the bot is offline, the missing parent provides no thread evidence and copied pages may remain. Lost access can also prevent deletion; removal within 24 hours is not guaranteed. Comments link to the video.
-
-
-### LinkedIn comments threads
-
-The existing `/settings replies:true` option also enables LinkedIn comments. See the [comments source, limits, retention and cleanup](docs/article-previews.md#linkedin-comments-threads).
+Earlier versions copied replies into public threads instead. Linky no longer opens them: their old buttons answer privately, and Remove, Retry, source changes and YouTube expiry still delete Linky's copied pages, then rename the thread **Replies removed** and archive it. Members' messages stay. See [cleanup of old reply threads](docs/self-hosting.md#cleanup-of-old-reply-threads).
