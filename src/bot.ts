@@ -1,4 +1,5 @@
-import { ReplyThreads, repliesChannel, type ReplyPage } from './services/ReplyThreads';
+import { ReplyThreads } from './services/ReplyThreads';
+import { readReplyThreadHistory } from './services/ReplyCreationHistory';
 import { ReplyCleanupJournal } from './services/ReplyCleanupJournal';
 import { createXReplies } from './services/XReplies';
 import { Client, Events, GatewayIntentBits, MessageFlags, Partials, PermissionFlagsBits, type Interaction, type Message, type PartialMessage } from 'discord.js';
@@ -23,7 +24,6 @@ import { createInstagramLookup } from './services/InstagramPost';
 import { createBlueskyLookup } from './services/BlueskyPost';
 import { createBlueskyReplies } from './services/BlueskyReplies';
 import { createYouTubeLookup } from './services/YouTube';
-import { youtubeCommentsEnabled, youtubeCommentsScopeEnabled, youtubeReplyTarget } from './services/YouTubeReplyTarget';
 import { createYouTubeCommunityLookup } from './services/YouTubeCommunity';
 import { createPixivLookup, isPixivUrl } from './services/Pixiv';
 import { createArticleLookup } from './services/ArticlePreview';
@@ -51,19 +51,6 @@ import type { EromeMediaPreparer } from './services/EromeMedia';
 import { bindDeliveryDetails } from './services/DeliveryAttempt';
 import { InFlightWork } from './services/InFlightWork';
 import { catchUp, ServiceCheckpoint } from './services/ServiceCheckpoint';
-
-/** Route only the selected platform's optional reply lookup. */
-export function createReplyLookup(xReplies: (id: string) => Promise<ReplyPage | null>,
-  blueskyReplies: (id: string) => Promise<ReplyPage | null>,
-  linkedInComments: (id: string) => Promise<ReplyPage | null>) {
-  return (id: string, platform?: 'x' | 'bsky' | 'linkedin') => platform === 'linkedin' ? linkedInComments(id) : platform === 'bsky' ? blueskyReplies(id) : xReplies(id);
-}
-
-/** The production adapter composition; tests exercise the same construction as createBot. */
-export function createBotReplyLookup(lookupArticle: Pick<ReturnType<typeof createArticleLookup>, 'comments'>,
-  xReplies: (id: string) => Promise<ReplyPage | null>, blueskyReplies: (id: string) => Promise<ReplyPage | null>) {
-  return createReplyLookup(xReplies, blueskyReplies, lookupArticle.comments);
-}
 
 /** Running deliveries get this long to finish when the bot stops; Compose `stop_grace_period` must exceed it. */
 export const SHUTDOWN_DRAIN_MS = 20_000;
@@ -107,8 +94,8 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   const tweets = createTweetLookup();
   const health = new PreviewHealth();
   const lookupPixiv = createPixivLookup();
-  const lookupArticle = Object.assign((...args: Parameters<typeof baseArticleLookup>) =>
-    isPixivUrl(args[0]) ? lookupPixiv(...args) : baseArticleLookup(...args), { comments: baseArticleLookup.comments });
+  const lookupArticle = (...args: Parameters<typeof baseArticleLookup>) =>
+    isPixivUrl(args[0]) ? lookupPixiv(...args) : baseArticleLookup(...args);
   const providerHealth = new ProviderHealth();
   const previews = new PreviewWatcher(client);
   const testSetupHere = createSetupPreviewTest(settings, servers, { armPreview: previews.arm.bind(previews), signal: shutdown.signal });
@@ -153,29 +140,9 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     details: async (id, messageId) => (await bindDeliveryDetails(diagnostics, id, messageId)).map(row => row.toJSON()),
     allowed: createEromeAlbumPolicy({ settings, servers, fetchMessage, signal: shutdown.signal }),
   });
-  const xReplies = createXReplies(), blueskyReplies = createBlueskyReplies();
-
-  const youtubeCommentsScope = (message: Message) => {
-    if (!message.guildId) return false;
-    const preferences = servers.getPreferences(message.guildId);
-    return youtubeCommentsScopeEnabled({ guildId: message.guildId, channelId: message.channelId, serverEnabled: servers.get(message.guildId),
-      preferences, operatorChannelIds: settings.channelIds, operatorServerIds: settings.serverIds }, settings.rewritePlatforms.includes('youtube'));
-  };
   const replyThreads = new ReplyThreads({
-    historyPath: join(dirname(settings.settingsPath), 'reply-creation-history.json'),
-    onHistoryWarning: reason => log.warn(reason),
+    history: readReplyThreadHistory(join(dirname(settings.settingsPath), 'reply-creation-history.json'), reason => log.warn(reason)),
     botUserId: () => client.user?.id ?? '',
-    enabled: guildId => servers.getPreferences(guildId).replies === true,
-    tracked: message => !replyCleanup.has(message.id) && Boolean(registry?.isActive(message.id) ||
-      message.interactionMetadata?.user.id && message.webhookId === client.application?.id && !message.flags.has(MessageFlags.Ephemeral)),
-    lookup: createBotReplyLookup(lookupArticle, xReplies, blueskyReplies),
-    resolveTarget: interaction => youtubeReplyTarget(interaction, {
-      enabled: message => Boolean(message.guildId && youtubeCommentsScope(message) && !replyCleanup.has(message.id) && youtubeCommentsEnabled(
-        servers.getPreferences(message.guildId).replies === true, servers.getPreferences(message.guildId).youtubeDisplay ?? 'counts-and-comment',
-        Boolean(lookupYouTube), message.channel.type)),
-      canView: (message, id) => youtubeStats?.canView(message, id) ?? false,
-      lookup: lookupYouTube?.comments,
-    }),
     fetchThread: async id => {
       const channel = await client.channels.fetch(id, { force: true });
       return channel?.isThread() ? channel : null;
@@ -206,6 +173,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     translateTweet: settings.translateTweets ? async (id: string) => (await tweets(id, { translate: true })).translation : undefined,
     lookupTweet: async (id: string, options: { translate: boolean }) => (await tweets(id, options)).post,
     lookupTweetStatus: tweets,
+    lookupXReply: createXReplies(), lookupBlueskyReply: createBlueskyReplies(),
     lookupInstagram, lookupBluesky, lookupYouTubeCommunity, lookupArticle, probeMedia: fetch, signal: shutdown.signal };
   const destroy = client.destroy.bind(client);
   client.destroy = () => {
@@ -246,7 +214,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     findRepost: id => registry?.findByReplacement(id),
     suppressReplyEmbeds: (source, replacementId) => registry?.suppressSourceEmbeds(source, replacementId) ?? Promise.resolve(false),
     removeRepost: record => registry?.queueRemoval(record) ?? Promise.resolve(false),
-    publishYouTube: (message, embeds, singleVideo) => youtubeStats?.publish(message, embeds, singleVideo) ?? Promise.resolve(null),
+    publishYouTube: (message, embeds) => youtubeStats?.publish(message, embeds) ?? Promise.resolve(null),
   });
   // Message.member resolves the SDK cache even when a packet omits member data. Only the same
   // synchronous Gateway dispatch with an explicit roles array can attest that this cache is fresh.
@@ -293,10 +261,8 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     const cachedThread = cachedReplyThread(message);
     if (cachedThread && cachedThread.name === 'Replies removed' && cachedThread.archived) return;
     const manual = message.author?.id === client.user?.id && message.webhookId === client.application?.id && message.interactionMetadata;
-    const speculative = servers.getPreferences(message.guildId).replies === true &&
-      repliesChannel(message.channel?.type) && !message.flags?.has(MessageFlags.Ephemeral) && manual;
-    // Settings gate speculation, while local evidence always permits cleanup of existing threads.
-    if (!knownReplyThread(message) && !speculative) return;
+    // Discord may have cleared the thread flag; the saved history still names this message.
+    if (!knownReplyThread(message) && !(manual && replyThreads.hasThread(message.id))) return;
     void replyCleanup.enqueue({ guildId: message.guildId, channelId: message.channelId, threadId: message.id })
       .catch(() => log.warn('Deleted preview replies cleanup could not be queued'));
   };
@@ -368,9 +334,8 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
         })) return;
         if (await handleSetupComponent(interaction, settings, servers, testSetupHere)) return;
         if (!interaction.isButton()) return;
-        // Only a replies-off parent without a thread flag or local creation can bypass cleanup.
         const cleanupManualReplies = Boolean(interaction.guildId && (replyCleanup.has(interaction.message.id) ||
-          replyThreads.needsCleanup(interaction.guildId, interaction.message.id, interaction.message)));
+          replyThreads.needsCleanup(interaction.message.id, interaction.message)));
         if (await removeManual(interaction, releaseEromeMedia,
           cleanupManualReplies ? target => replyCleanup.enqueue(target) : undefined,
           cleanupManualReplies ? target => replyCleanup.reserve(target) : undefined,
@@ -426,12 +391,9 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
         path: join(dirname(settings.settingsPath), 'youtube-stats.json'),
         botUserId: readyClient.user.id,
         fetchMessage,
-        commentsEnabled: message => Boolean(message.guildId && 'channel' in message && youtubeCommentsScope(message as Message) && youtubeCommentsEnabled(
-          servers.getPreferences(message.guildId).replies === true, servers.getPreferences(message.guildId).youtubeDisplay ?? 'counts-and-comment',
-          Boolean(lookupYouTube), (message as Message).channel.type)),
-        hasCommentCreation: id => replyThreads.hasExactCreation(id),
+        hasCommentThread: id => replyThreads.hasThread(id),
         cleanupComments: async message => {
-          if (message.guildId && (knownReplyThread(message as Message) || replyThreads.hasExactCreation(message.id))) await replyThreads.cleanup({ guildId: message.guildId, channelId: message.channelId, threadId: message.id });
+          if (message.guildId && (knownReplyThread(message as Message) || replyThreads.hasThread(message.id))) await replyThreads.cleanup({ guildId: message.guildId, channelId: message.channelId, threadId: message.id });
         },
         onError: error => logCleanupFailure(log, error),
       });
@@ -441,7 +403,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
         removeRelated: record => youtubeStats!.removeForMessage(record.replacementId),
         afterReplacementRemoved: async (record, parent) => {
           await releaseEromeMedia(record.replacementId);
-          if (replyThreads.needsCleanup(record.guildId, record.replacementId, parent)) {
+          if (replyThreads.needsCleanup(record.replacementId, parent)) {
             try { await replyThreads.cleanup({ guildId: record.guildId, channelId: record.channelId, threadId: record.replacementId }); }
             catch {
               // Parent is already deleted. Transfer only failed cleanup; registry intent remains if this write fails.

@@ -4,6 +4,7 @@ import { atomicWrite } from './AtomicWrite';
 import { cleanupFailure, type CleanupFailure } from './CleanupFailure';
 import { DISCORD_ID } from './LinkConfiguration';
 import type { APIActionRowComponent, APIComponentInMessageActionRow, APIEmbed, APIMessageTopLevelComponent, MessageEditOptions } from 'discord.js';
+import { contentWithoutTopComment } from './TopComment';
 import { controlsForYouTube, mergeYouTubeControls, removeYouTubeControls } from './YouTubeControls';
 
 export const YOUTUBE_STATS_TTL = 24 * 60 * 60_000;
@@ -34,9 +35,9 @@ interface Options {
   fetchMessage(channelId: string, messageId: string): Promise<StatsMessage | null>;
   now?: () => number;
   write?: (path: string, content: string) => Promise<void>;
-  commentsEnabled?: (message: StatsMessage) => boolean;
   cleanupComments?: (message: StatsMessage) => Promise<void>;
-  hasCommentCreation?: (id: string) => boolean;
+  /** A copied comments thread from an earlier Linky version belongs to this message. */
+  hasCommentThread?: (id: string) => boolean;
   onError?: (error: CleanupFailure) => void;
 }
 
@@ -151,10 +152,12 @@ export class YouTubeStats {
         else if (entry.kind === 'controls') {
           const before = message.components?.map(component => component.toJSON()) ?? [];
           const components = removeYouTubeControls(before);
-          if (JSON.stringify(before) !== JSON.stringify(components)) {
-            await message.edit({ components, allowedMentions: { parse: [], users: [], roles: [], repliedUser: false } });
+          // The top comment is YouTube data too, so it leaves with the controls.
+          const content = contentWithoutTopComment(message.content);
+          if (content !== message.content || JSON.stringify(before) !== JSON.stringify(components)) {
+            await message.edit({ ...(content !== message.content ? { content } : {}), components, allowedMentions: { parse: [], users: [], roles: [], repliedUser: false } });
           }
-          if (comments && this.options.cleanupComments && (message.hasThread || this.options.hasCommentCreation?.(message.id))) return message;
+          if (comments && this.options.cleanupComments && (message.hasThread || this.options.hasCommentThread?.(message.id))) return message;
         }
         else {
           const tail = message.content.slice(entry.baseLength);
@@ -171,7 +174,7 @@ export class YouTubeStats {
     return true;
   }
 
-  publish(message: StatsMessage, embeds: APIEmbed[], singleVideo = embeds.length === 1): Promise<StatsPublication | null> {
+  publish(message: StatsMessage, embeds: APIEmbed[]): Promise<StatsPublication | null> {
     return this.serialize(async () => {
       if (message.author.id !== this.options.botUserId || !DISCORD_ID.test(message.channelId) ||
           !DISCORD_ID.test(message.id)) return null;
@@ -181,7 +184,7 @@ export class YouTubeStats {
         await this.removeEntry(existing).catch(error => this.report(error));
         return null;
       }
-      const presentation = controlsForYouTube(embeds, singleVideo && (this.options.commentsEnabled?.(message) ?? false));
+      const presentation = controlsForYouTube(embeds);
       if (!presentation || !mergeYouTubeControls(message.components?.map(component => component.toJSON()) ?? [], presentation.controls)) return null;
       const entry: ControlsRecord = { kind: 'controls', channelId: message.channelId, messageId: message.id,
         expiresAt: existing?.expiresAt ?? this.now() + YOUTUBE_STATS_TTL, videoIds: presentation.videoIds };

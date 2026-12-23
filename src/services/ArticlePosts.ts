@@ -5,7 +5,7 @@ import { findArticleLinks, formatArticlePreview, parseArticleUrl, type ArticleLo
 import type { RewritePlatform } from './LinkConfiguration';
 import { mapLinks, visibleLink } from './LinkTokens';
 import { escapeAuthorText } from './MaskedLink';
-import type { ReplyPage } from './ReplyThreads';
+import type { TopComment } from './TopComment';
 import type { TruthSocialFile } from './TruthSocial';
 import { messageHasUploadedMedia } from './UploadedMedia';
 
@@ -13,7 +13,7 @@ import { messageHasUploadedMedia } from './UploadedMedia';
  * `files` are uploaded with the message; images use `attachment://name`, and a single video can play inside a
  * Components V2 panel. `withoutFiles` is the card to show when the uploads cannot be attached.
  */
-export interface PreparedArticle { partial?: boolean; retainSource?: boolean; linkedInComments?: ReplyPage | null; source: string; embeds: APIEmbed[]; files?: TruthSocialFile[]; withoutFiles?: APIEmbed[] }
+export interface PreparedArticle { partial?: boolean; retainSource?: boolean; topComment?: TopComment; source: string; embeds: APIEmbed[]; files?: TruthSocialFile[]; withoutFiles?: APIEmbed[] }
 
 /** A card's uploaded video; Discord lists it as a message attachment, unlike images the card displays. */
 export const isArticleVideo = (name: string | null | undefined): boolean =>
@@ -79,9 +79,9 @@ export function articleAttachments(posts: readonly PreparedArticle[]): Attachmen
 export function withoutArticleFiles(posts: readonly PreparedArticle[]): PreparedArticle[] {
   return posts.map(post => {
     if (!post.files?.length) return post;
-    if (post.withoutFiles) return { source: post.source, ...('linkedInComments' in post ? { linkedInComments: post.linkedInComments } : {}), embeds: post.withoutFiles };
+    if (post.withoutFiles) return { source: post.source, ...(post.topComment ? { topComment: post.topComment } : {}), embeds: post.withoutFiles };
     const original = (url?: string) => post.files!.find(file => url === `attachment://${file.name}`)?.url ?? url;
-    return { source: post.source, ...('linkedInComments' in post ? { linkedInComments: post.linkedInComments } : {}), embeds: post.embeds.map(embed => ({ ...embed,
+    return { source: post.source, ...(post.topComment ? { topComment: post.topComment } : {}), embeds: post.embeds.map(embed => ({ ...embed,
       ...(embed.author ? { author: { ...embed.author, ...(embed.author.icon_url ? { icon_url: original(embed.author.icon_url) } : {}) } } : {}),
       ...(embed.image ? { image: { ...embed.image, url: original(embed.image.url)! } } : {}) })) };
   });
@@ -96,10 +96,10 @@ export function fitArticleFiles(posts: readonly PreparedArticle[], canAttach: bo
 
 /** Publish the whole requested set or leave the source intact. */
 export async function prepareArticlePosts(sources: readonly string[], lookup?: ArticleLookup,
-  signal?: AbortSignal, comments = false): Promise<PreparedArticle[] | null> {
+  signal?: AbortSignal): Promise<PreparedArticle[] | null> {
   if (!sources.length) return [];
   if (!lookup || sources.length > 3 || signal?.aborted) return null;
-  const posts = await Promise.all(sources.map(source => lookup(source, signal, comments).catch(() => null)));
+  const posts = await Promise.all(sources.map(source => lookup(source, signal).catch(() => null)));
   if (signal?.aborted || posts.some((post, index) => !post || post.source !== sources[index])) return null;
   const prepared = posts.map((post, index): PreparedArticle => {
     const embeds = formatArticlePreview(post!), shown = JSON.stringify(embeds);
@@ -109,7 +109,7 @@ export async function prepareArticlePosts(sources: readonly string[], lookup?: A
     const withoutFiles = uploads.length ? formatArticlePreview({ ...post!,
       ...(post!.linkedIn ? { linkedIn: { ...post!.linkedIn!, files: [] } } : {}),
       ...(post!.truthSocial ? { truthSocial: { ...post!.truthSocial!, files: [] } } : {}) }) : [];
-    return { source: sources[index], embeds, ...(post!.pixiv ? { retainSource: true, partial: post!.pixiv.images.length < post!.pixiv.available } : {}), ...('linkedInComments' in post! ? { linkedInComments: post!.linkedInComments } : {}), ...(files.length ? { files } : {}), ...(withoutFiles.length ? { withoutFiles } : {}) };
+    return { source: sources[index], embeds, ...(post!.pixiv ? { retainSource: true, partial: post!.pixiv.images.length < post!.pixiv.available } : {}), ...(post!.topComment ? { topComment: post!.topComment } : {}), ...(files.length ? { files } : {}), ...(withoutFiles.length ? { withoutFiles } : {}) };
   });
   return articleEmbeds(prepared).length ? prepared : null;
 }

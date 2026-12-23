@@ -232,3 +232,19 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Bump:** patch
 - **Status:** open
 - **Cross-ref:** BUG-1796076300
+
+### [FEAT-1797985544] Show the single top comment inside Linky's post instead of reply threads
+- [x] **Priority:** med
+- **Area:** Replies and comments
+- **File(s):** src/services/TopComment.ts (new), src/services/ReplyThreads.ts, src/services/XReplies.ts, src/services/BlueskyReplies.ts, src/services/LinkedInComments.ts, src/services/SocialLinkService.ts, src/services/YouTubeStats.ts, src/commands/fix.ts, src/commands/fixMedia.ts, src/bot.ts
+- **Req:** RPL-FR-001, RPL-FR-006, RPL-FR-007, RPL-FR-009, RPL-FR-011, RPL-FR-014
+- **Depends on:** none
+- **UI:** Discord: two lines at the end of the post block, or under the link in card posts
+- **Why:** Readers want the best reply at a glance. The current option opens a public thread with up to 25 copied replies, needs Create Public Threads and takes a click. Only two servers use it.
+- **Approach:** Keep the per-server replies setting (off by default). For a post Linky publishes on its own, fetch the replies while the preview is confirmed and add the most liked reply (X, Bluesky, LinkedIn) or YouTube's first relevance comment in the existing final edit. A slow or failed lookup leaves the post as it is. Remove the thread buttons and thread creation; keep cleanup of threads that already exist.
+- **Library / dependency notes:** None. Uses the public FxTwitter conversation, Bluesky AppView, LinkedIn page and YouTube Data API reads that already exist.
+- **Acceptance criteria:** ["With replies on, a lone X, Bluesky, LinkedIn or YouTube post shows one comment with its author, trimmed to 200 characters, inside Linky's own message.", 'With replies off or unset, no reply lookup is made and the post is unchanged.', 'A missing, slow or failed lookup never delays the post by more than 1.5 seconds or removes it.', "Comment text cannot mention anyone, add a link or change the post's formatting.", 'No thread is created and no thread permission is requested; old thread buttons answer privately and existing copied threads are still cleaned up.', 'A YouTube comment is removed with the other YouTube data after 24 hours.']
+- **Test plan:** ['Unit tests for selection, formatting and hostile text.', 'Automatic and /fix delivery tests for block and card posts, setting off, slow lookup and failed lookup.', 'YouTube expiry and thread cleanup tests.']
+- **Out of scope:** TikTok, Instagram, Facebook and Reddit comments (no usable public source); translation of comments; more than one comment.
+- **Bump:** minor
+- **Status:** shipped-pending-migration
