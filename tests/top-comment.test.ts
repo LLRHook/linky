@@ -66,11 +66,14 @@ test('one lookup is sent for a lone post that reports replies, and none otherwis
   assert.equal(await findTopComment({ tweet: tweet() }, { lookupXReply: lookup, lookupBlueskyReply: never }), SHOWN);
   assert.equal(await findTopComment({ bluesky: bluesky() }, { lookupXReply: never, lookupBlueskyReply: lookup }), SHOWN);
   assert.deepEqual(asked, ['20', 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/abc']);
-  const sources = { lookupXReply: never, lookupBlueskyReply: never };
-  for (const post of [{}, { tweet: tweet({ replies: 0 }) }, { tweet: tweet({ replies: undefined }) }, { tweet: tweet({ possiblySensitive: true }) },
+  // The lookup never rejects, so a call is counted rather than thrown.
+  asked.length = 0;
+  const sources = { lookupXReply: lookup, lookupBlueskyReply: lookup };
+  for (const post of [{}, { tweet: tweet({ replies: 0 }) }, { tweet: tweet({ replies: undefined }) }, { tweet: tweet({ sensitivity: 'sensitive' }) },
     { tweet: tweet({ url: 'https://x.com/a' }) }, { bluesky: bluesky({ replyCount: 0 }) }, { linkedIn: null }]) {
     assert.equal(await findTopComment(post, sources), null, JSON.stringify(post));
   }
+  assert.deepEqual(asked, []);
   assert.match((await findTopComment({ linkedIn: { name: 'Lin', text: 'Hi', likes: 2 } }, sources))!, /Top comment · \*\*Lin\*\* · 2 likes\n> Hi$/);
   assert.equal(await findTopComment({ tweet: tweet() }, { lookupXReply: async () => { throw new Error('offline'); } }), null);
   assert.equal(await findTopComment({ tweet: tweet() }, {}), null);
