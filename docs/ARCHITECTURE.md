@@ -188,7 +188,7 @@ sequenceDiagram
     Bot->>Discord: Preserve source and bounded fallback/retry notice
   end
 ```
-Gateway windows: X/Reddit/Facebook/Twitch ten seconds, Instagram/TikTok eight, others four. Watcher lifetime is 36 seconds. Authored X/Bluesky block media checks use ten seconds and can fall back to catalog cards; Instagram failure preserves source. Confirmation is not demonstrated client playback.
+Gateway windows: Facebook fifteen seconds, X/Reddit/Twitch/TikTok ten, Instagram eight, others four. Watcher lifetime is 41 seconds. Authored X/Bluesky block media checks use ten seconds and can fall back to catalog cards; Instagram failure preserves source. Confirmation is not demonstrated client playback.
 
 ### 5.2 Manual article/PDF/social preview (commands/articles)
 ```mermaid

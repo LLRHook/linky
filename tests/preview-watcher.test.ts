@@ -279,12 +279,12 @@ test('X without an update remains unconfirmed after ten seconds and one reconcil
   assert.deepEqual(result.missing, items);
 });
 
-test('caller-supplied Gateway waits cannot exceed ten seconds', async t => {
+test('caller-supplied Gateway waits cannot exceed fifteen seconds', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { watcher } = fixture(t, { gatewayWaitMs: 60_000 });
   let fetches = 0;
   const pending = watcher.arm(channel, expected).verify(message([], async () => { fetches++; return message(); }));
-  t.mock.timers.tick(9_999);
+  t.mock.timers.tick(14_999);
   await Promise.resolve();
   assert.equal(fetches, 0);
   t.mock.timers.tick(1);
@@ -311,17 +311,17 @@ for (const [platform, source, url] of [
       fetches++;
       return message([{ url, video: { url: 'https://cdn.example/video.mp4' } }]);
     }));
-    for (let i = 0; i < 10; i++) { t.mock.timers.tick(1_000); await Promise.resolve(); }
+    for (let i = 0; i < 15; i++) { t.mock.timers.tick(1_000); await Promise.resolve(); }
     assert.equal((await pending).ok, true);
     assert.equal(fetches, 1);
   });
 }
 
-test('a never-published watch expires at 36 seconds and releases its capacity slot', async t => {
+test('a never-published watch expires at 41 seconds and releases its capacity slot', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { client, watcher } = fixture(t, { gatewayWaitMs: undefined, maxActive: 1 });
   const abandoned = watcher.arm(channel, expected);
-  t.mock.timers.tick(35_999);
+  t.mock.timers.tick(40_999);
   let fetches = 0;
   const beforeExpiry = watcher.arm(channel, expected).verify(message([], async () => { fetches++; return message(); }));
   await Promise.resolve();
@@ -455,11 +455,24 @@ test('a useful send snapshot wins over a pre-send error card from the attempted 
   assert.equal(result.providerError, undefined);
 });
 
-for (const [platform, source, fixed] of [
-  ['Facebook', 'https://www.facebook.com/reel/1060921586772217', 'https://facebed.com/reel/1060921586772217'],
-  ['Twitch', 'https://clips.twitch.tv/ExampleClip', 'https://fxtwitch.seria.moe/clip/ExampleClip'],
-]) {
-  test(`${platform} stops after ten seconds and one empty reconcile, ignoring later updates`, async t => {
+test('a Facebook preview arriving after ten seconds is confirmed without a reconcile', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { client, watcher } = fixture(t, { gatewayWaitMs: undefined });
+  const fixed = 'https://facebed.com/reel/1060921586772217';
+  let fetches = 0;
+  const pending = watcher.arm(channel, expectedPreviews('https://www.facebook.com/reel/1060921586772217', fixed))
+    .verify(message([], async () => { fetches++; return message(); }));
+  t.mock.timers.tick(14_999); await Promise.resolve();
+  raw(client, [{ url: fixed, video: { url: 'https://cdn.example/video.mp4' } }]);
+  assert.equal((await pending).ok, true);
+  assert.equal(fetches, 0, 'the Gateway window must still be open');
+});
+
+for (const [platform, source, fixed, waitMs] of [
+  ['Facebook', 'https://www.facebook.com/reel/1060921586772217', 'https://facebed.com/reel/1060921586772217', 15_000],
+  ['Twitch', 'https://clips.twitch.tv/ExampleClip', 'https://fxtwitch.seria.moe/clip/ExampleClip', 10_000],
+] as const) {
+  test(`${platform} stops after ${waitMs / 1_000} seconds and one empty reconcile, ignoring later updates`, async t => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const { client, watcher } = fixture(t, { gatewayWaitMs: undefined });
     const items = expectedPreviews(source, fixed);
@@ -467,7 +480,7 @@ for (const [platform, source, fixed] of [
     let fetches = 0;
     const watch = watcher.arm(channel, items);
     const pending = watch.verify(message([], async () => { fetches++; return message(); }));
-    t.mock.timers.tick(9_999); await Promise.resolve();
+    t.mock.timers.tick(waitMs - 1); await Promise.resolve();
     assert.equal(fetches, 0);
     t.mock.timers.tick(1);
     const result = await pending;
@@ -478,14 +491,14 @@ for (const [platform, source, fixed] of [
     assert.equal((await watch.verify(message())).ok, false, 'an update after verification closes cannot confirm');
   });
 
-  test(`${platform} retains the two-second reconcile window after its ten-second wait`, async t => {
+  test(`${platform} retains the two-second reconcile window after its ${waitMs / 1_000}-second wait`, async t => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const { watcher } = fixture(t, { gatewayWaitMs: undefined });
     let fetches = 0, settled = false;
     const pending = watcher.arm(channel, expectedPreviews(source, fixed))
       .verify(message([], () => { fetches++; return new Promise(() => {}); }))
       .then(result => { settled = true; return result; });
-    t.mock.timers.tick(9_999); await Promise.resolve();
+    t.mock.timers.tick(waitMs - 1); await Promise.resolve();
     assert.equal(fetches, 0);
     t.mock.timers.tick(1); await Promise.resolve();
     assert.equal(fetches, 1);
