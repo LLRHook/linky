@@ -59,7 +59,7 @@ Logical source modules below are not separate processes. The nine `api/` wrapper
 | CMP-008 | [AttachmentLimits](../src/services/AttachmentLimits.ts) | Preserve Discord's explicit allowance, reserve a margin, and cap local video processing. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | Runtime / external services |
 | CMP-009 | [BlueskyPanel](../src/services/BlueskyPanel.ts) | A lone Bluesky post that can be shown as one block, with its images and fixer link. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-010, CMP-035, CMP-036, CMP-069, CMP-072 |
 | CMP-010 | [BlueskyPost](../src/services/BlueskyPost.ts) | Retrieve and validate public Bluesky posts, quoted text and image metadata | §4.1 bot | none (stateless or memory-only) | API-039 | CMP-034, CMP-012, CMP-069, CMP-074 |
-| CMP-011 | [BlueskyReplies](../src/services/BlueskyReplies.ts) | Validate anchor identity independently of embeds; keep only public direct replies. | §4.1 bot | none (stateless or memory-only) | API-040 | CMP-034, CMP-012, CMP-010, CMP-069, CMP-058 |
+| CMP-011 | [BlueskyReplies](../src/services/BlueskyReplies.ts) | Pick the most liked usable direct reply; validate anchor identity independently of embeds. | §4.1 bot | none (stateless or memory-only) | API-040 | CMP-034, CMP-012, CMP-010, CMP-069, CMP-109 |
 | CMP-012 | [BoundedJson](../src/services/BoundedJson.ts) | Decode bounded UTF-8 JSON with cancellation | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | Runtime / external services |
 | CMP-013 | [CleanupFailure](../src/services/CleanupFailure.ts) | Copy only numeric error metadata; never forward SDK errors, message text or identity fields. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | Runtime / external services |
 | CMP-014 | [DeliveryArchive](../src/services/DeliveryArchive.ts) | Archive identity-free finalized measurements and coverage health | §4.1 bot | ENT-010, ENT-011 | API-026 | CMP-007, CMP-016, CMP-018 |
@@ -86,7 +86,7 @@ Logical source modules below are not separate processes. The nine `api/` wrapper
 | CMP-035 | [LinkConfiguration](../src/services/LinkConfiguration.ts) | Discord snowflake: 17-20 digits without a leading zero. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | Runtime / external services |
 | CMP-036 | [LinkTokens](../src/services/LinkTokens.ts) | Keep sentence punctuation and paired Markdown outside a URL's query string. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | Runtime / external services |
 | CMP-037 | [LinkedIn](../src/services/LinkedIn.ts) | A public LinkedIn post read from the signed-out page's Schema.org JSON-LD. The page's own Open Graph image is a generic LinkedIn logo, so the car | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-071 |
-| CMP-038 | [LinkedInComments](../src/services/LinkedInComments.ts) | Isolated from the card parser: keep only bounded usable comments, in page order. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-057, CMP-037, CMP-058 |
+| CMP-038 | [LinkedInComments](../src/services/LinkedInComments.ts) | Pick the most liked usable comment from the page already read for the card. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-037, CMP-034, CMP-109 |
 | CMP-039 | [MediaAssetStore](../src/services/MediaAssetStore.ts) | Own complete validated assets and message references | §4.1 bot | ENT-012 | Module exports / workflow entry | CMP-035 |
 | CMP-040 | [MediaReuseIndex](../src/services/MediaReuseIndex.ts) | Persist salted descriptors for revalidated reuse | §4.1 bot | ENT-013 | Module exports / workflow entry | CMP-007, CMP-039 |
 | CMP-041 | [MediaServer](../src/services/MediaServer.ts) | Serve registered files and signed coordinator claims | §4.1 bot | none (stateless or memory-only) | API-021, API-022, API-023 | CMP-039, CMP-052 |
@@ -104,9 +104,9 @@ Logical source modules below are not separate processes. The nine `api/` wrapper
 | CMP-053 | [RegionalWorker](../src/services/RegionalWorker.ts) | Validate and claim signed jobs; stream exact source range | §4.1 regional | none (stateless or memory-only) | API-024 | CMP-052, CMP-051 |
 | CMP-054 | [ReplyCleanupJournal](../src/services/ReplyCleanupJournal.ts) | Retry related thread cleanup independently | §4.1 bot | ENT-007 | Module exports / workflow entry | CMP-007, CMP-035, CMP-058 |
 | CMP-055 | [ReplyContext](../src/services/ReplyContext.ts) | Keep quoted content on one line, without revealing spoilers or unfurling links. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-035, CMP-036, CMP-063 |
-| CMP-056 | [ReplyCreationHistory](../src/services/ReplyCreationHistory.ts) | Reserve parent identities before thread creation | §4.1 bot | ENT-006 | Module exports / workflow entry | CMP-007, CMP-035 |
+| CMP-056 | [ReplyCreationHistory](../src/services/ReplyCreationHistory.ts) | Read the parents of reply threads earlier versions opened | §4.1 bot | ENT-006 | Module exports / workflow entry | CMP-035 |
 | CMP-057 | [ReplyText](../src/services/ReplyText.ts) | Make provider prose inert. Default truncation preserves YouTube source-length semantics; reply pages opt into a serialized character budget. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | Runtime / external services |
-| CMP-058 | [ReplyThreads](../src/services/ReplyThreads.ts) | Authorize and serialize public reply/comment thread creation and refresh | §4.1 bot | none (stateless or memory-only) | API-016, API-017, API-018, API-019 | CMP-056, CMP-038, CMP-010, CMP-057, CMP-069, CMP-074 |
+| CMP-058 | [ReplyThreads](../src/services/ReplyThreads.ts) | Clean up reply threads earlier versions opened and answer their old buttons privately | §4.1 bot | none (stateless or memory-only) | API-016, API-017, API-018, API-019 | CMP-056 |
 | CMP-059 | [RepostAttachments](../src/services/RepostAttachments.ts) | Discord.js URL uploads do not check HTTP status, so download and verify first. | §4.1 bot | none (stateless or memory-only) | API-057 | Runtime / external services |
 | CMP-060 | [RepostDelivery](../src/services/RepostDelivery.ts) | Publish and reconcile repost delivery | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-005, CMP-020, CMP-032, CMP-036, CMP-046, CMP-006, CMP-069, CMP-078, CMP-080 |
 | CMP-061 | [RepostEligibility](../src/services/RepostEligibility.ts) | Own bypassLinky, canCopy, sourceVersion | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-059 |
@@ -125,13 +125,13 @@ Logical source modules below are not separate processes. The nine `api/` wrapper
 | CMP-074 | [TweetTranslation](../src/services/TweetTranslation.ts) | One validated photo, video or GIF address with the dimensions the provider reported. | §4.1 bot | none (stateless or memory-only) | API-036 | CMP-069, CMP-012 |
 | CMP-075 | [UploadedMedia](../src/services/UploadedMedia.ts) | A standalone prepared media file and its accompanying text, in one panel. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | Runtime / external services |
 | CMP-076 | [VideoAttachment](../src/services/VideoAttachment.ts) | Invalid allowances fail closed; a server's larger allowance never removes our own resource bound. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-030 |
-| CMP-077 | [XReplies](../src/services/XReplies.ts) | Validate the one public conversation page; count each discarded entry once. | §4.1 bot | none (stateless or memory-only) | API-037 | CMP-034, CMP-012, CMP-058, CMP-069 |
+| CMP-077 | [XReplies](../src/services/XReplies.ts) | Pick the most liked usable direct reply from the one public conversation page. | §4.1 bot | none (stateless or memory-only) | API-037 | CMP-034, CMP-012, CMP-069, CMP-109 |
 | CMP-078 | [YouTube](../src/services/YouTube.ts) | Keep native YouTube playback, accepting only exact video URL shapes. | §4.1 bot | none (stateless or memory-only) | API-041 | CMP-079, CMP-057, CMP-012, CMP-036 |
-| CMP-079 | [YouTubeComments](../src/services/YouTubeComments.ts) | Keep only top-level comments for the requested video, preserving relevance order. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-058 |
+| CMP-079 | YouTubeComments (removed) | Deprecated by FEAT-1797985544; the relevance-first comment comes from CMP-078. | — | — | — | — |
 | CMP-080 | [YouTubeCommunity](../src/services/YouTubeCommunity.ts) | Only post permalinks; channel pages, video links and nested URLs are not posts. | §4.1 bot | none (stateless or memory-only) | API-042 | CMP-036, CMP-069, CMP-078, CMP-021, CMP-043, CMP-051 |
 | CMP-081 | [YouTubeControls](../src/services/YouTubeControls.ts) | Keep the native embed untouched; only small, readable controls carry the counts. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-078 |
 | CMP-082 | [YouTubeInteractions](../src/services/YouTubeInteractions.ts) | YouTube controls disclose details only in a private reply to the person who clicked. | §4.1 bot | none (stateless or memory-only) | API-015 | CMP-078, CMP-081, CMP-084 |
-| CMP-083 | [YouTubeReplyTarget](../src/services/YouTubeReplyTarget.ts) | Read the exact publish count from the bot's control; keep the ticket's stable custom ID. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-064, CMP-058, CMP-078 |
+| CMP-083 | YouTubeReplyTarget (removed) | Deprecated by FEAT-1797985544; no comments-thread button is created. | — | — | — | — |
 | CMP-084 | [YouTubeStats](../src/services/YouTubeStats.ts) | Persist expiring statistics/control cleanup | §4.1 bot | ENT-008 | Module exports / workflow entry | CMP-007, CMP-013, CMP-035, CMP-081 |
 | CMP-085 | [autofix](../src/commands/autofix.ts) | Own data, execute | §4.1 bot | none (stateless or memory-only) | API-004 | CMP-045 |
 | CMP-086 | [diagnose](../src/commands/diagnose.ts) | Returns known observations; diagnostics do not require an external network probe. | §4.1 bot | none (stateless or memory-only) | API-005 | CMP-003, CMP-065, CMP-064, CMP-035, CMP-069, CMP-078, CMP-080, CMP-006, CMP-071, CMP-037, CMP-043, CMP-092, CMP-020, CMP-025, CMP-024 |
@@ -157,6 +157,7 @@ Logical source modules below are not separate processes. The nine `api/` wrapper
 | CMP-106 | [deploy](../.github/workflows/deploy.yml) | Deploy tested revision with startup confirmation and rollback | §4.1 operations | none (stateless or memory-only) | Module exports / workflow entry | Runtime / external services |
 | CMP-107 | [discord-prompt](../.github/workflows/discord-prompt.yml) | Execute discord-prompt workflow | §4.1 operations | none (stateless or memory-only) | Module exports / workflow entry | Runtime / external services |
 | CMP-108 | [pr-evidence](../.github/workflows/pr-evidence.yml) | Execute pr-evidence workflow | §4.1 operations | none (stateless or memory-only) | Module exports / workflow entry | Runtime / external services |
+| CMP-109 | [TopComment](../src/services/TopComment.ts) | Choose, format and place the one optional top comment within its wait and size limits | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-057, CMP-011, CMP-077, CMP-038 |
 
 ### 4.1 Stack decision
 Source: stack-detection Stack Profile refreshed at `1a69229`, 2026-11-26 from manifests/lockfile, tsconfigs, Dockerfile, Compose, workflows and source. The cached earlier profile contained stale TypeScript/version/instruction/health facts; the detected source values below take precedence. ADR-001 records the existing choice. Layout: root application plus `api/` regional entries and `workers/truth-social-relay/`. Root runner: npm, no workspaces. Lockfile owns exact package versions; manifest major.minor values follow.
@@ -203,22 +204,22 @@ sequenceDiagram
 ```
 Truth Social/LinkedIn videos have their own bounded upload window after metadata. Telegraph refusal can yield a labelled Bing headline or URL-derived title. Unsupported/mixed combinations retain the source.
 
-### 5.3 Replies and YouTube controls
+### 5.3 Top comment and YouTube controls
 ```mermaid
 sequenceDiagram
-  Member->>Control: Click replies/comments/counts
-  Control->>Discord: Validate parent, scope, permissions, expiry
-  Control->>Provider: Bounded public lookup
-  alt Public thread
-    Control->>History: Reserve parent durably before create
-    Control->>Discord: Create or refresh one public thread
-  else Private detail
-    Control->>Member: Ephemeral counts/comment
+  Bot->>Discord: Publish the post and confirm its media
+  par While Discord loads the media
+    Bot->>Provider: One bounded reply lookup, setting on
   end
+  Provider-->>Bot: Most liked usable reply, or nothing after 1.5 s
+  Bot->>Discord: One edit adds controls and the comment
+  Member->>Control: Click YouTube counts or comment
+  Control->>Member: Private detail within 24 hours
   Discord->>Cleanup: Parent removal or expiry
+  Cleanup->>Discord: Remove YouTube comment, controls and old thread pages
   Cleanup->>Journal: Persist failed cleanup intent
 ```
-Remembered moderator thread removal prevents silent recreation within retained history. Journals store identities, not provider reply content.
+Journals store identities, not provider reply content.
 
 ### 5.4 Optional Erome media pipeline
 ```mermaid
@@ -379,7 +380,7 @@ Alternatives: Legacy cards/suffixes remain cleanup formats, not preferred output
 Consequences: Expired controls can remain visually but deny statistics access.
 
 ### ADR-009 — Remember moderator thread removal
-Status: Accepted (existing implementation, adopted).
+Status: Superseded by ADR-011 (FEAT-1797985544).
 
 Source: docs/article-previews.md; ReplyCreationHistory.ts; ReplyThreads.ts.
 
@@ -404,6 +405,17 @@ Alternatives: Direct bot coding/publishing authority is not the chosen boundary.
 
 Consequences: Operator opt-in/allowlists and uncertain-state reconciliation required.
 
+### ADR-011 — One top comment instead of reply threads
+Status: Accepted (FEAT-1797985544).
+
+Context: Copied threads needed extra permissions, moderation memory and cleanup, and filled channels with comments.
+
+Decision: Show one comment inside Linky's own post, off by default. Open no threads; keep cleanup for those that exist.
+
+Alternatives: A button that shows the comment privately was rejected because readers would have to click; keeping both was rejected for its cost.
+
+Consequences: Only one comment is visible, chosen from the provider's first page. The settings key stays `replies`.
+
 ## 9. Risks and technical debt
 | Risk | Likelihood | Impact | Mitigation | Related |
 |---|---|---|---|---|
@@ -422,3 +434,4 @@ Consequences: Operator opt-in/allowlists and uncertain-state reconciliation requ
 |---|---|---|---|---|
 | 1 | 2026-11-26T15:19:42-05:00 | 041cc00854e8 | ADOPT | CMP-001–CMP-108; ADR-001–ADR-010; detected stack, C4/runtime/deployment views |
 | 2 | 2026-11-26T15:47:22-05:00 | 14cea1ed40b9 | ADOPT | Prose spacing restored in three lines; no component or decision change |
+| 3 | 2026-12-22 | FEAT-1797985544 | REVISION | CMP-109 and ADR-011 added; CMP-079 and CMP-083 removed; ADR-009 superseded |

@@ -1,6 +1,7 @@
 import { MessageFlags, type Message } from 'discord.js';
 import { DISCORD_ID } from './LinkConfiguration';
 import { mapLinks } from './LinkTokens';
+import { contentWithoutTopComment } from './TopComment';
 import type { RepostRecord } from './RepostRegistry';
 
 const LOOKUP_TIMEOUT_MS = 1_500;
@@ -43,7 +44,7 @@ export function formatReplyExcerpt(excerpt: string): string {
 function parentExcerpt(parent: Message, credit: RegExpExecArray | null): string {
   let content = parent.content ?? '';
   if (credit) {
-    content = content.slice(credit[0].length);
+    content = contentWithoutTopComment(content.slice(credit[0].length));
     // Only the new reply layout generates this line; plain repost bodies may
     // legitimately start with subtext written by the person sharing the link.
     if (/^ \(reply(?: to <@[1-9]\d{16,19}>)?\)$/.test(credit[2] ?? '')) {

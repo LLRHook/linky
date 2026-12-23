@@ -44,7 +44,7 @@ export const data = new SlashCommandBuilder()
   .addBooleanOption(option => option.setName('erome').setDescription('Preview Erome albums when available from the bot operator.'))
   .addStringOption(option => option.setName('erome_channels').setDescription('Choose where this server permits Erome previews.')
     .addChoices({ name: 'Age-restricted channels', value: 'age-restricted' }, { name: 'All enabled channels', value: 'all' }))
-  .addBooleanOption(option => option.setName('replies').setDescription('Offer X/Bluesky replies and YouTube/LinkedIn comments (off by default).'))
+  .addBooleanOption(option => option.setName('replies').setDescription('Show the top comment under X, Bluesky, LinkedIn and YouTube posts (off by default).'))
   .addBooleanOption(option => option.setName('translate_tweets').setDescription('Translate non-English tweets when enabled by the bot operator.'))
   .addStringOption(option => option.setName('youtube_display').setDescription('Choose the extra details shown with YouTube previews.')
     .addChoices({ name: 'Preview only', value: 'preview' }, { name: 'Counts only', value: 'counts' },
@@ -107,7 +107,7 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
       `English tweet translation: ${effective.translateTweets ? 'On when translation is available' :
         !config.translateTweets ? 'Off (disabled by the bot operator)' :
           !effective.platforms.includes('x') ? 'Off (X link fixing is disabled)' : 'Off'}.`,
-      `Replies: ${effective.replies ? 'On (eligible X, Bluesky, YouTube and LinkedIn posts)' : 'Off'}.`,
+      `Top comment: ${effective.replies ? 'On (single X, Bluesky, LinkedIn and YouTube posts)' : 'Off'}.`,
       `Role exclusions: ${preferences.excludedRoleIds?.length ?? 0} configured. Use /setup to select or clear excluded roles.`,
       config.rewritePlatforms.includes('pixiv')
         ? 'Instagram posts show their author and media without the caption. Pixiv static all-ages galleries always keep the source.'

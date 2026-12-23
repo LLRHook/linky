@@ -295,13 +295,10 @@ test('community diagnostics explain public cards even without API credentials or
 });
 
 
-test('replies-on diagnose names both missing thread permissions and clears the line when granted', async () => {
+test('diagnose asks for no thread permission with the top comment on', async () => {
   const servers = new ServerSettings(file()); await servers.update(SERVER, { replies: true });
-  const missing = interaction(); await execute(missing.command, config, servers);
-  assert.match(missing.events.at(-1)!.payload.content, /Missing channel permissions: Create Public Threads, Send Messages in Threads/);
-  const granted = interaction(null, plain | PermissionFlagsBits.ManageMessages | PermissionFlagsBits.CreatePublicThreads | PermissionFlagsBits.SendMessagesInThreads);
-  await execute(granted.command, config, servers);
-  assert.doesNotMatch(granted.events.at(-1)!.payload.content, /Missing channel permissions/);
+  const f = interaction(); await execute(f.command, config, servers);
+  assert.doesNotMatch(f.events.at(-1)!.payload.content, /Thread/);
 });
 
 

@@ -327,11 +327,11 @@ test('replies default off, persist independently per server and fit help when en
   assert.equal(effectivePreferences(config, servers.getPreferences(SERVER)).replies, false);
   const enabled = interaction({ replies: true });
   await execute(enabled.command, config, servers);
-  assert.match(enabled.events[1].payload.content, /Replies: On \(eligible X, Bluesky, YouTube and LinkedIn posts\)/);
+  assert.match(enabled.events[1].payload.content, /Top comment: On \(single X, Bluesky, LinkedIn and YouTube posts\)/);
   assert.equal(new ServerSettings(path).getPreferences(SERVER).replies, true);
   assert.equal(new ServerSettings(path).getPreferences('222222222222222222').replies, undefined);
   const f = interaction(); await help(f.command, { ...config, rewritePlatforms: REWRITE_PLATFORMS }, servers);
-  assert.match(f.events[0].payload.content, /Replies: On/); assert.ok(f.events[0].payload.content.length <= 2000);
+  assert.match(f.events[0].payload.content, /Top comment: On/); assert.ok(f.events[0].payload.content.length <= 2000);
   await execute(interaction({ replies: false }).command, config, servers);
   assert.equal(new ServerSettings(path).getPreferences(SERVER).replies, false);
 });
@@ -346,13 +346,13 @@ test('E75 help worst case enables server and every long option within Discord li
   console.log(`E75 help worst-case length: ${text.length}`);
   assert.ok(text.length <= 1990, `${text.length} characters exceeds 1990 headroom target`);
   assert.ok(text.length <= 2000);
-  assert.match(text, /Replies: On: X\/LinkedIn 10; Bluesky\/YouTube 25 in threads/);
+  assert.match(text, /Top comment: On for single X, Bluesky, LinkedIn and YouTube posts/);
 });
 
 
-test('replies option description names all public thread providers literally', () => {
+test('replies option description names every platform that shows a top comment', () => {
   assert.equal(data.toJSON().options?.find(option => option.name === 'replies')?.description,
-    'Offer X/Bluesky replies and YouTube/LinkedIn comments (off by default).');
+    'Show the top comment under X, Bluesky, LinkedIn and YouTube posts (off by default).');
 });
 
 test('settings suppression guidance fits Discord for all enabled and operator-disabled platforms', async () => {

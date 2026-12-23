@@ -7,6 +7,7 @@ import { Client, ComponentType, Events, MessageFlags, PermissionFlagsBits, Permi
 import { execute } from '../src/commands/fix';
 import type { Config } from '../src/config';
 import { blueskyPanelComponents, blueskyPanelMedia, blueskyPostPanel } from '../src/services/BlueskyPanel';
+import type { TopCommentLookup } from '../src/services/TopComment';
 import type { BlueskyLookup, BlueskyPost } from '../src/services/BlueskyPost';
 import type { ExpectedPreview, PreviewResult } from '../src/services/PreviewRecovery';
 import { createLinkRepostHandler } from '../src/services/SocialLinkService';
@@ -97,7 +98,7 @@ test('Bluesky block readiness needs every image fetched as an image', () => {
   assert.equal(panelMediaReady({ components: block }, POST.images), false, 'not yet fetched');
 });
 
-function automatic({ replies = false, ready = true, mode = 'replace' as 'replace' | 'reply', lookup = async () => POST as BlueskyPost | null,
+function automatic({ lookupBlueskyReply = undefined as TopCommentLookup | undefined, replies = false, ready = true, mode = 'replace' as 'replace' | 'reply', lookup = async () => POST as BlueskyPost | null,
   verifyPreview = forbidden.forbid('A block carries its own media; no native card is checked') as
     (message: Message, expected: readonly ExpectedPreview[]) => Promise<PreviewResult> } = {}) {
   const client = new Client({ intents: [] }); Object.assign(client, { user: { id: BOT } });
@@ -141,7 +142,7 @@ function automatic({ replies = false, ready = true, mode = 'replace' as 'replace
       warn: (...args: unknown[]) => logs.push(args), error: (...args: unknown[]) => logs.push(args) }, undefined, {
       platforms: ['bluesky'], lookupBluesky: async id => { lookups.push(id); return lookup(); },
       rememberRepost: async () => { events.push('ownership'); return true; }, verifyPreview,
-      serverPreferences: () => ({ mode, replies }),
+      ...(lookupBlueskyReply ? { lookupBlueskyReply } : {}), serverPreferences: () => ({ mode, replies }),
     });
     try { await handler(source as unknown as Message); } finally { await client.destroy(); }
   };
@@ -302,23 +303,20 @@ for (const send of [true, false]) {
   });
 }
 
-for (const replies of [false, true]) test(`Bluesky automatic final controls reuse count with replies=${replies}`, async () => {
-  const f = automatic({ replies, lookup: async () => ({ ...POST, replyCount: 42 }) }); await f.run();
-  assert.deepEqual(f.lookups, [`${HANDLE}/${RKEY}`]);
-  assert.equal(JSON.stringify(f.edits.at(-1)).includes('Replies (42)'), replies);
-});
-
-for (const images of [true, false]) test(`/fix Bluesky replies control on confirmed ${images ? 'block' : 'card'}`, async () => {
-  const f = manual();
-  Object.assign(f.interaction, { authorizingIntegrationOwners: { 0: 'guild' }, guild: { members: { me: { id: BOT } } } });
-  Object.assign(f.interaction.channel!, { type: ChannelType.GuildText });
-  await execute(f.interaction, config, { serverPreferences: () => ({ replies: true }),
-    lookupBluesky: async () => ({ ...POST, images: images ? POST.images : [], replyCount: 42 }), verifyPreview: nativeOk });
-  assert.match(JSON.stringify(f.events.filter(e => e.name === 'edit').at(-1)), /Replies \(42\)/);
-});
-
-test('automatic confirmed Bluesky card receives the Replies control', async () => {
-  const f = automatic({ replies: true, lookup: async () => ({ ...POST, images: [], replyCount: 42 }), verifyPreview: nativeOk });
+const REPLY = { name: 'Ada', handle: 'ada.example', text: 'Lovely', likes: 7 };
+const SHOWN_REPLY = '-# 💬 Top reply · **Ada** @\u200bada.example · 7 likes\\n> Lovely';
+for (const images of [true, false]) for (const replies of [false, true]) test(`an automatic Bluesky ${images ? 'block' : 'card'} shows its top reply only with replies=${replies}`, async () => {
+  const asked: string[] = [];
+  const f = automatic({ replies, lookup: async () => ({ ...POST, images: images ? POST.images : [], replyCount: 42 }), ...(images ? {} : { verifyPreview: nativeOk }),
+    lookupBlueskyReply: async id => { asked.push(id); return REPLY; } });
   await f.run(); assert.deepEqual(f.lookups, [`${HANDLE}/${RKEY}`]);
-  assert.match(JSON.stringify(f.edits.at(-1)), /Replies \(42\)/);
+  assert.deepEqual(asked, replies ? [`${POST.author.did}/${RKEY}`] : []);
+  assert.equal(JSON.stringify(f.edits.at(-1)).includes(SHOWN_REPLY), replies);
+});
+
+for (const images of [true, false]) test(`/fix shows the Bluesky top reply on a confirmed ${images ? 'block' : 'card'}`, async () => {
+  const f = manual();
+  await execute(f.interaction, config, { serverPreferences: () => ({ replies: true }), lookupBlueskyReply: async () => REPLY,
+    lookupBluesky: async () => ({ ...POST, images: images ? POST.images : [], replyCount: 42 }), verifyPreview: nativeOk });
+  assert.ok(JSON.stringify(f.events.filter(e => e.name === 'edit').at(-1)).includes(SHOWN_REPLY));
 });

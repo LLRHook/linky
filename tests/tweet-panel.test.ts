@@ -7,7 +7,7 @@ import { ReplyThreads, REPLY_PAGE_MARKER } from '../src/services/ReplyThreads';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { afterEach, test, type TestContext } from 'node:test';
-import { Client, ChannelType, ComponentType, Events, MessageFlags, PermissionFlagsBits, PermissionsBitField,
+import { Client, ComponentType, Events, MessageFlags, PermissionFlagsBits, PermissionsBitField,
   type APIMessageTopLevelComponent, type ChatInputCommandInteraction, type Message, type MessageCreateOptions } from 'discord.js';
 import { execute } from '../src/commands/fix';
 import type { Config } from '../src/config';
@@ -575,74 +575,63 @@ test('/fix keeps the block notice when the block is unconfirmed and settings cha
 });
 
 
-test('automatic replies control appears only after ownership and final confirmation', async () => {
-  const f = automatic({ replies: true, lookup: async () => ({ ...PHOTO_POST, replies: 47 }) });
-  Object.assign(f.source.channel, { type: ChannelType.GuildText });
+const REPLY = { name: 'Ada', handle: 'ada', text: 'Lovely @everyone', likes: 7 };
+const SHOWN_REPLY = '-# 💬 Top reply · **Ada** @\u200bada · 7 likes\n> Lovely @\u200beveryone';
+const CARD_POST: TweetTranslation = { ...PHOTO_POST, replies: 47, media: [], photos: [], hasMedia: false };
+const confirmed = async () => ({ ok: true, missing: [], videoMetadata: false });
+
+for (const card of [false, true]) test(`an automatic ${card ? 'card' : 'block'} shows the top reply in its final edit only`, async () => {
+  const asked: string[] = [];
+  const f = automatic({ replies: true, translate: false, lookup: async () => card ? CARD_POST : { ...PHOTO_POST, replies: 47 },
+    ...(card ? { verifyPreview: confirmed } : {}), wiring: { lookupXReply: async id => { asked.push(id); return REPLY; } } });
   await f.run();
-  assert.doesNotMatch(JSON.stringify(f.sends), /linky:replies:/);
-  assert.match(JSON.stringify(f.edits.at(-1)), /Replies \(47\)/);
-  assert(f.events.indexOf('ownership') < f.events.lastIndexOf('controls'));
+  assert.deepEqual(asked, ['2124451245704261749']); assert.doesNotMatch(JSON.stringify(f.sends), /Top reply/);
+  const last = f.edits.at(-1) as { content?: string; components: unknown[]; allowedMentions: { parse: unknown[] } };
+  if (card) assert.equal(last.content, `${f.sends[0].content}\n${SHOWN_REPLY}`);
+  else { assert.equal(last.content, undefined); assert.equal(texts(last.components).at(-1), SHOWN_REPLY); }
+  assert.deepEqual(last.allowedMentions.parse, []); assert.match(JSON.stringify(last), /linky:remove/); assert.doesNotMatch(JSON.stringify(last), /linky:replies/);
+  assert(f.events.indexOf('ownership') < f.events.lastIndexOf(card ? 'card edit' : 'controls')); assert(f.events.includes('delete original'));
 });
 
-
-test('public guild /fix adds replies only in confirmed final controls and keeps webhook ownership', async () => {
-  const f = manual();
-  Object.assign(f.interaction, { authorizingIntegrationOwners: { 0: 'guild' }, guild: { members: { me: { id: BOT } } } });
-  Object.assign(f.interaction.channel!, { type: ChannelType.GuildText });
-  await execute(f.interaction, config, { serverPreferences: () => ({ replies: true }), lookupTweet: async () => ({ ...PHOTO_POST, replies: 47 }) });
-  const edits = f.events.filter(event => event.name === 'edit').map(event => event.payload!);
-  assert.doesNotMatch(JSON.stringify(edits.find(edit => edit.flags === MessageFlags.IsComponentsV2)), /linky:replies:/);
-  assert.match(JSON.stringify(edits.at(-1)), /Replies \(47\)/);
-  assert.match(JSON.stringify(edits.at(-1)), /linky:remove-manual/);
+for (const replies of [false, undefined]) test(`replies ${replies}: an automatic post sends no reply lookup and stays as it was`, async () => {
+  const f = automatic({ replies, lookup: async () => ({ ...PHOTO_POST, replies: 47 }), wiring: { lookupXReply: forbidden.forbid('The setting is off') } });
+  const plain = automatic({ lookup: async () => ({ ...PHOTO_POST, replies: 47 }) });
+  await f.run(); await plain.run();
+  assert.equal(JSON.stringify([f.sends, f.edits]), JSON.stringify([plain.sends, plain.edits]));
 });
 
-
-test('automatic publication has no replies control when the setting is absent despite positive counts', async () => {
-  const f = automatic({ lookup: async () => ({ ...PHOTO_POST, replies: 47 }) });
-  Object.assign(f.source.channel, { type: ChannelType.GuildText });
-  await f.run(); assert.doesNotMatch(JSON.stringify([...f.sends, ...f.edits]), /linky:replies:/);
+for (const failure of ['slow', 'rejected', 'empty'] as const) test(`a ${failure} reply lookup leaves the automatic post complete`, async () => {
+  const f = automatic({ replies: true, lookup: async () => ({ ...PHOTO_POST, replies: 47 }), wiring: { lookupXReply: async () => {
+    if (failure === 'slow') return new Promise(() => {}); if (failure === 'rejected') throw new Error('offline'); return null; } } });
+  const plain = automatic({ lookup: async () => ({ ...PHOTO_POST, replies: 47 }) });
+  await f.run(); await plain.run();
+  assert.equal(JSON.stringify([f.sends, f.edits]), JSON.stringify([plain.sends, plain.edits])); assert.deepEqual(f.events, plain.events);
 });
 
-
-for (const variant of ['user-installed', 'private'] as const) test(`${variant} /fix never gains a Replies button`, async () => {
-  const f = manual({ send: variant !== 'private' });
-  Object.assign(f.interaction, { authorizingIntegrationOwners: variant === 'private' ? { 0: 'guild' } : { 1: SHARER }, guild: { members: { me: { id: BOT } } } });
-  Object.assign(f.interaction.channel!, { type: ChannelType.GuildText });
-  await execute(f.interaction, config, { serverPreferences: () => ({ replies: true }), lookupTweet: async () => ({ ...PHOTO_POST, replies: 47 }) });
-  assert.doesNotMatch(JSON.stringify(f.events), /linky:replies:/);
+for (const card of [false, true]) for (const replies of [true, false]) test(`/fix ${card ? 'card' : 'block'} with replies ${replies}`, async () => {
+  const f = manual(); let asked = 0;
+  await execute(f.interaction, config, { serverPreferences: () => ({ replies }), lookupTweet: async () => card ? CARD_POST : { ...PHOTO_POST, replies: 47 },
+    lookupXReply: async () => { asked++; return REPLY; }, ...(card ? { verifyPreview: confirmed } : {}) });
+  const edits = f.events.filter(event => event.name === 'edit').map(event => event.payload!), last = edits.at(-1)!;
+  assert.equal(asked, replies ? 1 : 0); assert.equal(JSON.stringify(edits).includes('Top reply'), replies);
+  assert.match(JSON.stringify(edits), /linky:remove-manual/); assert.doesNotMatch(JSON.stringify(edits), /linky:replies/);
+  if (!replies) return;
+  assert.doesNotMatch(JSON.stringify(edits.slice(0, -1)), /Top reply/); assert.match(JSON.stringify(last), /linky:remove-manual/);
+  if (card) assert.ok(last.content!.endsWith(`\n${SHOWN_REPLY}`)); else assert.equal(texts(last.components!).at(-1), SHOWN_REPLY);
 });
 
-
-test('a later manual card failure notice never inherits Replies from confirmed controls', async t => {
-  const f = manual(); let enabled = true;
-  Object.assign(f.interaction, { authorizingIntegrationOwners: { 0: 'guild' }, guild: { members: { me: { id: BOT } } } });
-  Object.assign(f.interaction.channel!, { type: ChannelType.GuildText });
-  const edit = f.interaction.editReply.bind(f.interaction);
-  t.mock.method(f.interaction, 'editReply', async (...args: Parameters<typeof edit>) => {
-    const result = await edit(...args); if (JSON.stringify(args).includes('linky:replies:')) enabled = false; return result;
-  });
-  await execute(f.interaction, config, { serverPreferences: () => ({ replies: enabled }),
-    lookupTweet: async () => ({ ...PHOTO_POST, replies: 47, media: [], photos: [], hasMedia: false }),
-    verifyPreview: async () => ({ ok: true, missing: [], videoMetadata: false }) });
-  assert.ok(f.events.some(event => JSON.stringify(event.payload).includes('linky:replies:')));
-  const last = f.events.filter(event => event.name === 'edit').at(-1)!;
-  assert.match(JSON.stringify(last), /settings changed/); assert.doesNotMatch(JSON.stringify(last), /linky:replies:/);
-});
-
-test('guild-installed public /fix defaults replies off despite positive counts', async () => {
-  const f = manual();
-  Object.assign(f.interaction, { authorizingIntegrationOwners: { 0: 'guild' }, guild: { members: { me: { id: BOT } } } });
-  Object.assign(f.interaction.channel!, { type: ChannelType.GuildText });
-  await execute(f.interaction, config, { lookupTweet: async () => ({ ...PHOTO_POST, replies: 47 }), serverPreferences: () => ({}) });
-  assert.doesNotMatch(JSON.stringify(f.events), /linky:replies:/);
-});
-test('automatic card publication keeps Replies out of first publish until ownership and confirmation', async () => {
-  const f = automatic({ replies: true, translate: false, lookup: async () => ({ ...PHOTO_POST, replies: 47, media: [], photos: [], hasMedia: false }),
-    verifyPreview: async () => ({ ok: true, missing: [], videoMetadata: false }) });
-  Object.assign(f.source.channel, { type: ChannelType.GuildText });
-  await f.run(); assert.ok(f.events.includes('send card'));
-  assert.doesNotMatch(JSON.stringify(f.sends), /linky:replies:/); assert.match(JSON.stringify(f.edits.at(-1)), /linky:replies:/);
-  assert.ok(f.events.indexOf('ownership') < f.events.lastIndexOf('card edit'));
+test('/fix keeps its confirmed block when Discord refuses the comment, and withdraws it when settings changed meanwhile', async t => {
+  for (const change of [false, true]) {
+    const f = manual(); let enabled = true;
+    const edit = f.interaction.editReply.bind(f.interaction);
+    t.mock.method(f.interaction, 'editReply', async (...args: Parameters<typeof edit>) => {
+      if (JSON.stringify(args).includes('Top reply')) throw new Error('refused'); return edit(...args);
+    });
+    await execute(f.interaction, config, { serverPreferences: () => ({ replies: enabled }), lookupTweet: async () => ({ ...PHOTO_POST, replies: 47 }),
+      lookupXReply: () => new Promise(resolve => setTimeout(() => { if (change) enabled = false; resolve(REPLY); }, 100)) });
+    const last = JSON.stringify(f.events.filter(event => event.name === 'edit').at(-1));
+    if (change) assert.match(last, /settings changed/); else { assert.doesNotMatch(last, /could not be confirmed/); assert.match(last, /GxPhoto/); }
+  }
 });
 
 for (const scenario of ['block fallback', 'timeout'] as const) test(`ME owned ${scenario} reaches real registry queueRemoval and thread cleanup`, async t => {
@@ -659,7 +648,7 @@ for (const scenario of ['block fallback', 'timeout'] as const) test(`ME owned ${
     messages: { fetch: async () => new Collection(pages) }, permissionsFor: () => ({ has: () => false }),
     setName: async (name: string) => { thread.name = name; }, setArchived: async (archived: boolean) => { thread.archived = archived; } };
   let cleanups = 0, queued = 0;
-  const replies = new ReplyThreads({ botUserId: () => BOT, enabled: () => true, tracked: () => true, lookup: async () => null,
+  const replies = new ReplyThreads({ botUserId: () => BOT, history: new Set(),
     fetchThread: async () => { cleanups++; return thread as never; } });
   const registry = new RepostRegistry({ path: join(directory, 'reposts.json'), botUserId: BOT, canRetry: async () => true,
     now: () => Number(BigInt(f.replacement.id) >> 22n) + 1420070400000,
