@@ -3,7 +3,7 @@ import { afterEach, test } from 'node:test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Client, Collection, DiscordAPIError, MessageFlags, MessageType, PermissionsBitField,
+import { Client, Collection, DiscordAPIError, MessageFlags, MessageFlagsBitField, MessageType, PermissionsBitField,
   type APIEmbed, type APIMessageTopLevelComponent, type Message, type MessageCreateOptions, type MessageEditOptions } from 'discord.js';
 import { createLinkRepostHandler } from '../src/services/SocialLinkService';
 import { expectedPreviews, inspectPreviews, type ExpectedPreview } from '../src/services/PreviewRecovery';
@@ -677,6 +677,37 @@ test('changes during the durable ownership write are checked again before source
     assert.equal(f.remembered.length, 1, 'the race occurs after a real successful write');
   }
 });
+
+for (const [phase, change, reasons] of [
+  ['preview', 'suppressed', ['flag-added:SuppressEmbeds']],
+  ['preview', 'edited', ['content', 'editedTimestamp']],
+  ['preview', 'thread', ['has-thread']],
+  ['preview', 'disabled', ['disabled']],
+  ['save', 'suppressed', ['flag-added:SuppressEmbeds']],
+  ['save', 'edited', ['content', 'editedTimestamp']],
+  ['save', 'disabled', ['disabled']],
+] as const) {
+  test(`a repost withdrawn after its ${phase} step logs why (${change}) without message content`, async () => {
+    const f = delivery(), warnings: unknown[] = [];
+    const apply = () => {
+      if (change === 'edited') { f.state.remoteContent = 'A private late edit'; f.state.editedTimestamp = 123; }
+      else if (change === 'disabled') f.state.enabled = false;
+      else {
+        const latest = change === 'thread' ? { hasThread: true }
+          : { flags: new MessageFlagsBitField(MessageFlags.SuppressEmbeds) };
+        Object.assign(f.source, { fetch: async () => ({ ...f.source, ...latest }) });
+      }
+    };
+    if (phase === 'preview') f.state.duringPreview = async () => apply();
+    else f.state.remember = async () => { apply(); return true; };
+    await f.create({}, { info() {}, error() {}, warn: (...entry: unknown[]) => { warnings.push(entry); } })(f.source);
+    assert.equal(f.state.originalDeleted, false);
+    assert(f.sent[0].deleted);
+    assert.equal(warnings.length, 1);
+    assert.deepEqual((warnings[0] as [{ reasons: string[] }])[0].reasons, reasons);
+    assert.doesNotMatch(JSON.stringify(warnings), /private late edit|twitter\.com/i);
+  });
+}
 
 test('ownership persistence returning false or throwing never sacrifices the original', async () => {
   for (const throws of [false, true]) {

@@ -52,7 +52,7 @@ import { hasDirectMobileLinks, hasMobileShareLinks, type MobileShareLinkNormaliz
 import { type ArticleLookup } from './ArticlePreview';
 import { ARTICLE_MIXED_GUIDANCE, findAuthoredLinks, articleAttachments, articleEmbeds, fitArticleFiles, hasMixedArticleLinks,
   articleVideoComponents, isArticleVideo, messageHasArticleVideo, prepareArticlePosts } from './ArticlePosts';
-import { bypassLinky, canCopy, roleExclusion, sourceVersion } from './RepostEligibility';
+import { bypassLinky, canCopy, roleExclusion, sourceChanges, sourceVersion } from './RepostEligibility';
 import { canonicalRepostLinks, instagramShortcodes, repostExpectations, requiredRepostPermissions } from './RepostDelivery';
 import { hideReplySourceEmbeds, singleSourceLink } from './ReplyEmbeds';
 
@@ -164,6 +164,7 @@ export function createLinkRepostHandler(
     inFlight.add(message.id);
     // Capture before share resolution: edits and preference changes can race its network request.
     const version = sourceVersion(message);
+    const withdrawalReasons = (latest: Message) => [...(enabled() ? [] : ['disabled']), ...sourceChanges(latest, version)];
     let rollback: (() => Promise<void>) | undefined;
     let mediaWatcher: ReturnType<typeof watchEromeMedia> | undefined;
     let previewWatch: PreviewWatch | undefined;
@@ -691,7 +692,8 @@ export function createLinkRepostHandler(
       }
       if (await stopExpired()) return expiredOutcome;
       if (!enabled() || !canCopy(latest) || sourceVersion(latest) !== version) {
-        log.warn(resultContext, 'Keeping original: message changed or link fixing was disabled while reposting');
+        log.warn({ ...resultContext, reasons: withdrawalReasons(latest) },
+          'Keeping original: message changed or link fixing was disabled while reposting');
         await removeReplacement();
         if (enabled() && canCopy(latest) && refresh) return 'retry';
         return;
@@ -710,6 +712,9 @@ export function createLinkRepostHandler(
       const roleVerdict = preferences.excludedRoleIds?.length ? await checkRoles() : 'allowed';
       if (await stopExpired()) return expiredOutcome;
       if (roleVerdict !== 'allowed' || !enabled() || !canCopy(confirmed) || sourceVersion(confirmed) !== version || sourceVersion(message) !== version) {
+        log.warn({ ...resultContext, reasons: [...new Set([...withdrawalReasons(confirmed), ...sourceChanges(message, version),
+          ...(roleVerdict === 'allowed' ? [] : [`role-${roleVerdict}`])])] },
+        'Keeping original: message changed or link fixing was disabled while saving the repost');
         await removeReplacement();
         if (roleVerdict !== 'excluded' && roleVerdict !== 'absent' && enabled() && canCopy(confirmed) && refresh) return 'retry';
         return;
@@ -772,6 +777,8 @@ export function createLinkRepostHandler(
         const current = await message.fetch(true);
         if (await stopExpired()) return expiredOutcome;
         if (!enabled() || !canCopy(current) || sourceVersion(current) !== version) {
+          log.warn({ ...resultContext, reasons: withdrawalReasons(current) },
+            'Removing reply: message changed or link fixing was disabled after posting');
           await removeReplacement();
           rollback = undefined;
           if (enabled() && canCopy(current) && refresh) return 'retry';

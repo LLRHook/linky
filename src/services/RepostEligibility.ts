@@ -1,4 +1,4 @@
-import { MessageFlags, MessageType, type Guild, type GuildMember, type Message } from 'discord.js';
+import { MessageFlags, MessageFlagsBitField, MessageType, type Guild, type GuildMember, type Message } from 'discord.js';
 import { isSpoiler } from './RepostAttachments';
 
 export function bypassLinky(content: string): boolean {
@@ -32,6 +32,23 @@ export function sourceVersion(message: Message): string {
       attachment.id, attachment.name, attachment.size, attachment.description, isSpoiler(attachment),
     ]),
   });
+}
+
+/**
+ * Names of the source fields, flags and copy guards that differ from the captured version, for logs.
+ * Never values: message text, attachment names and references stay out of the log.
+ */
+export function sourceChanges(message: Message, version: string): string[] {
+  const before = JSON.parse(version) as Record<string, unknown>, after = JSON.parse(sourceVersion(message)) as Record<string, unknown>;
+  const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .filter(field => field !== 'flags' && JSON.stringify(before[field]) !== JSON.stringify(after[field]));
+  const previous = new MessageFlagsBitField(Number(before.flags)), current = new MessageFlagsBitField(Number(after.flags));
+  const flags = [...current.toArray().filter(flag => !previous.has(flag)).map(flag => `flag-added:${flag}`),
+    ...previous.toArray().filter(flag => !current.has(flag)).map(flag => `flag-removed:${flag}`)];
+  // Bits this discord.js version cannot name still count as a change.
+  if (before.flags !== after.flags && !flags.length) flags.push('flags');
+  const guard = canCopy(message) ? [] : [message.hasThread ? 'has-thread' : message.pinned ? 'pinned' : 'not-copyable'];
+  return [...changed, ...flags, ...guard];
 }
 
 export type RoleExclusion = 'allowed' | 'excluded' | 'absent' | 'unknown';
