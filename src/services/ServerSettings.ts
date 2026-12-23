@@ -9,7 +9,7 @@ export interface ServerPreferences {
   replySuppressEmbeds?: boolean;
   platforms?: Partial<Record<RewritePlatform, boolean>>;
   translateTweets?: boolean;
-  /** Absent means replies are off. */
+  /** Show the top reply or comment in the post. Absent means off. The name predates that display. */
   replies?: boolean;
   /** Additional channel restriction; absent inherits scope, empty disables every channel. */
   channelIds?: string[];

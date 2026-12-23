@@ -3,25 +3,20 @@ import { test, type TestContext } from 'node:test';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ChannelType, Collection, ComponentType, Events, MessageFlags, MessageFlagsBitField, MessageType, type Client, type Interaction, type ThreadChannel } from 'discord.js';
+import { ChannelType, Collection, ComponentType, Events, MessageFlags, MessageFlagsBitField, MessageType, type APIMessageTopLevelComponent, type Client, type Interaction, type ThreadChannel } from 'discord.js';
 import { createBot } from '../src/bot';
 import { ServerSettings } from '../src/services/ServerSettings';
 import { RepostRegistry } from '../src/services/RepostRegistry';
 import { ReplyCleanupJournal } from '../src/services/ReplyCleanupJournal';
-import { ReplyThreads, replyThreadPayloads, REPLY_PAGE_MARKER, type ReplyPage } from '../src/services/ReplyThreads';
-import { createXReplies } from '../src/services/XReplies';
+import { ReplyThreads, REPLY_PAGE_MARKER } from '../src/services/ReplyThreads';
 import { sanitizeReplyText } from '../src/services/ReplyText';
 import { formatYouTubeStatistics } from '../src/services/YouTube';
 
 const GUILD = '111111111111111111', CHANNEL = '222222222222222222', BOT = '444444444444444444', OWNER = '555555555555555555';
 const ID = String(BigInt(Date.now() - 1_420_070_400_000) << 22n), SOURCE = String(BigInt(ID) + 1n);
 const error = (code: number) => Object.assign(new Error('Discord error'), { code });
-const page: ReplyPage = { N: 30, r: 5, m: 3, countTime: 1700000000000, source: 'X', orderLabel: 'most liked first',
-  replies: [{ name: 'Display *name*', handle: 'foo', profileUrl: 'https://x.com/foo', url: 'https://x.com/foo/status/21',
-    text: 'hi @everyone https://example.test', likes: 7, timestamp: 1700000000, hasMedia: true },
-  { name: 'Second', handle: 'bar', profileUrl: 'https://x.com/bar', url: 'https://x.com/bar/status/22',
-    text: 'second reply', likes: 2, timestamp: 1700000001, hasMedia: false }] };
-const marker = replyThreadPayloads(page)[0].components;
+// A reply page as earlier versions stored it.
+const marker: APIMessageTopLevelComponent[] = [{ type: ComponentType.Container, id: REPLY_PAGE_MARKER, components: [{ type: ComponentType.TextDisplay, content: 'Copied replies' }] }];
 const predicates = { isChatInputCommand: () => false, isMessageContextMenuCommand: () => false, isButton: () => false,
   isStringSelectMenu: () => false, isChannelSelectMenu: () => false, isRoleSelectMenu: () => false };
 async function dispatch(client: Client, input: Record<string, unknown>) {
@@ -120,7 +115,7 @@ test('manual gateway plus explicit enqueue deduplicate and a second cleanup is a
   assert.equal(f.events.filter(value => value === 'rename').length, 1); assert.equal(f.thread.archived, true);
   const before = [...f.events], calls = f.calls;
   await f.journal.enqueue({ guildId: GUILD, channelId: CHANNEL, threadId: ID }); assert.deepEqual(f.events, before); assert.equal(f.calls, calls);
-  const manager = new ReplyThreads({ botUserId: () => BOT, enabled: () => true, tracked: () => true, lookup: async () => null, fetchThread: async () => f.thread as unknown as ThreadChannel });
+  const manager = new ReplyThreads({ botUserId: () => BOT, history: new Set(), fetchThread: async () => f.thread as unknown as ThreadChannel });
   await manager.cleanup({ guildId: GUILD, channelId: CHANNEL, threadId: ID }); assert.deepEqual(f.events, before);
 });
 test('transient archive failure retains intent, then retry completes without touching system messages', async t => {
@@ -153,36 +148,6 @@ test('journal cap logs a refusal without breaking manual Remove', async t => {
   assert.equal(f.calls, 0); assert.equal(readFileSync(f.journalPath, 'utf8'), before);
 });
 
-test('full header and every entry field use the contract and every page has its controlled marker', () => {
-  const payloads = replyThreadPayloads(page); assert.equal(payloads.length, 1);
-  assert.equal(payloads[0].components[0].id, REPLY_PAGE_MARKER);
-  assert.equal(payloads[0].components[0].type, ComponentType.Container);
-  assert.deepEqual(payloads[0].components[0].components.map(value => 'content' in value ? value.content : undefined), [
-    'Showing 2 of 30 replies from X, most liked first (X returned 5; Linky hid 3). Count as of <t:1700000000:f>.',
-    '**Display \\*name\\*** \u00b7 @foo\n-# 7 likes \u00b7 <t:1700000000:R> \u00b7 [Open reply](<https://x.com/foo/status/21>) \u00b7 [Profile](<https://x.com/foo>)\nhi @\u200beveryone \\[link\\]\n-# media not shown \u00b7 [Open reply](<https://x.com/foo/status/21>)',
-    undefined,
-    '**Second** \u00b7 @bar\n-# 2 likes \u00b7 <t:1700000001:R> \u00b7 [Open reply](<https://x.com/bar/status/22>) \u00b7 [Profile](<https://x.com/bar>)\nsecond reply',
-  ]);
-});
-test('a redirected successful-looking response is refused before parsing', async () => {
-  const response = new Response(JSON.stringify({ status: { id: '20', replies: 30 }, replies: [] }));
-  Object.defineProperty(response, 'redirected', { value: true });
-  assert.equal(await createXReplies(async () => response)('20'), null);
-});
-test('five-second deadline aborts a stalled fetch under fake timers', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  let deadline: number | undefined;
-  t.mock.method(AbortSignal, 'timeout', (milliseconds: number) => {
-    deadline = milliseconds; const controller = new AbortController(); setTimeout(() => controller.abort(), milliseconds); return controller.signal;
-  });
-  let finished = false;
-  const lookup = createXReplies(async (_url, options) => new Promise<Response>((_resolve, reject) => {
-    options!.signal!.addEventListener('abort', () => reject(new Error('deadline')), { once: true });
-  }));
-  const result = lookup('20').then(value => { finished = true; return value; });
-  t.mock.timers.tick(4999); await Promise.resolve(); assert.equal(finished, false);
-  t.mock.timers.tick(1); assert.equal(await result, null); assert.equal(finished, true); assert.equal(deadline, 5000);
-});
 test('YouTube source-length truncation stays byte-for-byte compatible with main', () => {
   const original = (value: string, limit: number) => {
     const clean = value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f]/g, ' ')
@@ -304,18 +269,18 @@ test('transient thread discovery never prevents owned parent deletion and has a 
   assert.deepEqual(JSON.parse(readFileSync(f.journalPath, 'utf8')), [{ guildId: GUILD, channelId: CHANNEL, threadId: ID }]);
   f.threadCode = 0;
   const restored = new ReplyCleanupJournal(f.journalPath, async target => {
-    const manager = new ReplyThreads({ botUserId: () => BOT, enabled: () => true, tracked: () => false, lookup: async () => null, fetchThread: async () => f.thread as never });
+    const manager = new ReplyThreads({ botUserId: () => BOT, history: new Set(), fetchThread: async () => f.thread as never });
     await manager.cleanup(target);
   }, () => assert.fail('retry failed'));
   await restored.sweep(); assert.equal(f.messages.has('page'), false); assert.equal(restored.has(ID), false);
 });
-test('absent replies setting denies the actual bot click before any thread or provider request', async t => {
+test('a Replies button from an earlier version answers without any thread or provider request', async t => {
   const f = await fixture(t, { enabled: false });
   Object.assign(f.parent, { fetch: async () => f.parent });
   let answer = '';
   await dispatch(f.client, { isButton: () => true, customId: 'linky:replies:x:20:foo', guildId: GUILD,
     message: f.parent, user: { id: OWNER }, reply: async (value: { content: string }) => { answer = value.content; } });
-  assert.match(answer, /unavailable/); assert.equal(f.calls, 0);
+  assert.match(answer, /no longer opens reply threads/); assert.equal(f.calls, 0);
 });
 test('corrupt cleanup journal is quarantined and bot startup continues', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'F2-corrupt-')); t.after(() => rmSync(dir, { recursive: true, force: true }));

@@ -23,7 +23,7 @@ System of record: CMP-065 ([source](../src/services/ServerSettings.ts)). File: `
 | mode | enum | no | replace/reply | PII / internal | Owner parser field |
 | platforms | map<boolean> | no | Known platform keys | PII / internal | Owner parser field |
 | replySuppressEmbeds | boolean | no | Absent=off; effective only in Reply mode | PII / internal | Opt-in native-preview hiding after confirmed single-link delivery |
-| translateTweets, replies | boolean | no | Replies absent=off | PII / internal | Owner parser field |
+| translateTweets, replies | boolean | no | Replies absent=off; on shows the top comment | PII / internal | Owner parser field |
 | channelIds | snowflake[] | no | Unique<=25;empty means none | PII / internal | Owner parser field |
 | excludedRoleIds | snowflake[] | no | Up to 25 input IDs; strict 17-20 digit snowflakes, deduplicated; empty omitted; excludes the guild ID (`@everyone`) | PII / internal | Guild-owned automatic-preview deny list |
 | youtubeDisplay | enum | no | preview/counts/counts-and-comment | PII / internal | Owner parser field |
@@ -106,20 +106,20 @@ Relationships: Shares validated parent/message identity with ENT-004 and indepen
 
 Invariants: File presence does not grant current Discord access; only the owner validates/serializes this state.
 
-### ENT-006 — Reply creation history (v1.0.0)
-System of record: CMP-056 ([source](../src/services/ReplyCreationHistory.ts)). File: `reply-creation-history.json`. Retention: Oldest snowflakes evicted at capacity; explicit cleanup forget.
+### ENT-006 — Old reply thread parents (v1.1.0)
+System of record: CMP-056 ([source](../src/services/ReplyCreationHistory.ts)). File: `reply-creation-history.json`. Retention: Written by earlier versions; now only read, at startup.
 
 | Field | Type | Required | Constraints | Classification | Description |
 |---|---|---|---|---|---|
-| root | snowflake[] | yes | Parent identities | PII / internal | Owner parser field |
+| root | snowflake[] | yes | At most 100,000 IDs and 2,400,002 bytes | PII / internal | Parents that had a reply thread |
 
-Serialized shape: Array of parent snowflakes reserved durably before thread creation.
+Serialized shape: Array of parent snowflakes.
 
-Recovery/quarantine: Rename .corrupt-<time>;failed quarantine disables new creation; write failure pauses one minute.
+Recovery/quarantine: An invalid or unreadable file is reported and left in place; a missing file is normal.
 
 Relationships: Shares validated parent/message identity with ENT-004 and independent cleanup/media bindings; no foreign-key enforcement.
 
-Invariants: File presence does not grant current Discord access; only the owner validates/serializes this state.
+Invariants: File presence does not grant current Discord access; only the owner validates this state.
 
 ### ENT-007 — Reply cleanup intent (v1.0.0)
 System of record: CMP-054 ([source](../src/services/ReplyCleanupJournal.ts)). File: `reply-cleanup.json`. Retention: Until confirmed cleanup; sweep50/minute.
@@ -399,33 +399,25 @@ Auth: Unexpired bound bot message/video. Request: 11-character video id.
 
 Response: Private exact counts/attributed comment. Errors / idempotency / pagination / rate limits: 24-hour access; provider/missing fields explained. Source: owning module in Architecture §4.
 
-### API-016 — YouTube comments thread (v1.0.0)
+### API-016 — YouTube comments thread (v2.0.0, deprecated)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `linky:yt:replies:<videoId>`. Owner/consumer: CMP-058.
 
-Auth: Replies enabled; eligible parent/thread permissions. Request: Bound11-character video.
+Buttons remain only on posts from earlier versions. Response: Private notice that threads are no longer opened; no provider or thread request.
 
-Response: Public comments thread. Errors / idempotency / pagination / rate limits: Parent lock/history; moderator removal respected. Source: owning module in Architecture §4.
-
-### API-017 — X replies thread (v1.0.0)
+### API-017 — X replies thread (v2.0.0, deprecated)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `linky:replies:x:<statusId>:<handle>`. Owner/consumer: CMP-058.
 
-Auth: Replies enabled; tracked parent; guild/thread permissions. Request: Status 1-20 digits; handle 1-15 word/underscore.
+Buttons remain only on posts from earlier versions. Response: Private notice that threads are no longer opened; no provider or thread request.
 
-Response: Public bounded replies thread. Errors / idempotency / pagination / rate limits: Parent lock/history; missing/private error. Source: owning module in Architecture §4.
-
-### API-018 — Bluesky replies thread (v1.0.0)
+### API-018 — Bluesky replies thread (v2.0.0, deprecated)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `linky:replies:bsky:<identity>`. Owner/consumer: CMP-058.
 
-Auth: Same thread gate. Request: Validated DID/rkey parsePostId identity; custom_id<=100.
+Buttons remain only on posts from earlier versions. Response: Private notice that threads are no longer opened; no provider or thread request.
 
-Response: Public replies thread. Errors / idempotency / pagination / rate limits: Parent lock/history; invalid identity denied. Source: owning module in Architecture §4.
-
-### API-019 — LinkedIn comments thread (v1.0.0)
+### API-019 — LinkedIn comments thread (v2.0.0, deprecated)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `linky:replies:linkedin:<activityId>`. Owner/consumer: CMP-058.
 
-Auth: Same thread gate; parent comments address validated. Request: Activity15-22 digits.
-
-Response: Public signed-out comments. Errors / idempotency / pagination / rate limits: No arbitrary URL from button; unavailable explained. Source: owning module in Architecture §4.
+Buttons remain only on posts from earlier versions. Response: Private notice that threads are no longer opened; no provider or thread request.
 
 ### API-020 — Prompt status (v1.0.0)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `prompt-status:<interactionId>`. Owner/consumer: CMP-090.
@@ -584,7 +576,7 @@ Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://api.fxtwitter.c
 
 Auth: Signed-out, credentials omit. Request: Validated parent.
 
-Response: Public bounded replies, up to 10 shown. Timeout / redirects / byte caps / failure behavior: 5 seconds; redirect error;256 KiB JSON; unavailable no thread. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
+Response: Public replies, of which one is kept. Timeout / redirects / byte caps / failure behavior: 5 seconds; redirect error;256 KiB JSON; unavailable no comment. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
 
 ### API-038 — OGInstagram metadata (v1.0.0)
 Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://oginstagram.com/{p,reel}/<shortcode>/`. Consumer: CMP-032.
@@ -605,16 +597,14 @@ Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://public.api.bsky
 
 Auth: Signed-out, credentials omit. Request: Validated DID/rkey and bounded depth.
 
-Response: Public reply page. Timeout / redirects / byte caps / failure behavior: 5 seconds; redirect error;1 MiB JSON; invalid/unavailable no thread. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
+Response: Public replies, of which one is kept. Timeout / redirects / byte caps / failure behavior: 5 seconds; redirect error;1 MiB JSON; invalid/unavailable no comment. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
 
 ### API-041 — YouTube Data API (v1.0.0)
 Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://www.googleapis.com/youtube/v3/{videos,commentThreads}`. Consumer: CMP-078.
 
 Auth: Operator X-Goog-Api-Key, credentials omit. Request: Validated video ids; snippet/statistics/relevance comments.
 
-The reply-page comments mask requests only `snippet.videoId`, `snippet.topLevelComment.id` and `snippet.topLevelComment.snippet` fields `textDisplay`, `authorDisplayName`, `authorProfileImageUrl`, `likeCount` and `publishedAt`. Thread IDs and commenter channel URLs are not requested.
-
-Response: Counts/public comments; missing fields omitted. Timeout / redirects / byte caps / failure behavior: Default5 seconds; redirect error;128,000 bytes default; reply-page call supplies256 KiB cap;30 requests/minute; quota backoff; native fallback. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
+Response: Counts/public comments; missing fields omitted. Timeout / redirects / byte caps / failure behavior: Default5 seconds; redirect error;128,000 bytes;30 requests/minute; quota backoff; native fallback. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
 
 ### API-042 — YouTube community page (v1.0.0)
 Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://www.youtube.com/post/<id>`. Consumer: CMP-080.
@@ -661,9 +651,9 @@ Response: Validated first image/avatar/MP4 upload. Timeout / redirects / byte ca
 ### API-048 — LinkedIn public page/comments (v1.0.0)
 Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://www.linkedin.com validated post; lnkd.in share`. Consumer: CMP-006.
 
-Auth: Signed-out. Request: Canonical post or same-activity comments address from parent.
+Auth: Signed-out. Request: Canonical post.
 
-Response: Post JSON-LD/public comments/media. Timeout / redirects / byte caps / failure behavior: Pinned5-second metadata window; max 3 validated redirects;512 KiB head; comments cache20 pages; no login bypass. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
+Response: Post JSON-LD/public comments/media. Timeout / redirects / byte caps / failure behavior: Pinned5-second metadata window; max 3 validated redirects;512 KiB head; no login bypass. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
 
 ### API-049 — Mobile share resolution (v1.0.0)
 Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET validated Instagram/Reddit/TikTok/Facebook share;rxddit.com fallback`. Consumer: CMP-043.
@@ -803,3 +793,4 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 |---|---|---|---|---|
 | 1 | 2026-11-26T15:19:42-05:00 | 041cc00854e8 | ADOPT | ENT-001–ENT-014; API-001–API-034 exposed; API-035–API-060 consumed; EVT-001–EVT-008 |
 | 2 | 2026-11-26T15:47:22-05:00 | 14cea1ed40b9 | ADOPT | Prose spacing restored after commas, semicolons and colons; no contract change |
+| 3 | 2026-12-22 | FEAT-1797985544 | REVISION | ENT-006 read-only; API-016–019 deprecated; one comment kept from API-037, API-040 and API-048 |

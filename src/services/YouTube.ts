@@ -1,4 +1,3 @@
-import { createYouTubeComments } from './YouTubeComments';
 import { sanitizeReplyText as commentText } from './ReplyText';
 import { readBoundedJson } from './BoundedJson';
 import { mapLinks, visibleLink } from './LinkTokens';
@@ -162,7 +161,7 @@ export function createYouTubeLookup(apiKey: string, options: LookupOptions = {})
     return undefined;
   }
 
-  const lookup = async (videoIds: readonly string[], display: YouTubeDisplay = 'counts-and-comment'): Promise<Map<string, YouTubeStatistics>> => {
+  return async (videoIds: readonly string[], display: YouTubeDisplay = 'counts-and-comment'): Promise<Map<string, YouTubeStatistics>> => {
     if (display === 'preview' || !apiKey.trim()) return new Map();
     expire();
     const ids = [...new Set(videoIds.filter(id => VIDEO_ID.test(id)))].slice(0, LIMIT);
@@ -187,7 +186,6 @@ export function createYouTubeLookup(apiKey: string, options: LookupOptions = {})
     }));
     return new Map(results.filter((entry): entry is readonly [string, YouTubeStatistics] => entry[1] !== null));
   };
-  return Object.assign(lookup, { comments: createYouTubeComments(apiKey, request, now) });
 }
 
 

@@ -1,10 +1,10 @@
 import { findPixivLinks, parsePixivUrl } from '../services/Pixiv';
-import { linkedInCommentsButton } from '../services/LinkedInComments';
 import type { BlueskyPost } from '../services/BlueskyPost';
-import { blueskyRepliesButton, xRepliesButton, type ReplyCleanupTarget } from '../services/ReplyThreads';
-import { ActionRowBuilder, ApplicationCommandType, ApplicationIntegrationType, ContextMenuCommandBuilder, InteractionContextType, MessageFlags,
+import type { ReplyCleanupTarget } from '../services/ReplyThreads';
+import { contentWithTopComment, findTopComment, topCommentInTime, type TopCommentSources } from '../services/TopComment';
+import { ApplicationCommandType, ApplicationIntegrationType, ContextMenuCommandBuilder, InteractionContextType, MessageFlags,
   PermissionFlagsBits, SlashCommandBuilder,
-  type ButtonBuilder, type ButtonInteraction, type ChatInputCommandInteraction, type InteractionEditReplyOptions, type Message,
+  type ButtonInteraction, type ChatInputCommandInteraction, type InteractionEditReplyOptions, type Message,
   type MessageContextMenuCommandInteraction } from 'discord.js';
 import type { Config } from '../config';
 import { mapLinks, visibleLink } from '../services/LinkTokens';
@@ -93,7 +93,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
   config: Config, { verifyPreview = waitForPreviews, observePreview, prepareErome, verifyErome = verifyEromeAttachment,
     prepareEromeMedia, bindEromeMedia, releaseEromeMedia, cancelMediaReservation, serverPreferences,
     diagnostics, armPreview, providerHealth, albums, normalizeMobileLinks, translateTweet, lookupTweet, lookupTweetStatus, lookupBluesky, lookupInstagram, lookupYouTubeCommunity,
-    lookupArticle, probeMedia, preparePrivateMedia, signal }: TweetSources & {
+    lookupArticle, probeMedia, preparePrivateMedia, signal, lookupXReply, lookupBlueskyReply }: TweetSources & TopCommentSources & {
     verifyPreview?: typeof waitForPreviews;
     observePreview?: (expected: readonly ExpectedPreview[], result: PreviewResult) => void;
     prepareErome?: EromePreparer;
@@ -282,7 +282,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     }
     if (articleLinks.length) context.trace?.setPath('explicit');
     const articleStage = articleLinks.length ? context.trace?.startStage('resolve') : undefined;
-    const prepared = articleLinks.length ? await prepareArticlePosts(articleLinks, lookupArticle, context.signal, preferences.replies === true) : [];
+    const prepared = articleLinks.length ? await prepareArticlePosts(articleLinks, lookupArticle, context.signal) : [];
     // Truth Social and LinkedIn media is uploaded with its card; without Attach Files the card links the original addresses.
     const articles = prepared && fitArticleFiles(prepared,
       !interaction.inGuild() || Boolean(interaction.appPermissions?.has(PermissionFlagsBits.AttachFiles)), eromeBudget);
@@ -353,12 +353,12 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
       tweetPresentation = null;
     }
     // A lone X post is one block in any language; the translation setting decides only which words it shows.
-    let repliesTweet: TweetTranslation | undefined;
-    let repliesBluesky: BlueskyPost | undefined;
+    let loneTweet: TweetTranslation | undefined;
+    let loneBluesky: BlueskyPost | undefined;
     const tweetPanel = tweetDelivery.lookupTweet && links.length === 1 && parseSocialUrl(links[0].source)?.platform === 'x'
-      ? await tweetPostPanel(links[0].source, activeConfig.rewritePlatforms, async (id) => { const tweet = await tweetDelivery.lookupTweet!(id); repliesTweet = tweet ?? undefined; return tweet; }, Boolean(tweetTranslator)) : undefined;
+      ? await tweetPostPanel(links[0].source, activeConfig.rewritePlatforms, async (id) => { const tweet = await tweetDelivery.lookupTweet!(id); loneTweet = tweet ?? undefined; return tweet; }, Boolean(tweetTranslator)) : undefined;
     const blueskyPanel = !tweetPanel && lookupBluesky && links.length === 1 && parseSocialUrl(links[0].source)?.platform === 'bluesky'
-      ? await blueskyPostPanel(links[0].source, activeConfig.rewritePlatforms, async id => { const post = await lookupBluesky(id); repliesBluesky = post ?? undefined; return post; }) : undefined;
+      ? await blueskyPostPanel(links[0].source, activeConfig.rewritePlatforms, async id => { const post = await lookupBluesky(id); loneBluesky = post ?? undefined; return post; }) : undefined;
     const presentation = await addInstagramMedia(original, tweetPresentation ?? { content: rendered }, lookupInstagram, 1800);
     if (context.signal?.aborted || !preferencesCurrent()) {
       attempt.finish(context.signal?.aborted ? 'timeout' : 'disabled');
@@ -386,7 +386,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     const nativeExpected = expected.filter(item => !item.explicitEmbeds);
     // A lone post with its media is one block: author and media together, with no card beside it.
     const instagramPanel = presentation.instagramPanel;
-    const hlsPosterFallback = !tweetPanel && repliesTweet ? tweetPanelPosterFallback(repliesTweet, '') : null;
+    const hlsPosterFallback = !tweetPanel && loneTweet ? tweetPanelPosterFallback(loneTweet, '') : null;
     const panelMedia = tweetPanel?.media ?? hlsPosterFallback?.media ?? blueskyPanel?.media ?? instagramPanel?.media ?? [];
     // An X post's translated card or translation file is that post's fallback, not a second preview beside the block.
     const otherCards = !(tweetPanel || hlsPosterFallback) && Boolean(presentation.embeds?.length || presentation.translationFiles?.length);
@@ -394,15 +394,9 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
       ? tweetPanel ? tweetPanelComponents(tweetPanel.tweet, '')
         : hlsPosterFallback ? hlsPosterFallback.components
           : blueskyPanel ? blueskyPanelComponents(blueskyPanel, '') : instagramPanelComponents(instagramPanel!, '') : null;
-    const repliesButton = () => preferences.replies === true && !privateResponse &&
-      interaction.authorizingIntegrationOwners?.[ApplicationIntegrationType.GuildInstall] === interaction.guildId && interaction.guild?.members.me
-      ? xRepliesButton(repliesTweet, interaction.channel?.type, true) ?? blueskyRepliesButton(repliesBluesky, interaction.channel?.type, true) ?? linkedInCommentsButton(articleEmbeds(articles), interaction.channel?.type, true, articles.length === 1 ? articles[0].linkedInComments : null) : undefined;
-    const confirmedButtonRows = () => {
-      const replyButton = repliesButton();
-      const controls = [...buttons, ...(replyButton ? [replyButton] : [])];
-      return [0, 5].filter(start => controls.length > start)
-        .map(start => new ActionRowBuilder<ButtonBuilder>().addComponents(controls.slice(start, start + 5)));
-    };
+    // Fetched while the preview is published and checked; the final edit adds it.
+    const pendingComment = preferences.replies === true ? findTopComment({ tweet: loneTweet, bluesky: loneBluesky,
+      linkedIn: links.length === 1 && articles.length === 1 ? articles[0].topComment : null }, { lookupXReply, lookupBlueskyReply }) : undefined;
     let blockUnconfirmed = false;
     if (postBlock) {
       context.trace?.setPath('explicit');
@@ -414,7 +408,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
         // An unconfirmed X or Bluesky block is replaced by the card below; Instagram keeps the block's notice.
         blockUnconfirmed = await publishManualMediaBlock({ interaction, attempt, block: postBlock, files: [], buttonRows,
           verifyMedia: message => watcher.verify(message, () => interaction.fetchReply()),
-          preferencesCurrent, sourceCurrent, confirmedButtonRows, expected: [], observePreview,
+          preferencesCurrent, sourceCurrent, pendingComment, expected: [], observePreview,
           fallback: Boolean(tweetPanel || hlsPosterFallback || blueskyPanel),
           videoMetadata: !(hlsPosterFallback && !tweetPanel) }) === 'unconfirmed';
       } finally { watcher.close(); }
@@ -428,7 +422,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
           try {
             blockUnconfirmed = await publishManualMediaBlock({ interaction, attempt, block: posterFallback.components, files: [], buttonRows,
               verifyMedia: message => posterWatcher.verify(message, () => interaction.fetchReply()),
-              preferencesCurrent, sourceCurrent, confirmedButtonRows, expected: [], observePreview,
+              preferencesCurrent, sourceCurrent, pendingComment, expected: [], observePreview,
               fallback: true, videoMetadata: false }) === 'unconfirmed';
           } finally { posterWatcher.close(); }
         }
@@ -448,7 +442,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
         failureText: eromeSource ? () => eromeAllowed()
           ? 'The media preview could not be confirmed. The album is unchanged and available below.'
           : 'Erome previews are no longer allowed here. The album is unchanged and available below.' : undefined,
-        preferencesCurrent: () => preferencesCurrent() && (!eromeSource || eromeAllowed()), sourceCurrent, confirmedButtonRows, expected, observePreview });
+        preferencesCurrent: () => preferencesCurrent() && (!eromeSource || eromeAllowed()), sourceCurrent, pendingComment, expected, observePreview });
       return;
     }
     previewWatch = nativeExpected.length ? armPreview?.(interaction.channelId, nativeExpected, context) : undefined;
@@ -525,10 +519,12 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
       ...(articles.length ? { embeds: [], ...(articleUploads.length
         ? { attachments: [...message.attachments.values()].filter(file => !isArticleVideo(file.name)) } : {}) } : {}),
       ...(erome && !eromeVerified ? { attachments: [] } : {}), allowedMentions: { parse: [] } });
+    const topComment = preview.ok ? await topCommentInTime(pendingComment, context.signal) : null;
     const details = await attempt.controls(message.id);
     if (await stopChangedPreferences()) return;
     if (await stopChangedSource()) return;
-    if (details.length || preview.ok && repliesButton()) await respond({ components: [...(preview.ok ? confirmedButtonRows() : buttonRows()), ...details] });
+    if (details.length || topComment) await respond({ components: [...buttonRows(), ...details],
+      ...(topComment ? { content: contentWithTopComment(rendered, topComment), allowedMentions: { parse: [] } } : {}) });
     if (await stopChangedPreferences()) return;
     if (await stopChangedSource()) return;
     attempt.finish(context.signal?.aborted ? 'timeout' : preview.ok ? articles.some(post => post.partial) ? 'partial' : 'confirmed' : 'metadata-unconfirmed');
