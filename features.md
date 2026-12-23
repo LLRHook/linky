@@ -248,3 +248,21 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Out of scope:** TikTok, Instagram, Facebook and Reddit comments (no usable public source); translation of comments; more than one comment.
 - **Bump:** minor
 - **Status:** shipped-pending-migration
+
+### [FEAT-1797986749] Make the test suite cheaper to run and drop tests of code that never shipped
+- [x] **Priority:** low
+- **Area:** tests, ci
+- **File(s):** tests/config.test.ts, tests/media-reuse-index.test.ts, tests/literal-text.test.ts (new), docs/approved-bot-feeds-evaluation.md, docs/rewrite-registry-evaluation.md
+- **Req:** none (requested by Victor)
+- **Depends on:** none
+- **UI:** none
+- **Why:** The suite starts one process per test file and each loads discord.js. Fourteen one-ticket text files, a child process per configuration case and two test files for rejected designs add time without adding protection.
+- **Approach:** Evaluate the config module in-process, fill the reuse index file directly, merge the one-ticket text files into one, and remove the two evaluation models.
+- **Library / dependency notes:** None.
+- **Acceptance criteria:**
+  - No test of shipped code is removed
+  - The suite finishes faster at CI-like concurrency
+- **Test plan:** Compare test names before and after; mutate the code behind each reworked test.
+- **Out of scope:** Running all files in one process: it hangs.
+- **Bump:** patch
+- **Status:** shipped-pending-migration

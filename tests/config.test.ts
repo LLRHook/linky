@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -10,31 +9,25 @@ after(() => rmdirSync(emptyDirectory));
 const FIRST = '111111111111111111';
 const SECOND = '222222222222222222';
 
+const MODULE = require.resolve('../src/config');
+const SETTINGS = /^(?:LINK_|YOUTUBE_|TRANSLATE_|GOOGLE_|PROMPT_|EROME_|DELIVERY_|CATCH_UP_|TRUTH_SOCIAL_|MEDIA_)/;
+
+/** Evaluate the config module afresh under exactly these settings; a thrown error is what stops the bot at startup. */
 function readChannels(overrides: NodeJS.ProcessEnv, field = 'channelIds') {
-  const env = { ...process.env };
-  delete env['LINK_CHANNEL_IDS'];
-  delete env['LINK_SERVER_IDS'];
-  delete env['LINK_SETTINGS_PATH'];
-  delete env['YOUTUBE_API_KEY'];
-  delete env['TRANSLATE_TWEETS'];
-  delete env['TRANSLATE_INSTAGRAM'];
-  delete env['GOOGLE_TRANSLATE_API_KEY'];
-  delete env['PROMPT_ENABLED'];
-  delete env['PROMPT_GITHUB_TOKEN'];
-  delete env['PROMPT_GUILD_IDS'];
-  delete env['EROME_GUILD_IDS'];
-  delete env['DELIVERY_LOG_RETENTION_DAYS'];
-  delete env['CATCH_UP_ENABLED'];
-  const result = spawnSync(process.execPath, [
-    '--require', require.resolve('tsx/cjs'), '-e',
-    'process.stdout.write(JSON.stringify(require(process.argv[1]).config[process.argv[2]] ?? null))',
-    path.resolve(__dirname, '../src/config.ts'), field,
-  ], {
-    cwd: emptyDirectory,
-    env: { ...env, DISCORD_TOKEN: 'test-token', REWRITE_PLATFORMS: 'x,instagram,tiktok', DOTENV_CONFIG_PATH: path.join(emptyDirectory, '.env'), ...overrides },
-    encoding: 'utf8', timeout: 10000,
-  });
-  return result;
+  const saved = { ...process.env };
+  try {
+    for (const key of Object.keys(process.env)) if (SETTINGS.test(key)) delete process.env[key];
+    Object.assign(process.env, { DISCORD_TOKEN: 'test-token', REWRITE_PLATFORMS: 'x,instagram,tiktok',
+      DOTENV_CONFIG_PATH: path.join(emptyDirectory, '.env'), ...overrides });
+    delete require.cache[MODULE];
+    const { config } = require(MODULE) as { config: Record<string, unknown> };
+    return { status: 0, stdout: JSON.stringify(config[field] ?? null), stderr: '' };
+  } catch (error) {
+    return { status: 1, stdout: '', stderr: String(error) };
+  } finally {
+    for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+    Object.assign(process.env, saved);
+  }
 }
 
 test('LINK_CHANNEL_IDS configures one channel', () => {
