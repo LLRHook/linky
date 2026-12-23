@@ -12,6 +12,18 @@ export interface PreviewWatcherOptions {
   maxActive?: number;
 }
 
+/** Facebook's fixer often needs nine to ten seconds, so its successful previews were being cut off at ten. */
+const MAX_GATEWAY_WAIT_MS = 15_000;
+// Preserve the former send/reconcile boundary: 30 s lifetime + (maximum wait - former 4 s wait).
+const WATCH_LIFETIME_MS = 30_000 + MAX_GATEWAY_WAIT_MS - 4_000;
+
+function gatewayWaitMs(expected: readonly ExpectedPreview[]): number {
+  const platforms = new Set(expected.map(item => item.platform));
+  if (platforms.has('facebook')) return MAX_GATEWAY_WAIT_MS;
+  if (platforms.has('x') || platforms.has('reddit') || platforms.has('twitch') || platforms.has('tiktok')) return 10_000;
+  return platforms.has('instagram') ? 8_000 : 4_000;
+}
+
 /** One client listener, bounded subscriptions. Each attempt must be armed before publishing or editing. */
 export class PreviewWatcher {
   private watches = new Set<(data: Record<string, unknown>) => void>();
@@ -80,9 +92,8 @@ export class PreviewWatcher {
     const subscribed = !stopped && this.watches.size < Math.max(1, Math.min(128, this.options.maxActive ?? 128));
     if (subscribed) { this.watches.add(receive); this.disposers.add(close); }
     signal?.addEventListener('abort', close, { once: true });
-    // Preserve the former send/reconcile boundary: 30 s lifetime + (10 s maximum wait - former 4 s wait).
     // A failed send whose caller forgets cleanup still cannot retain a subscription forever.
-    if (!stopped) { lifetime = setTimeout(close, 36_000); lifetime.unref(); }
+    if (!stopped) { lifetime = setTimeout(close, WATCH_LIFETIME_MS); lifetime.unref(); }
     return { close, verify: async message => {
       if (verified) return latest;
       verified = true;
@@ -102,10 +113,8 @@ export class PreviewWatcher {
         if (!latest.ok && !latest.providerError && subscribed) {
           await new Promise<void>(resolve => {
             // Slow fixer media can arrive late; useful updates still wake immediately.
-            const gatewayWaitMs = expected.some(item => item.platform === 'x' || item.platform === 'reddit' ||
-              item.platform === 'facebook' || item.platform === 'twitch' || item.platform === 'tiktok') ? 10_000 :
-              expected.some(item => item.platform === 'instagram') ? 8_000 : 4_000;
-            const timer = setTimeout(resolve, Math.max(0, Math.min(10_000, this.options.gatewayWaitMs ?? gatewayWaitMs)));
+            const timer = setTimeout(resolve,
+              Math.max(0, Math.min(MAX_GATEWAY_WAIT_MS, this.options.gatewayWaitMs ?? gatewayWaitMs(expected))));
             wake = () => { clearTimeout(timer); resolve(); };
             if (latest.ok || latest.providerError || stopped) wake();
           });
