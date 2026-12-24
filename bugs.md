@@ -18,3 +18,20 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** fixed-pending-migration
 - **Fix:** Reddit single-image fixture now points at r/pics haucpf, an all-time top post from 2020 that is unlikely to be deleted. The check passes 15 of 15 from the bot network.
 - **Docs:** none
+
+### [BUG-1798145277] Top comment appears above text-only posts
+- [x] **Severity:** med
+- **Area:** previews
+- **File(s):** `src/services/SocialLinkService.ts`, `src/commands/fix.ts`, `src/services/TweetPanel.ts`, `src/services/BlueskyPanel.ts`
+- **Observation:** With `/settings replies:true`, a text-only X or Bluesky post, or a LinkedIn card, shows its top comment above the post, next to a raw fixer link. The comment is appended to the message text, and Discord draws every preview below that text.
+- **Expected:** The comment comes after the post it answers.
+- **Req:** RPL-FR-024, SOC-FR-010
+- **Depends on:** none
+- **Repro / Notes:** Share `https://x.com/i/status/2136158601731301700` alone in a server with replies on. Automated: `tests/tweet-panel.test.ts` (an automatic block of An English text post. shows the top reply last, in its final edit only).
+- **Found by:** user
+- **Class:** output correctness
+- **Bump:** minor
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Text-only X and Bluesky posts use the same block as photo posts, so the comment comes last. A LinkedIn comment goes at the end of the card's text, and an X or Bluesky post kept as a native card gets none. YouTube is unchanged. Replies to a Linky block now quote its post.
+- **Docs:** README.md, docs/media-blocks.md, docs/provider-checks.md, docs/article-previews.md, docs/DATA_CONTRACTS.md, docs/srs/social.md, docs/srs/replies.md

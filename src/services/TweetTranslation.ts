@@ -34,6 +34,10 @@ export interface TweetTranslation {
   createdAt?: number;
   hasMedia: boolean;
   hasVideo: boolean;
+  /** The handle this post answers, when its own words do not already start with a mention. */
+  replyingTo?: string;
+  /** An X Article or a community note, which only the native card shows. */
+  nativeOnly?: true;
 }
 
 const dimension = (value: unknown): number | undefined =>
@@ -148,6 +152,9 @@ export function formatProse(text: string): string {
   return result + escapePlainText(text.slice(cursor));
 }
 
+const xHandle = (value: unknown): string | undefined =>
+  typeof value === 'string' && /^[A-Za-z0-9_]{1,15}$/.test(value) ? value : undefined;
+
 /** Keep media links tied to a source status, never an arbitrary fixer authority. */
 function statusUrl(status: Record<string, unknown>, fallbackId?: string): string | undefined {
   const href = httpsUrl(status.url);
@@ -196,13 +203,13 @@ function parseStatus(value: unknown, fallbackId?: string, depth = 0, translate =
   const photos = [...new Set(media.filter((item) => item.type === 'photo')
     .map((item) => httpsUrl(item.url)!))].slice(0, 4);
   const icon = httpsUrl(author.avatar_url);
-  const handle = typeof author.screen_name === 'string' && /^[A-Za-z0-9_]{1,15}$/.test(author.screen_name)
-    ? author.screen_name : undefined;
+  const handle = xHandle(author.screen_name);
   const replies = nonNegativeInt(status.replies);
   const likes = nonNegativeInt(status.likes);
   const reposts = nonNegativeInt(status.reposts) ?? nonNegativeInt(status.retweets);
   const views = nonNegativeInt(status.views);
   const createdAt = unixSeconds(status.created_timestamp);
+  const parent = xHandle(record(status.replying_to).screen_name);
   return {
     text, url, sensitivity: statusSensitivity(status),
     ...(replies !== undefined ? { replies } : {}),
@@ -233,6 +240,8 @@ function parseStatus(value: unknown, fallbackId?: string, depth = 0, translate =
     }),
     hasMedia: media.length > 0,
     hasVideo: media.some((item) => item.type === 'video' || item.type === 'gif'),
+    ...(parent && !prose.trim().startsWith('@') ? { replyingTo: parent } : {}),
+    ...(status.article || status.community_note ? { nativeOnly: true as const } : {}),
     ...(quote ? { quote } : {}),
   };
 }

@@ -1,7 +1,7 @@
 import { isPixivUrl } from './Pixiv';
 import { findQbDimesShare, mentionsQbDimes, qbDimesBlock, type QbDimesDayLookup } from './QbDimes';
 import type { BlueskyPost } from './BlueskyPost';
-import { blockWithTopComment, contentWithTopComment, findTopComment, formatTopComment, topCommentInTime, type TopCommentSources } from './TopComment';
+import { blockWithTopComment, cardWithTopComment, contentWithTopComment, findTopComment, formatTopComment, topCommentInTime, type TopCommentSources } from './TopComment';
 import { mapLinks, visibleLink } from './LinkTokens';
 import { randomBytes } from 'node:crypto';
 import {
@@ -455,7 +455,7 @@ export function createLinkRepostHandler(
       // The card has its own button to the site.
       const controlSource = inlineScore ? '' : inputContent;
       const inlineBlock = inlineVideo ?? inlineErome ?? inlineScore;
-      // A lone post with its media is one block: author and media together, with no card beside it.
+      // A lone post is one block: author, text and any media together, with no card beside it.
       const instagramPanel = translated.instagramPanel;
       const panelLeadLine = formatLinkRepost(panelLead(inputContent), message.author.id, replyContext).trimEnd();
       const hlsPosterFallback = !tweetPanel && loneTweet ? tweetPanelPosterFallback(loneTweet, panelLeadLine) : null;
@@ -463,7 +463,7 @@ export function createLinkRepostHandler(
       let posterFallbackUsed = Boolean(hlsPosterFallback && !tweetPanel);
       // An X post's translated card or translation file is that post's fallback, not a second preview beside the block.
       const otherCards = !(tweetPanel || hlsPosterFallback) && (translationFiles.length > 0 || Boolean(translated.embeds?.length));
-      let inlinePost = panelMedia.length && !inlineBlock && !originalMedia && !erome && !attachments.length &&
+      let inlinePost = (tweetPanel || blueskyPanel || panelMedia.length) && !inlineBlock && !originalMedia && !erome && !attachments.length &&
         !otherCards && !community.length && !articles.length && !youtubeCards.length &&
         !suppressPreviews
         ? tweetPanel ? tweetPanelComponents(tweetPanel.tweet, panelLeadLine)
@@ -490,7 +490,7 @@ export function createLinkRepostHandler(
       const nativeExpected = expected.filter(item => !item.explicitEmbeds);
       previewWatch = nativeExpected.length ? armPreview?.(channelId, nativeExpected, delivery.context) : undefined;
       mediaWatcher = originalMedia ? watchEromeMedia(message.client, channelId, originalMedia)
-        : inlinePost ? watchMessageMedia(message.client, channelId, value => panelMediaReady(value, panelMedia), { timeoutMs: 10_000,
+        : inlinePost && panelMedia.length ? watchMessageMedia(message.client, channelId, value => panelMediaReady(value, panelMedia), { timeoutMs: 10_000,
           failed: value => panelMediaFailed(value, panelMedia),
           ...(probeMedia ? { served: value => panelMediaServed(value, panelMedia, probeMedia) } : {}) })
           : undefined;
@@ -574,10 +574,11 @@ export function createLinkRepostHandler(
         await removeReplacement();
         return;
       }
-      const mediaPreviewStage = erome || originalMedia || inlinePost ? delivery.context.trace?.startStage('preview') : undefined;
+      const mediaPreviewStage = erome || originalMedia || inlinePost && panelMedia.length ? delivery.context.trace?.startStage('preview') : undefined;
       const eromeVerified = originalMedia ? await mediaWatcher!.verify(replacement)
         : erome ? await verifyErome(replacement, erome.file) : false;
-      let postVerified = inlinePost ? await mediaWatcher!.verify(replacement) : false;
+      // A text-only block has nothing for Discord to load, so accepting the message delivers all of it.
+      let postVerified = inlinePost ? !panelMedia.length || await mediaWatcher!.verify(replacement) : false;
       mediaPreviewStage?.finish(eromeVerified || postVerified ? 'ok' : 'unavailable');
       // When a long X video cannot play inline in Discord, switch the Components V2 block in place to its pbs.twimg.com
       // poster thumbnail with an explicit duration note before falling back to native cards.
@@ -641,7 +642,7 @@ export function createLinkRepostHandler(
         // The block was checked above; it carries no embed for the card matcher to read.
         if (inlineVideo) return { ok: true, missing: [], videoMetadata: true };
         if (inlineScore) return { ok: true, missing: [], videoMetadata: false };
-        if (inlinePost) return { ok: postVerified, missing: [], videoMetadata: postVerified && !posterFallbackUsed };
+        if (inlinePost) return { ok: postVerified, missing: [], videoMetadata: postVerified && panelMedia.length > 0 && !posterFallbackUsed };
         if (inlineErome) return { ok: eromeVerified, missing: [], videoMetadata: Boolean(eromeVerified && erome?.kind !== 'image') };
         const stage = expected.length ? delivery.context.trace?.startStage('preview') : undefined;
         const result = await verifyPublishedPreviews(replacement, expected, {
@@ -682,7 +683,7 @@ export function createLinkRepostHandler(
       log.info({ ...resultContext, providers: preview.matchedProviders ?? ['unattributed'], videoMetadata: preview.videoMetadata,
         playbackChecked: false, translatedTextPosts: textStatusIds.size },
       erome || originalMedia ? 'Erome media metadata confirmed; client playback not checked' :
-          inlinePost ? 'Post block media confirmed; client playback not checked' :
+          inlinePost ? panelMedia.length ? 'Post block media confirmed; client playback not checked' : 'Text post block delivered' :
           inlineScore ? 'QB Dimes card delivered' :
           expected.length ? 'Useful Discord preview observed' : 'Translated text delivered');
       if (youtubeCards.length) {
@@ -784,9 +785,14 @@ export function createLinkRepostHandler(
       const topComment = video ? formatTopComment({ name: video.author, text: video.text }, 'YouTube comment')
         : rememberRepost ? await topCommentInTime(pendingComment, delivery.context.signal) : null;
       const withComment = (block: NonNullable<typeof inlineBlock>) => topComment ? blockWithTopComment(block, topComment) : block;
+      // Discord draws previews below the message text, so a card carries its comment inside, and a native X or Bluesky
+      // preview goes without one. A YouTube player cannot be moved into a card.
+      const commentCard = topComment && !video && articles.length === 1 && embeds?.length === 1 && expected.every(item => item.explicitEmbeds)
+        ? cardWithTopComment(embeds[0], topComment) : null;
       const finalControls = () => repostControls(controlSource);
       if (rememberRepost) await replacement.edit({
-        ...(topComment && !originalMedia && !inlineBlock && !inlinePost ? { content: contentWithTopComment(content, topComment) } : {}),
+        ...(originalMedia || inlineBlock || inlinePost ? {} : video && topComment ? { content: contentWithTopComment(content, topComment) }
+          : commentCard ? { embeds: [commentCard] } : {}),
         components: originalMedia ? eromeMediaComponents(originalMedia, content,
           [...finalControls(), ...details].map(row => row.toJSON()).concat(albumControl ? [albumControl] : []))
           : inlineBlock ? [...withComment(inlineBlock), ...[...finalControls(), ...details].map(row => row.toJSON())]
