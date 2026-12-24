@@ -960,6 +960,17 @@ function restartFixture(caseDirectory: string, overrides: Partial<Config> = {}) 
     new ServerSettings(settingsPath));
 }
 
+test('a QB Dimes share copied without https:// still reaches the card', { timeout: 5000 }, async () => {
+  const { client } = restartFixture(mkdtempSync(join(directory, 'qbdimes-')), { rewritePlatforms: ['qbdimes'] });
+  await startBot(client);
+  // A Keys result needs no daily numbers, so nothing is requested.
+  const share = linkMessage(client, snowflakeAt(Date.now()), Date.now(), 'Dimes Keys No. 17\n7/8 right reads · 1.02s\n🟩🟨🟧🟩🟩🟩🟩🟩\nqbdimes.io');
+  client.emit(Events.MessageCreate, share.source);
+  await share.completed;
+  assert.match(JSON.stringify(share.record.sent[0].components), /# 7\/8/);
+  await client.destroy();
+});
+
 test('shutdown lets a running delivery finish before cleanup and ignores new work meanwhile', { timeout: 5000 }, async () => {
   const { client, warnings } = restartFixture(mkdtempSync(join(directory, 'drain-')));
   await startBot(client);

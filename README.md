@@ -48,6 +48,14 @@ The `pixiv` switch defaults on like other platforms when the operator leaves `RE
 
 Pixiv receives the artwork ID in two bounded JSON requests (five-second total deadline, 512 KiB each, fixed host, public pinned DNS, zero redirects). Discord receives the approved image URLs and fetches `i.pximg.net` directly; Linky never downloads these images. Provider responses are cached in memory for five minutes (failures 15 seconds), at most 100 artworks, four active lookups and 30 admissions/minute. Hostinger probes on December 7, 2026 verified three ordered image addresses for artwork `124748386`, but desktop/iOS/Android rendering still needs the authorized live checks in `VERIFICATION.md`.
 
+## QB Dimes results
+
+Share a [QB Dimes](https://qbdimes.io/) result as the site copies it and Linky shows it as one card: rating, rank and points, each of the five throws by name, perfect throws, picks and sacks, the player matches, and a button to play. Dimes, Primetime and Dimes Keys results work, with or without `https://` on the link. A challenge link adds the points for each throw, and its button opens that challenge. Your own words stay above the card.
+
+For the main daily game, Linky asks qbdimes.io how everyone did that day and shows where the score ranks. Only the date is sent. That lookup has a two-second limit, and the card is posted without the comparison when it fails. The site does not share yards, reads or teach-tape details, so the card cannot show them. A message with any other link, a hidden result, an edited challenge link, a 1v1 room or more than three results stays as it was posted. `/fix` and Apps → Fix with Linky do not make this card.
+
+The `qbdimes` switch defaults on like other platforms. Turn it off with `/settings qbdimes:false`, the `/setup` platform menu, or an operator `REWRITE_PLATFORMS` list without `qbdimes`.
+
 ## Server preferences
 
 With **Manage Server** permission, run `/settings` without options to see the effective configuration. Use `/settings mode:reply` to keep original messages and add replies, or `/settings mode:replace` to restore the default. Replace mode credits the author and preserves attachments before removing the original.

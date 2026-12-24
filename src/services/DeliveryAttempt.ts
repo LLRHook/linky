@@ -4,6 +4,7 @@ import type { DeliveryDiagnostics, DeliveryRequest } from './DeliveryDiagnostics
 import { deliveryDetailsButton } from './DeliveryDetails';
 import { mapLinks, visibleLink } from './LinkTokens';
 import { parsePixivUrl } from './Pixiv';
+import { findQbDimesShare } from './QbDimes';
 import { parseSocialUrl } from './SocialProviders';
 import { parseYouTubeUrl } from './YouTube';
 import { parseYouTubeCommunityUrl } from './YouTubeCommunity';
@@ -12,6 +13,7 @@ import { parseArticleUrl } from './ArticlePreview';
 import { hasMobileShareLinks } from './MobileShareLinks';
 
 export function deliveryPlatform(content: string): DeliveryRequest['platform'] {
+  if (findQbDimesShare(content)) return 'qbdimes';
   const platforms = new Set<DeliveryRequest['platform']>();
   mapLinks(content, (url, position) => {
     if (visibleLink(content, position)) {
