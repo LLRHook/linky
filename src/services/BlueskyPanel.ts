@@ -6,7 +6,7 @@ import { mapLinks, visibleLink } from './LinkTokens';
 import { parseSocialUrl, rewriteSocialLinks } from './SocialProviders';
 import { MAX_COMPONENT_TEXT, MAX_GALLERY_ITEMS } from './TweetPanel';
 
-/** A lone Bluesky post that can be shown as one block, with its images and fixer link. */
+/** A lone Bluesky post that can be shown as one block, with its images (none for a text-only post) and fixer link. */
 export interface BlueskyPanel { post: BlueskyPost; media: BlueskyImage[]; source: string }
 
 // Bluesky's brand blue.
@@ -14,18 +14,19 @@ const ACCENT = 0x1185fe;
 
 const parts = (post: BlueskyPost): BlueskyPart[] => [post, ...(post.quote ? [post.quote] : [])];
 
-/** Every image of the post and its quote, once each, when there are 1-10. */
+/** Every image of the post and its quote, once each, when there are at most ten; null when nothing could be shown. */
 export function blueskyPanelMedia(post: BlueskyPost): BlueskyImage[] | null {
   const media: BlueskyImage[] = [];
   for (const image of parts(post).flatMap(part => part.images)) {
     if (!media.some(existing => existing.url === image.url)) media.push(image);
   }
-  return media.length && media.length <= MAX_GALLERY_ITEMS ? media : null;
+  if (!media.length && !parts(post).some(part => part.text)) return null;
+  return media.length <= MAX_GALLERY_ITEMS ? media : null;
 }
 
 /**
- * The message's only link as one block: a visible Bluesky post with 1-10 images of its own or in its quote. Any other
- * message, a disabled platform, a failed lookup or a post without images has no block.
+ * The message's only link as one block: a visible Bluesky post with at most ten images of its own and in its quote. Any
+ * other message, a disabled platform or a failed lookup has no block; the lookup already abstains on videos and link cards.
  */
 export async function blueskyPostPanel(original: string, platforms: readonly RewritePlatform[],
   lookup: BlueskyLookup): Promise<BlueskyPanel | undefined> {
@@ -61,7 +62,7 @@ function partText(part: BlueskyPart, quoted: boolean): string {
 
 /**
  * One post as a single Components V2 block: an optional lead line (the sharer credit), then a container with the
- * author, the post text, the quoted post's text and a gallery of every image. Null when the images or text do not fit.
+ * author, the post text, the quoted post's text and a gallery of any images. Null when the images or text do not fit.
  */
 export function blueskyPanelComponents(panel: BlueskyPanel, lead: string,
   controls: APIMessageTopLevelComponent[] = []): APIMessageTopLevelComponent[] | null {
@@ -78,8 +79,8 @@ export function blueskyPanelComponents(panel: BlueskyPanel, lead: string,
       icon ? { type: ComponentType.Section, components: [text],
         accessory: { type: ComponentType.Thumbnail, media: { url: icon } } } : text,
       ...quoted.map(content => ({ type: ComponentType.TextDisplay as const, content })),
-      { type: ComponentType.MediaGallery, items: media.map(item => ({ media: { url: item.url },
-        description: item.alt || 'Photo from the post.' })) },
+      ...(media.length ? [{ type: ComponentType.MediaGallery as const, items: media.map(item => ({ media: { url: item.url },
+        description: item.alt || 'Photo from the post.' })) }] : []),
     ] },
     ...controls,
   ];

@@ -1,4 +1,4 @@
-import { ComponentType, type APIMessageTopLevelComponent } from 'discord.js';
+import { ComponentType, type APIEmbed, type APIMessageTopLevelComponent } from 'discord.js';
 import type { BlueskyPost } from './BlueskyPost';
 import { sanitizeReplyText } from './ReplyText';
 import { MAX_COMPONENT_TEXT } from './TweetPanel';
@@ -12,6 +12,8 @@ export interface TopCommentSources { lookupXReply?: TopCommentLookup; lookupBlue
 const MAX_TEXT = 200;
 const MAX_NAME = 60;
 const MAX_CONTENT = 2000;
+const MAX_DESCRIPTION = 4096;
+const MAX_EMBED = 6000;
 /** The post is already published when this wait starts, so a slow provider only delays its Remove button. */
 export const TOP_COMMENT_WAIT_MS = 1_500;
 // A comment that was only addresses is empty once they are removed.
@@ -30,7 +32,18 @@ export function formatTopComment(comment: TopComment, label: 'reply' | 'comment'
   return `-# 💬 Top ${label} · **${name}**${handle}${likes}\n> ${text}`;
 }
 
-/** Add the comment under a card post's own text, or leave that text alone when it does not fit. */
+/** Add the comment at the end of a lone card's text, or null when it does not fit. */
+export function cardWithTopComment(card: APIEmbed, comment: string): APIEmbed | null {
+  const description = card.description ? `${card.description}\n\n${comment}` : comment;
+  const total = description.length + (card.title?.length ?? 0) + (card.author?.name.length ?? 0) + (card.footer?.text.length ?? 0) +
+    (card.fields ?? []).reduce((sum, field) => sum + field.name.length + field.value.length, 0);
+  return description.length <= MAX_DESCRIPTION && total <= MAX_EMBED ? { ...card, description } : null;
+}
+
+/**
+ * Add a YouTube comment under the message text, or leave that text alone when it does not fit. Discord draws every
+ * preview below the text, so only a post that must keep Discord's own player uses this.
+ */
 export function contentWithTopComment(content: string, comment: string): string {
   const next = `${content}\n${comment}`;
   return next.length <= MAX_CONTENT ? next : content;
