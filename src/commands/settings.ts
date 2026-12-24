@@ -6,7 +6,7 @@ import { describeScope, evaluateScope } from '../services/ServerScope';
 import { EROME_UNAVAILABLE, isEromeAvailable } from '../services/EromeAvailability';
 
 export const PLATFORM_NAMES = { x: 'X', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube',
-  bluesky: 'Bluesky', reddit: 'Reddit', twitch: 'Twitch clips', facebook: 'Facebook', articles: 'Articles', erome: 'Erome', pixiv: 'Pixiv' };
+  bluesky: 'Bluesky', reddit: 'Reddit', twitch: 'Twitch clips', facebook: 'Facebook', articles: 'Articles', erome: 'Erome', pixiv: 'Pixiv', qbdimes: 'QB Dimes' };
 
 export function effectivePreferences(config: Config, preferences: ServerPreferences, guildId?: string | null) {
   const platforms = config.rewritePlatforms.filter(platform => preferences.platforms?.[platform] !== false &&
@@ -41,6 +41,7 @@ export const data = new SlashCommandBuilder()
   .addBooleanOption(option => option.setName('facebook').setDescription('Fix Facebook Reel and video previews in this server.'))
   .addBooleanOption(option => option.setName('articles').setDescription('Preview public articles, PDFs and supported publisher link cards in this server.'))
   .addBooleanOption(option => option.setName('pixiv').setDescription('Pilot public all-ages static Pixiv galleries; always keep the source.'))
+  .addBooleanOption(option => option.setName('qbdimes').setDescription('Show shared QB Dimes results as one card in this server.'))
   .addBooleanOption(option => option.setName('erome').setDescription('Preview Erome albums when available from the bot operator.'))
   .addStringOption(option => option.setName('erome_channels').setDescription('Choose where this server permits Erome previews.')
     .addChoices({ name: 'Age-restricted channels', value: 'age-restricted' }, { name: 'All enabled channels', value: 'all' }))

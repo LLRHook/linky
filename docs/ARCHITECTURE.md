@@ -158,6 +158,7 @@ Logical source modules below are not separate processes. The nine `api/` wrapper
 | CMP-107 | [discord-prompt](../.github/workflows/discord-prompt.yml) | Execute discord-prompt workflow | §4.1 operations | none (stateless or memory-only) | Module exports / workflow entry | Runtime / external services |
 | CMP-108 | [pr-evidence](../.github/workflows/pr-evidence.yml) | Execute pr-evidence workflow | §4.1 operations | none (stateless or memory-only) | Module exports / workflow entry | Runtime / external services |
 | CMP-109 | [TopComment](../src/services/TopComment.ts) | Choose, format and place the one optional top comment within its wait and size limits | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-057, CMP-011, CMP-077, CMP-038 |
+| CMP-110 | [QbDimes](../src/services/QbDimes.ts) | Read shared QB Dimes results from a message, look up the public daily numbers and lay out one card per result | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | API-063 |
 
 ### 4.1 Stack decision
 Source: stack-detection Stack Profile refreshed at `1a69229`, 2026-11-26 from manifests/lockfile, tsconfigs, Dockerfile, Compose, workflows and source. The cached earlier profile contained stale TypeScript/version/instruction/health facts; the detected source values below take precedence. ADR-001 records the existing choice. Layout: root application plus `api/` regional entries and `workers/truth-social-relay/`. Root runner: npm, no workspaces. Lockfile owns exact package versions; manifest major.minor values follow.
@@ -435,3 +436,4 @@ Consequences: Only one comment is visible, chosen from the provider's first page
 | 1 | 2026-11-26T15:19:42-05:00 | 041cc00854e8 | ADOPT | CMP-001–CMP-108; ADR-001–ADR-010; detected stack, C4/runtime/deployment views |
 | 2 | 2026-11-26T15:47:22-05:00 | 14cea1ed40b9 | ADOPT | Prose spacing restored in three lines; no component or decision change |
 | 3 | 2026-12-22 | FEAT-1797985544 | REVISION | CMP-109 and ADR-011 added; CMP-079 and CMP-083 removed; ADR-009 superseded |
+| 4 | 2026-12-24 | FEAT-1798140947 | REVISION | CMP-110 added |

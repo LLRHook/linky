@@ -1,4 +1,5 @@
 import { isPixivUrl } from './Pixiv';
+import { findQbDimesShare, mentionsQbDimes, qbDimesBlock, type QbDimesDayLookup } from './QbDimes';
 import type { BlueskyPost } from './BlueskyPost';
 import { blockWithTopComment, contentWithTopComment, findTopComment, formatTopComment, topCommentInTime, type TopCommentSources } from './TopComment';
 import { mapLinks, visibleLink } from './LinkTokens';
@@ -79,6 +80,7 @@ export interface LinkRepostOptions extends TweetSources, TopCommentSources {
   lookupYouTube?: (ids: readonly string[], display?: YouTubeDisplay) => Promise<Map<string, YouTubeStatistics>>;
   lookupYouTubeCommunity?: YouTubeCommunityLookup;
   lookupArticle?: ArticleLookup;
+  lookupQbDimesDay?: QbDimesDayLookup;
   publishYouTube?: (message: Message, embeds: APIEmbed[]) => Promise<StatsPublication | null>;
   prepareErome?: EromePreparer;
   eromeAvailable?: (guildId: string) => boolean;
@@ -107,7 +109,7 @@ export function createLinkRepostHandler(
   log: Pick<Logger, 'info' | 'warn' | 'error'>,
   copyAttachment: (attachment: Attachment) => Promise<AttachmentBuilder> = downloadAttachment,
   { platforms = REWRITE_PLATFORMS, translateTweet, lookupTweet, lookupTweetStatus, lookupInstagram, lookupBluesky, probeMedia, serverIds = [], serverEnabled, serverPreferences,
-    lookupYouTube, lookupYouTubeCommunity, lookupArticle, publishYouTube, prepareErome, prepareEromeMedia, bindEromeMedia, releaseEromeMedia, cancelMediaReservation,
+    lookupYouTube, lookupYouTubeCommunity, lookupArticle, lookupQbDimesDay, publishYouTube, prepareErome, prepareEromeMedia, bindEromeMedia, releaseEromeMedia, cancelMediaReservation,
     eromeAvailable = () => true,
     verifyErome = verifyEromeAttachment,
     verifyPreview = waitForPreviews, observePreview, rememberRepost, removeRepost, findRepost, diagnostics, armPreview, providerHealth, albums,
@@ -120,7 +122,7 @@ export function createLinkRepostHandler(
   return async (message, { refresh = false, forceReply = false, manualRetry = false, gatewayMember = false, allowSuppressedSource = false } = {}) => {
     if (!message.inGuild()) return;
     // Fast-path plain messages without any URL scheme before cloning preferences or scanning links.
-    if (!refresh && !message.content.includes('://')) return;
+    if (!refresh && !message.content.includes('://') && !mentionsQbDimes(message.content)) return;
     const preferences = serverPreferences?.(message.guildId) ?? {};
     const preferenceVersion = JSON.stringify(preferences);
     const eromeSources = findEromeLinks(message.content);
@@ -144,11 +146,14 @@ export function createLinkRepostHandler(
     const activePlatforms = platforms.filter(platform => preferences.platforms?.[platform] !== false &&
       (platform !== 'erome' || eromePermitted));
     const mixedCommunity = hasMixedYouTubeCommunityLinks(inputContent, activePlatforms);
-    const mixedArticles = Boolean(lookupArticle) && hasMixedArticleLinks(inputContent, activePlatforms);
+    // Its card is built from the message itself, so the site's own link is never an article.
+    const qbDimes = activePlatforms.includes('qbdimes') ? findQbDimesShare(inputContent) : undefined;
+    const mixedArticles = Boolean(lookupArticle) && !qbDimes && hasMixedArticleLinks(inputContent, activePlatforms);
     const eromeSource = activePlatforms.includes('erome') && prepareErome ? eromeSources[0] : undefined;
     let pixivSource = false;
     mapLinks(inputContent, (url, position) => { if (visibleLink(inputContent, position) && isPixivUrl(url)) pixivSource = true; return url; });
-    let reply = pixivSource || forceReply || blockedErome || mixedCommunity || mixedArticles || preferences.mode === 'reply';
+    // A card cannot hold the sharer's own uploads, so that original stays.
+    let reply = pixivSource || Boolean(qbDimes && message.attachments.size) || forceReply || blockedErome || mixedCommunity || mixedArticles || preferences.mode === 'reply';
     const ownedSuppressedRefresh = refresh && forceReply && allowSuppressedSource;
     const suppressPreviews = message.flags.has(MessageFlags.SuppressEmbeds) && !ownedSuppressedRefresh;
     if (!enabled(false) ||
@@ -177,9 +182,9 @@ export function createLinkRepostHandler(
       const youtubeLinks = activePlatforms.includes('youtube') && lookupYouTube && publishYouTube &&
         !suppressPreviews ? findYouTubeLinks(inputContent).slice(0, 3) : [];
       const communityLinks = activePlatforms.includes('youtube') ? findYouTubeCommunityLinks(inputContent, 6) : [];
-      const articleLinks = lookupArticle ? findAuthoredLinks(inputContent, activePlatforms) : [];
+      const articleLinks = lookupArticle && !qbDimes ? findAuthoredLinks(inputContent, activePlatforms) : [];
       if (articleLinks.length > 3) return;
-      const immediateWork = rewritten !== inputContent || Boolean(youtubeLinks.length || communityLinks.length || articleLinks.length || eromeSource) ||
+      const immediateWork = rewritten !== inputContent || Boolean(youtubeLinks.length || communityLinks.length || articleLinks.length || eromeSource || qbDimes) ||
         hasDirectMobileLinks(inputContent, activePlatforms);
       if (!immediateWork &&
           !hasMobileShareLinks(inputContent, activePlatforms)) return;
@@ -344,7 +349,7 @@ export function createLinkRepostHandler(
         catch { log.warn(context, 'YouTube lookup unavailable; keeping native links'); }
       }
       // Preview-only keeps Discord's already-native YouTube message untouched.
-      if (rewritten === inputContent && !youtube.size && !community.length && !articles.length && !erome && !originalMedia) {
+      if (rewritten === inputContent && !youtube.size && !community.length && !articles.length && !erome && !originalMedia && !qbDimes) {
         if (!youtubeLookupAttempted) delivery.discard();
         return;
       }
@@ -386,7 +391,7 @@ export function createLinkRepostHandler(
       const youtubeCards = youtubeLinks.filter(link => youtube.has(link.id))
         .map(link => formatYouTubeStatistics(youtube.get(link.id)!, link.url, youtubeDisplay))
         .filter((card): card is APIEmbed => card !== null);
-      if (rewritten === inputContent && !youtubeCards.length && !community.length && !articles.length && !erome && !originalMedia) return;
+      if (rewritten === inputContent && !youtubeCards.length && !community.length && !articles.length && !erome && !originalMedia && !qbDimes) return;
       const explicitCards = [...community.flatMap(post => post.embeds), ...articleEmbeds(articles)];
       const embeds = explicitCards.length ? [...translated.embeds ?? [], ...explicitCards] : translated.embeds;
       const translationFiles = [...translated.translationFiles ?? [], ...erome ? [erome.file] : []];
@@ -443,7 +448,13 @@ export function createLinkRepostHandler(
       const inlineErome = !originalMedia && erome && !attachments.length && !translated.translationFiles?.length &&
         !translated.embeds?.length && !community.length && !articles.length && !youtubeCards.length && onlyEromeLinks(inputContent) &&
         !suppressPreviews ? uploadedMediaComponents(erome.file.name, content) : null;
-      const inlineBlock = inlineVideo ?? inlineErome;
+      // Only the result itself is shown; without its card the message stays as it was shared.
+      const inlineScore = qbDimes ? await qbDimesBlock(qbDimes, formatLinkRepost(qbDimes.rest, message.author.id, replyContext).trimEnd(),
+        lookupQbDimesDay) : null;
+      if (qbDimes && !inlineScore) { delivery.finish('unavailable'); return; }
+      // The card has its own button to the site.
+      const controlSource = inlineScore ? '' : inputContent;
+      const inlineBlock = inlineVideo ?? inlineErome ?? inlineScore;
       // A lone post with its media is one block: author and media together, with no card beside it.
       const instagramPanel = translated.instagramPanel;
       const panelLeadLine = formatLinkRepost(panelLead(inputContent), message.author.id, replyContext).trimEnd();
@@ -491,7 +502,7 @@ export function createLinkRepostHandler(
             repostControls(inputContent, { remove: false }).map(row => row.toJSON())),
         } : inlineBlock ? {
           flags: MessageFlags.IsComponentsV2 as const, files,
-          components: [...inlineBlock, ...repostControls(inputContent, { remove: false }).map(row => row.toJSON())],
+          components: [...inlineBlock, ...repostControls(controlSource, { remove: false }).map(row => row.toJSON())],
         } : inlinePost ? {
           flags: MessageFlags.IsComponentsV2 as const,
           components: [...inlinePost, ...repostControls(inputContent, { remove: false }).map(row => row.toJSON())],
@@ -629,6 +640,7 @@ export function createLinkRepostHandler(
         if (delivery.context.signal?.aborted) return { ok: false, missing: [...expected], videoMetadata: false };
         // The block was checked above; it carries no embed for the card matcher to read.
         if (inlineVideo) return { ok: true, missing: [], videoMetadata: true };
+        if (inlineScore) return { ok: true, missing: [], videoMetadata: false };
         if (inlinePost) return { ok: postVerified, missing: [], videoMetadata: postVerified && !posterFallbackUsed };
         if (inlineErome) return { ok: eromeVerified, missing: [], videoMetadata: Boolean(eromeVerified && erome?.kind !== 'image') };
         const stage = expected.length ? delivery.context.trace?.startStage('preview') : undefined;
@@ -671,6 +683,7 @@ export function createLinkRepostHandler(
         playbackChecked: false, translatedTextPosts: textStatusIds.size },
       erome || originalMedia ? 'Erome media metadata confirmed; client playback not checked' :
           inlinePost ? 'Post block media confirmed; client playback not checked' :
+          inlineScore ? 'QB Dimes card delivered' :
           expected.length ? 'Useful Discord preview observed' : 'Translated text delivered');
       if (youtubeCards.length) {
         try { publication = await publishYouTube!(replacement, youtubeCards); }
@@ -771,7 +784,7 @@ export function createLinkRepostHandler(
       const topComment = video ? formatTopComment({ name: video.author, text: video.text }, 'YouTube comment')
         : rememberRepost ? await topCommentInTime(pendingComment, delivery.context.signal) : null;
       const withComment = (block: NonNullable<typeof inlineBlock>) => topComment ? blockWithTopComment(block, topComment) : block;
-      const finalControls = () => repostControls(inputContent);
+      const finalControls = () => repostControls(controlSource);
       if (rememberRepost) await replacement.edit({
         ...(topComment && !originalMedia && !inlineBlock && !inlinePost ? { content: contentWithTopComment(content, topComment) } : {}),
         components: originalMedia ? eromeMediaComponents(originalMedia, content,

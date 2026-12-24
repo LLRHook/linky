@@ -266,3 +266,22 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Out of scope:** Running all files in one process: it hangs.
 - **Bump:** patch
 - **Status:** shipped-pending-migration
+
+### [FEAT-1798140947] Show QB Dimes results as one clean card
+- [x] **Priority:** med
+- **Area:** previews, settings
+- **File(s):** src/services/QbDimes.ts (new), src/services/SocialLinkService.ts, src/services/LinkConfiguration.ts, src/services/DeliveryAttempt.ts, src/commands/settings.ts, src/commands/diagnose.ts, src/bot.ts
+- **Req:** none (requested by Victor)
+- **Depends on:** none
+- **UI:** Discord: one block with the score, each snap, totals, player matches and a play button
+- **Why:** A shared QB Dimes result shows coloured dots without a legend, a run-on line of text and the site's generic picture. It leaves out points, perfect throws, picks, sacks and how the day compares with everyone else.
+- **Approach:** Read the result from the share text and, when present, the per-snap points in the site's challenge link. Add the site's public daily average and rank for that date. Publish one Components V2 block and keep any words the sharer added. A new qbdimes platform switch follows the existing platform convention.
+- **Library / dependency notes:** None. The daily numbers come from the public qbdimes.io/api/split endpoint the site itself uses; it is undocumented, so the card must work without it.
+- **Acceptance criteria:** ['Dimes, Primetime and Keys results and challenge links each show as one block with every number the share holds.', 'The copied desktop share, which has no https:// link, works too.', 'A changed or invalid challenge link, a message with any other link, and a hidden or bypassed share are left alone.', 'The daily comparison is skipped when the site is slow, down or returns something unexpected, and the card still posts within 2 seconds.', 'Only the date is sent to the site.', 'Admins can turn the card off with /settings qbdimes:false.']
+- **Test plan:** Parser tests against the site's own share formats and checksum; automatic delivery tests for replace, reply, attachments, switch off and failed comparison; the card for a real share built with the live daily numbers. Its look in a Discord client is checked after deployment.
+- **Out of scope:** Yards, reads and teach-tape details, which the site keeps in the player's browser; /fix support; 1v1 and Saturday Drive shares.
+- **Bump:** minor
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** src/services/QbDimes.ts reads the share, looks up the daily numbers and lays out the card; SocialLinkService publishes it; the qbdimes platform switch is on by default.
+- **Docs:** .env.example, README.md, docs/self-hosting.md, docs/ARCHITECTURE.md, docs/DATA_CONTRACTS.md, docs/SRS.md, docs/srs/commands.md, docs/srs/social.md
