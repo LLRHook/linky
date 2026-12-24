@@ -48,14 +48,15 @@ function loaded(components: readonly unknown[]): unknown[] {
 const texts = (components: readonly unknown[]): string[] => (components as Component[]).flatMap(component =>
   component.type === ComponentType.TextDisplay ? [component.content!] : component.components ? texts(component.components) : []);
 
-test('a lone visible Bluesky post with images offers a block; other messages keep the native card', async () => {
+test('a lone visible Bluesky post offers a block; other messages keep the native card', async () => {
   const calls: string[] = [];
   const lookup = (post: BlueskyPost | null): BlueskyLookup => async id => { calls.push(id); return post; };
   assert.deepEqual(await blueskyPostPanel(`Look ${SOURCE}`, ['bluesky'], lookup(POST)),
     { post: POST, media: POST.images, source: FIXED });
   assert.deepEqual(calls, [`${HANDLE}/${RKEY}`], 'only the actor and record key are looked up');
   assert.deepEqual((await blueskyPostPanel(SOURCE, ['bluesky'], lookup(QUOTED)))?.media, QUOTED.quote!.images, 'quoted images count');
-  assert.equal(await blueskyPostPanel(SOURCE, ['bluesky'], lookup({ ...POST, images: [] })), undefined, 'a post without images');
+  assert.deepEqual((await blueskyPostPanel(SOURCE, ['bluesky'], lookup({ ...POST, images: [] })))?.media, [], 'a text-only post');
+  assert.equal(await blueskyPostPanel(SOURCE, ['bluesky'], lookup({ ...POST, text: '', images: [] })), undefined, 'an empty post');
   assert.equal(await blueskyPostPanel(SOURCE, ['bluesky'], lookup(null)), undefined, 'a refused or failed lookup');
   assert.equal(await blueskyPostPanel(SOURCE, ['bluesky'], async () => { throw new Error('offline'); }), undefined);
   calls.length = 0;
@@ -178,8 +179,17 @@ test('automatic repost of a Bluesky image post sends one confirmed block and kee
   assert.equal(f.client.listenerCount(Events.Raw), 0);
 });
 
-test('a Bluesky post without images, or a failed lookup, keeps the native bskx.app card', async () => {
-  for (const lookup of [async () => ({ ...POST, images: [] }), async () => null]) {
+test('a text-only Bluesky post is one block without a gallery or a media wait', async () => {
+  const f = automatic({ ready: false, lookup: async () => ({ ...POST, images: [] }) });
+  await f.run();
+  assert.deepEqual(f.sends.map(sent => sent.flags), [MessageFlags.IsComponentsV2]);
+  assert.match(texts(published(f.sends[0]))[1], /\nHello from Bluesky$/);
+  assert.doesNotMatch(JSON.stringify(published(f.sends[0])), /"type":12|bskx/);
+  assert(!f.events.includes('delete block')); assert.match(JSON.stringify(f.edits.at(-1)), /linky:remove/);
+});
+
+test('an empty Bluesky post, or a failed lookup, keeps the native bskx.app card', async () => {
+  for (const lookup of [async () => ({ ...POST, text: '', images: [] }), async () => null]) {
     const f = automatic({ lookup, verifyPreview: nativeOk });
     await f.run();
     assert.deepEqual(f.events.slice(0, 1), ['send card']);
@@ -305,16 +315,16 @@ for (const send of [true, false]) {
 
 const REPLY = { name: 'Ada', handle: 'ada.example', text: 'Lovely', likes: 7 };
 const SHOWN_REPLY = '-# 💬 Top reply · **Ada** @\u200bada.example · 7 likes\\n> Lovely';
-for (const images of [true, false]) for (const replies of [false, true]) test(`an automatic Bluesky ${images ? 'block' : 'card'} shows its top reply only with replies=${replies}`, async () => {
+for (const images of [true, false]) for (const replies of [false, true]) test(`an automatic Bluesky ${images ? 'image' : 'text'} block shows its top reply only with replies=${replies}`, async () => {
   const asked: string[] = [];
-  const f = automatic({ replies, lookup: async () => ({ ...POST, images: images ? POST.images : [], replyCount: 42 }), ...(images ? {} : { verifyPreview: nativeOk }),
+  const f = automatic({ replies, lookup: async () => ({ ...POST, images: images ? POST.images : [], replyCount: 42 }),
     lookupBlueskyReply: async id => { asked.push(id); return REPLY; } });
   await f.run(); assert.deepEqual(f.lookups, [`${HANDLE}/${RKEY}`]);
   assert.deepEqual(asked, replies ? [`${POST.author.did}/${RKEY}`] : []);
   assert.equal(JSON.stringify(f.edits.at(-1)).includes(SHOWN_REPLY), replies);
 });
 
-for (const images of [true, false]) test(`/fix shows the Bluesky top reply on a confirmed ${images ? 'block' : 'card'}`, async () => {
+for (const images of [true, false]) test(`/fix shows the Bluesky top reply on a confirmed ${images ? 'image' : 'text'} block`, async () => {
   const f = manual();
   await execute(f.interaction, config, { serverPreferences: () => ({ replies: true }), lookupBlueskyReply: async () => REPLY,
     lookupBluesky: async () => ({ ...POST, images: images ? POST.images : [], replyCount: 42 }), verifyPreview: nativeOk });

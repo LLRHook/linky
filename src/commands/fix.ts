@@ -1,7 +1,7 @@
 import { findPixivLinks, parsePixivUrl } from '../services/Pixiv';
 import type { BlueskyPost } from '../services/BlueskyPost';
 import type { ReplyCleanupTarget } from '../services/ReplyThreads';
-import { contentWithTopComment, findTopComment, topCommentInTime, type TopCommentSources } from '../services/TopComment';
+import { cardWithTopComment, findTopComment, topCommentInTime, type TopCommentSources } from '../services/TopComment';
 import { ApplicationCommandType, ApplicationIntegrationType, ContextMenuCommandBuilder, InteractionContextType, MessageFlags,
   PermissionFlagsBits, SlashCommandBuilder,
   type ButtonInteraction, type ChatInputCommandInteraction, type InteractionEditReplyOptions, type Message,
@@ -384,13 +384,13 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
       return;
     }
     const nativeExpected = expected.filter(item => !item.explicitEmbeds);
-    // A lone post with its media is one block: author and media together, with no card beside it.
+    // A lone post is one block: author, text and any media together, with no card beside it.
     const instagramPanel = presentation.instagramPanel;
     const hlsPosterFallback = !tweetPanel && loneTweet ? tweetPanelPosterFallback(loneTweet, '') : null;
     const panelMedia = tweetPanel?.media ?? hlsPosterFallback?.media ?? blueskyPanel?.media ?? instagramPanel?.media ?? [];
     // An X post's translated card or translation file is that post's fallback, not a second preview beside the block.
     const otherCards = !(tweetPanel || hlsPosterFallback) && Boolean(presentation.embeds?.length || presentation.translationFiles?.length);
-    const postBlock = panelMedia.length && links.length === 1 && !erome && !otherCards && !community.length && !articles.length
+    const postBlock = (tweetPanel || blueskyPanel || panelMedia.length) && links.length === 1 && !erome && !otherCards && !community.length && !articles.length
       ? tweetPanel ? tweetPanelComponents(tweetPanel.tweet, '')
         : hlsPosterFallback ? hlsPosterFallback.components
           : blueskyPanel ? blueskyPanelComponents(blueskyPanel, '') : instagramPanelComponents(instagramPanel!, '') : null;
@@ -407,10 +407,11 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
       try {
         // An unconfirmed X or Bluesky block is replaced by the card below; Instagram keeps the block's notice.
         blockUnconfirmed = await publishManualMediaBlock({ interaction, attempt, block: postBlock, files: [], buttonRows,
-          verifyMedia: message => watcher.verify(message, () => interaction.fetchReply()),
+          // A text-only block has nothing for Discord to load.
+          verifyMedia: async message => !panelMedia.length || watcher.verify(message, () => interaction.fetchReply()),
           preferencesCurrent, sourceCurrent, pendingComment, expected: [], observePreview,
           fallback: Boolean(tweetPanel || hlsPosterFallback || blueskyPanel),
-          videoMetadata: !(hlsPosterFallback && !tweetPanel) }) === 'unconfirmed';
+          videoMetadata: panelMedia.length > 0 && !(hlsPosterFallback && !tweetPanel) }) === 'unconfirmed';
       } finally { watcher.close(); }
       if (blockUnconfirmed && tweetPanel) {
         const posterFallback = tweetPanelPosterFallback(tweetPanel.tweet, '');
@@ -519,12 +520,14 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
       ...(articles.length ? { embeds: [], ...(articleUploads.length
         ? { attachments: [...message.attachments.values()].filter(file => !isArticleVideo(file.name)) } : {}) } : {}),
       ...(erome && !eromeVerified ? { attachments: [] } : {}), allowedMentions: { parse: [] } });
-    const topComment = preview.ok ? await topCommentInTime(pendingComment, context.signal) : null;
+    // Discord draws previews below the message text, so only a card, which holds the comment inside, gets one here.
+    const topComment = preview.ok && articles.length === 1 && embeds.length === 1 ? await topCommentInTime(pendingComment, context.signal) : null;
+    const commentCard = topComment ? cardWithTopComment(embeds[0], topComment) : null;
     const details = await attempt.controls(message.id);
     if (await stopChangedPreferences()) return;
     if (await stopChangedSource()) return;
-    if (details.length || topComment) await respond({ components: [...buttonRows(), ...details],
-      ...(topComment ? { content: contentWithTopComment(rendered, topComment), allowedMentions: { parse: [] } } : {}) });
+    if (details.length || commentCard) await respond({ components: [...buttonRows(), ...details],
+      ...(commentCard ? { embeds: [commentCard], allowedMentions: { parse: [] } } : {}) });
     if (await stopChangedPreferences()) return;
     if (await stopChangedSource()) return;
     attempt.finish(context.signal?.aborted ? 'timeout' : preview.ok ? articles.some(post => post.partial) ? 'partial' : 'confirmed' : 'metadata-unconfirmed');

@@ -4,7 +4,7 @@ import { ComponentType, type APIMessageTopLevelComponent, type Message } from 'd
 import type { BlueskyPost } from '../src/services/BlueskyPost';
 import { createLinkRepostHandler } from '../src/services/SocialLinkService';
 import { parseLinkedInPost, formatLinkedInPost } from '../src/services/LinkedIn';
-import { blockWithTopComment, contentWithoutTopComment, contentWithTopComment, findTopComment, formatTopComment, topCommentInTime,
+import { blockWithTopComment, cardWithTopComment, contentWithoutTopComment, contentWithTopComment, findTopComment, formatTopComment, topCommentInTime,
   type TopComment } from '../src/services/TopComment';
 import type { TweetTranslation } from '../src/services/TweetTranslation';
 import { botMessage, repostSource, sendableChannel, TEST_CHANNEL_ID } from './support/discord';
@@ -46,6 +46,17 @@ test('a card post gains the comment under its text and loses exactly that again'
   const full = 'a'.repeat(1_999 - SHOWN.length);
   assert.equal(contentWithTopComment(full, SHOWN).length, 2_000);
   assert.equal(contentWithTopComment(`${full}a`, SHOWN), `${full}a`, 'a full message is left alone');
+});
+
+test('a card gains the comment at the end of its text only when it fits Discord\'s embed limits', () => {
+  assert.deepEqual(cardWithTopComment({ title: 'T', description: 'Post' }, SHOWN), { title: 'T', description: `Post\n\n${SHOWN}` });
+  assert.deepEqual(cardWithTopComment({ title: 'T' }, SHOWN), { title: 'T', description: SHOWN });
+  const room = 4_096 - SHOWN.length - 2;
+  assert.equal(cardWithTopComment({ description: 'a'.repeat(room) }, SHOWN)!.description!.length, 4_096);
+  assert.equal(cardWithTopComment({ description: 'a'.repeat(room + 1) }, SHOWN), null);
+  const rest = { title: 't'.repeat(200), author: { name: 'n'.repeat(100) }, footer: { text: 'f'.repeat(600) }, fields: [{ name: 'x'.repeat(4), value: 'v'.repeat(1_000) }] };
+  assert.equal(cardWithTopComment({ ...rest, description: 'a'.repeat(room) }, SHOWN)!.description!.length, 4_096, 'exactly 6,000 in all');
+  assert.equal(cardWithTopComment({ ...rest, title: 't'.repeat(201), description: 'a'.repeat(room) }, SHOWN), null);
 });
 
 test('a post block gains the comment as its last line only when it fits', () => {
@@ -91,7 +102,7 @@ test('a slow comment is given up after 1.5 seconds and a cancelled delivery neve
 
 for (const [replies, shown] of [[true, true], [false, false], [undefined, false]] as const) test(`automatic LinkedIn card shows its comment only with the setting on: ${replies}`, async () => {
   const url = golden.ld['@id'], post = parseLinkedInPost([golden.ld], url)!;
-  const edits: { content?: string; allowedMentions?: { parse?: string[] } }[] = [], sends: { content?: string }[] = [];
+  const edits: { content?: string; embeds?: { description?: string }[]; allowedMentions?: { parse?: string[] } }[] = [], sends: { content?: string; embeds?: { description?: string }[] }[] = [];
   const card = botMessage({ embeds: formatLinkedInPost(post).map(embed => ({ ...embed, toJSON: () => embed })), edit: async (payload: typeof edits[number]) => { edits.push(payload); return card; } });
   const source = repostSource({ content: url, channel: sendableChannel({ send: async (payload: { content?: string }) => { sends.push(payload); return card; } }) });
   await createLinkRepostHandler([TEST_CHANNEL_ID], { info() {}, warn() {}, error() {} }, undefined, {
@@ -100,7 +111,7 @@ for (const [replies, shown] of [[true, true], [false, false], [undefined, false]
     verifyPreview: async (_message, expected) => ({ ok: true, missing: [], videoMetadata: false, attributed: [...expected] }),
   })(source as unknown as Message);
   assert.doesNotMatch(JSON.stringify(sends), /Top comment/);
-  assert.ok(edits.length); assert.equal(edits.some(edit => edit.content?.endsWith('-# 💬 Top comment · **Lin** · 2 likes\n> Well said')), shown);
-  if (shown) { assert.ok(edits.at(-1)!.content!.startsWith(sends[0].content!)); assert.deepEqual(edits.at(-1)!.allowedMentions!.parse, []); }
-  else assert.ok(edits.every(edit => edit.content === undefined));
+  assert.ok(edits.length); assert.ok(edits.every(edit => edit.content === undefined), 'nothing is added above the card');
+  if (shown) { assert.deepEqual(edits.at(-1)!.embeds, [{ ...sends[0].embeds![0], description: `${sends[0].embeds![0].description}\n\n-# 💬 Top comment · **Lin** · 2 likes\n> Well said` }]); assert.deepEqual(edits.at(-1)!.allowedMentions!.parse, []); }
+  else assert.ok(edits.every(edit => edit.embeds === undefined));
 });

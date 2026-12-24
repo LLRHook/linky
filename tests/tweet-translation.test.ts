@@ -31,6 +31,17 @@ test('fetches English-only text and derives the source language without source_l
   });
 });
 
+test('notes the parent handle unless the words show it, and what only the native card holds', async () => {
+  const read = (status: Record<string, unknown>) => fetchTweetTranslation('20', jsonFetch(payload(status)));
+  assert.equal((await read({ replying_to: { screen_name: 'Ada_1' } }))?.replyingTo, 'Ada_1');
+  for (const replying_to of [null, undefined, 'Ada', {}, { screen_name: 'a b' }, { screen_name: '@x](y' }, { screen_name: 'a'.repeat(16) }]) {
+    assert.equal((await read({ replying_to }))?.replyingTo, undefined);
+  }
+  assert.equal((await read({ replying_to: { screen_name: 'Ada' }, translation: { text: '@Ada yes', source_lang: 'ja', target_lang: 'en' } }))?.replyingTo, undefined);
+  for (const status of [{ article: { title: 'Long read' } }, { community_note: { text: 'Context' } }]) assert.equal((await read(status))?.nativeOnly, true);
+  assert.equal((await read({ article: null, community_note: null }))?.nativeOnly, undefined);
+});
+
 test('rejects invalid status IDs without making a request', async () => {
   for (const id of ['', '../20', '20?lang=ja', '1'.repeat(21)]) {
     assert.equal(await fetchTweetTranslation(id, async () => assert.fail('must not fetch')), null);

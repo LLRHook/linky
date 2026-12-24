@@ -328,7 +328,7 @@ function fixture(translateTweet?: (statusId: string) => Promise<TweetTranslation
   const referenceLookup = { calls: 0, fetch: async (): Promise<{
     id: string; channelId: string; guildId: string | null; author: { id: string; bot?: boolean };
     content?: string; webhookId?: string | null; embeds?: APIEmbed[]; attachments?: Collection<string, Attachment>;
-    flags?: MessageFlagsBitField;
+    flags?: MessageFlagsBitField; components?: { toJSON(): unknown }[];
   }> => { throw { code: 10008 }; } };
   const replacement = botMessage({
     id: 'replacement-1', attachments: new Collection<string, Attachment>(),
@@ -785,6 +785,28 @@ test('embed descriptions pass through the same spoiler and URL protection as mes
   await f.run();
   assert.equal(f.sent[0].content!.split('\n')[1], '-# *\\*\\*Caption\\*\\* [spoiler] [link]*');
   assert(!f.sent[0].content!.includes('private'));
+});
+
+test('a reply to a Linky block quotes the sharer or the post, and names the sharer', async () => {
+  const words = '**Ada** @ada [Post](<https://x.com/ada/status/20>)\n-# Replying to @bob\nHello *there*';
+  const text = (content: string) => ({ type: ComponentType.TextDisplay, content });
+  const quote = async (lead: string, first: object, authorId = LINKY_ID) => {
+    const f = fixture();
+    f.source.type = MessageType.Reply;
+    f.source.reference = { messageId: PARENT_MESSAGE_ID };
+    f.referenceLookup.fetch = async () => ({ id: PARENT_MESSAGE_ID, channelId: CHANNEL_ID, guildId: f.source.guildId,
+      author: { id: authorId }, content: '', flags: new MessageFlagsBitField(MessageFlags.IsComponentsV2),
+      components: [text(lead), { type: ComponentType.Container, components: [first] }].map(component => ({ toJSON: () => component })) });
+    await f.run();
+    return f.sent[0].content!.split('\n').slice(0, 2);
+  };
+  const credit = `> **Shared by <@${PARENT_AUTHOR_ID}>**`, by = `${QUOTED_CREDIT} (reply to <@${PARENT_AUTHOR_ID}>)`;
+  assert.deepEqual(await quote(credit, text(words)), [by, '-# *Hello \\*there\\**']);
+  assert.deepEqual(await quote(credit, { type: ComponentType.Section, components: [text(words)] }), [by, '-# *Hello \\*there\\**']);
+  assert.deepEqual(await quote(`${credit}\nLook here`, text(words)), [by, '-# *Look here*'], 'the sharer\'s words come first');
+  assert.deepEqual(await quote(credit, text('Some other panel')), [by, '-# *Original message unavailable.*']);
+  assert.deepEqual(await quote(credit, text(words), '666666666666666666'), [`${QUOTED_CREDIT} (reply to <@666666666666666666>)`, '-# *Original message unavailable.*'],
+    'another bot\'s copy of the credit is not trusted');
 });
 
 test('attachment-only and empty parents have useful excerpts without copying files', async () => {
