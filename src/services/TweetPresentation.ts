@@ -96,13 +96,13 @@ function translationAttachment(tweets: TweetTranslation[]): AttachmentBuilder {
   });
 }
 
-/** A single post that can be shown as one block, with its media and fixer link. */
+/** A single post that can be shown as one block, with its media (none for a text-only post) and fixer link. */
 export interface TweetPanel { tweet: TweetTranslation; media: TweetMedia[]; source: string }
 
 /**
- * The message's only link as one block: a visible X status whose post and quotes carry 1-10 media items, all on X's
+ * The message's only link as one block: a visible X status whose post and quotes carry at most ten media items, all on X's
  * own hosts. `translate` shows English translations for non-English parts; otherwise every part keeps its own words.
- * Any other message, a failed lookup or a text-only post has no block.
+ * Any other message, a failed lookup or a text-only post with an X Article or community note has no block.
  */
 export async function tweetPostPanel(
   original: string,

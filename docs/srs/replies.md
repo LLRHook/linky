@@ -347,7 +347,7 @@ The system shall show one top comment inside its own confirmed post when the set
 - Delivery evidence: src/services/TopComment.ts; src/services/SocialLinkService.ts; src/commands/fix.ts; src/commands/fixMedia.ts; README.md / Top comment
 - UI: Discord — line under the post
 - Acceptance:
-  - Given replies enabled, when a message or manual request holds a single X, Bluesky, LinkedIn or YouTube post with a usable comment, then the edit that adds controls also adds its writer, like count and text to that post, needing no thread or further permission; several links, a full message or a full block get none.
+  - Given replies enabled, when a message or manual request holds a single X, Bluesky, LinkedIn or YouTube post with a usable comment, then the edit that adds controls also adds its writer, like count and text to that post, after the post's own content (above the native player for YouTube only), needing no thread or further permission; several links, an X or Bluesky post kept as a native card, a full message, a full card or a full block get none.
 - Traces: ENT-001, API-037, API-040, API-041, API-048, CMP-109, CMP-068
 
 #### RPL-FR-025 — Off means no lookup
@@ -600,3 +600,4 @@ Setup/settings, permission diagnostics and invite changes are owned by docs/srs/
 |---|---|---|---|---|
 | 1 | 2026-11-26T15:42:58-05:00 | 6d2131b09cd6 | ADOPT | Initial RPL-FR-001 through RPL-FR-023; RPL-NFR-001 through RPL-NFR-004; RPL-IR-001 |
 | 2 | 2026-12-22 | FEAT-1797985544 | REVISION | Top comment replaces reply threads: RPL-FR-024 through RPL-FR-028 added; thread-creation requirements Deprecated |
+| 3 | 2026-12-24 | BUG-1798145277 | REVISION | RPL-FR-024 places the comment after the post |

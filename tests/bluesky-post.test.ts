@@ -115,7 +115,7 @@ test('images, galleries, quotes and images with a quote are read; video, link ca
   assert.deepEqual(quotedImages?.images, [], 'the outer post has no images of its own');
   assert.equal(quotedImages?.quote?.images.length, 3, 'the quoted post keeps its own images');
   const textOnly = parse(thread({ embed: undefined }, { embed: undefined }));
-  assert.deepEqual(textOnly?.images, [], 'a text-only post is read, and has nothing to show as a block');
+  assert.deepEqual(textOnly?.images, [], 'a text-only post is read');
   const video = { $type: 'app.bsky.embed.video#view', cid: 'bafkreivideo', playlist: `https://video.bsky.app/watch/${DID}/bafkreivideo/playlist.m3u8` };
   for (const [name, value] of [
     ['video', thread({ embed: video }, { embed: { $type: 'app.bsky.embed.video' } })],

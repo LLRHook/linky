@@ -29,6 +29,7 @@ const playable = (item: TweetMedia): boolean => item.type === 'photo' || /\.mp4$
 
 /**
  * Every photo and video of a post and its quotes, when all of it can be shown from X's own media hosts in one gallery.
+ * Empty for a post without media, unless it holds something only the native card shows (an X Article or community note).
  * Null when any media-bearing part lacks its media list, uses another host or a non-MP4 video, or the set does not fit.
  */
 export function tweetPanelMedia(tweet: TweetTranslation): TweetMedia[] | null {
@@ -41,7 +42,8 @@ export function tweetPanelMedia(tweet: TweetTranslation): TweetMedia[] | null {
       if (!media.some(existing => existing.url === item.url)) media.push(item);
     }
   }
-  return media.length && media.length <= MAX_GALLERY_ITEMS ? media : null;
+  if (!media.length && parts(tweet).some(part => part.nativeOnly)) return null;
+  return media.length <= MAX_GALLERY_ITEMS ? media : null;
 }
 
 /**
@@ -68,7 +70,8 @@ function heading(part: TweetTranslation, quoted: boolean): string {
 }
 
 function partText(part: TweetTranslation, quoted: boolean): string {
-  const lines = [heading(part, quoted), ...(part.text ? part.text.split('\n') : [])];
+  const parent = !quoted && part.replyingTo ? [`-# Replying to @${escapeAuthorText(part.replyingTo)}`] : [];
+  const lines = [heading(part, quoted), ...parent, ...(part.text ? part.text.split('\n') : [])];
   if (part.language && part.language !== 'English') lines.push(`-# Translated from ${part.language}`);
   return quoted ? lines.map(line => `> ${line}`).join('\n') : lines.join('\n');
 }
@@ -98,7 +101,7 @@ export function formatTweetStats(tweet: TweetTranslation): string | null {
 
 /**
  * One post as a single Components V2 block: an optional lead line (the sharer credit), then a container holding the
- * author, the post text, each quoted post's text (translated parts labelled), every photo or video, and engagement stats.
+ * author, the post text, each quoted post's text (translated parts labelled), any photos and videos, and engagement stats.
  * Null when the media cannot be shown from X's hosts or the text does not fit.
  */
 export function tweetPanelComponents(tweet: TweetTranslation, lead: string,
@@ -120,8 +123,8 @@ export function tweetPanelComponents(tweet: TweetTranslation, lead: string,
       icon ? { type: ComponentType.Section, components: [text],
         accessory: { type: ComponentType.Thumbnail, media: { url: icon } } } : text,
       ...quoted.map(content => ({ type: ComponentType.TextDisplay as const, content })),
-      { type: ComponentType.MediaGallery, items: media.map(item => ({ media: { url: item.url },
-        description: item.type === 'photo' ? 'Photo from the post.' : 'Video from the post.' })) },
+      ...(media.length ? [{ type: ComponentType.MediaGallery as const, items: media.map(item => ({ media: { url: item.url },
+        description: item.type === 'photo' ? 'Photo from the post.' : 'Video from the post.' })) }] : []),
       ...(stats ? [{ type: ComponentType.TextDisplay as const, content: stats }] : []),
     ] },
     ...controls,

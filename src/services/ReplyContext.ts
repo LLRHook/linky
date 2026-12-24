@@ -1,4 +1,4 @@
-import { MessageFlags, type Message } from 'discord.js';
+import { ComponentType, MessageFlags, type APIMessageTopLevelComponent, type Message } from 'discord.js';
 import { DISCORD_ID } from './LinkConfiguration';
 import { mapLinks } from './LinkTokens';
 import { contentWithoutTopComment } from './TopComment';
@@ -8,6 +8,9 @@ const LOOKUP_TIMEOUT_MS = 1_500;
 const MAX_EXCERPT_LENGTH = 160;
 const UNAVAILABLE = 'Original message unavailable.';
 const REPOST_CREDIT = /^> \*\*Shared by <@([1-9]\d{16,19})>\*\*( \(reply(?: to [^\r\n]+)?\))?\r?\n/;
+
+/** The author line of an X or Bluesky block. */
+const BLOCK_HEADING = /^\*\*.*\[(?:Post|Profile)\]\(<https:\/\/[^\s<>]+>\)$/;
 
 export interface ReplyContext {
   authorId?: string;
@@ -41,8 +44,19 @@ export function formatReplyExcerpt(excerpt: string): string {
   return `-# *${short.replace(/[\\`*_~|]/g, '\\$&')}*`;
 }
 
-function parentExcerpt(parent: Message, credit: RegExpExecArray | null): string {
-  let content = parent.content ?? '';
+/** A Linky block has no message content: its credit line and the X or Bluesky post's own words are in its components. */
+function blockText(parent: Message): { lead: string; post: string } {
+  const components = (parent.components ?? []).map(component => component.toJSON() as APIMessageTopLevelComponent);
+  const lead = components[0]?.type === ComponentType.TextDisplay ? `${components[0].content}\n` : '';
+  const container = components.find(component => component.type === ComponentType.Container);
+  const first = container?.components[0];
+  const text = first?.type === ComponentType.Section ? first.components[0] : first;
+  const [heading, ...lines] = text?.type === ComponentType.TextDisplay ? text.content.split('\n') : [''];
+  return { lead, post: BLOCK_HEADING.test(heading) ? lines.filter(line => !line.startsWith('-# ')).join('\n') : '' };
+}
+
+function parentExcerpt(parent: Message, credit: RegExpExecArray | null, block: { lead: string; post: string } | null): string {
+  let content = block?.lead ?? parent.content ?? '';
   if (credit) {
     content = contentWithoutTopComment(content.slice(credit[0].length));
     // Only the new reply layout generates this line; plain repost bodies may
@@ -55,6 +69,8 @@ function parentExcerpt(parent: Message, credit: RegExpExecArray | null): string 
   const text = excerptText(content);
   const linksOnly = text.includes('[link]') && /^[\s<>()\[\].,!?:;]*$/.test(text.replaceAll('[link]', ''));
   if (text && !linksOnly) return text;
+  const post = excerptText(block?.post ?? '');
+  if (post) return post;
   // Use only metadata already displayed on this message, never another lookup.
   const embed = !parent.flags?.has(MessageFlags.SuppressEmbeds) &&
     parent.embeds?.find(embed => embed.description?.trim() || embed.title?.trim());
@@ -87,11 +103,13 @@ export async function findReplyContext(message: Message,
     if (parent?.id !== messageId || parent.channelId !== channelId || parent.guildId !== guildId ||
         !authorId || !DISCORD_ID.test(authorId)) return fallback;
     // A human or webhook copying a credit line does not become its named author.
-    const credit = authorId === botId && !parent.webhookId ? REPOST_CREDIT.exec(parent.content) : null;
+    const own = authorId === botId && !parent.webhookId;
+    const block = own && parent.flags?.has(MessageFlags.IsComponentsV2) ? blockText(parent) : null;
+    const credit = own ? REPOST_CREDIT.exec(block?.lead ?? parent.content) : null;
     const credited = credit?.[1];
     return {
       authorId: knownAuthor ?? (authorId !== botId ? authorId : credited !== botId ? credited : undefined),
-      excerpt: parentExcerpt(parent, credit),
+      excerpt: parentExcerpt(parent, credit, block),
     };
   } catch {
     return fallback;

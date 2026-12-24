@@ -571,7 +571,7 @@ Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://api.fxtwitter.c
 
 Auth: Signed-out. Request: Validated numeric post and optional English target.
 
-Response: Validated public status/media/quotes. Timeout / redirects / byte caps / failure behavior: 5-second fetch; redirect error;1 MiB decoded JSON; outer20 seconds; cache5 minutes/miss30 seconds; miss preserves native. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
+Response: Validated public status/media/quotes, the parent handle (`replying_to.screen_name`), and whether an `article` or `community_note` is present. Timeout / redirects / byte caps / failure behavior: 5-second fetch; redirect error;1 MiB decoded JSON; outer20 seconds; cache5 minutes/miss30 seconds; miss preserves native. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
 
 ### API-037 — FxEmbed conversation (v1.0.0)
 Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://api.fxtwitter.com/2/conversation/<id>`. Consumer: CMP-077.

@@ -69,8 +69,8 @@ The initial requested example is the Manhattan Institute's *The Fiscal Impact of
 
 ### LinkedIn top comment
 
-With `/settings replies:true`, a single LinkedIn post shows its most liked public comment inside Linky's
-post; see [Top comment](../README.md#top-comment). The source is the matching post's own signed-out JSON-LD
+With `/settings replies:true`, a single LinkedIn post shows its most liked public comment at the end of
+its card's text; see [Top comment](../README.md#top-comment). The source is the matching post's own signed-out JSON-LD
 `comment` array, so no second page is requested. Video comments use `creator`; text-post comments use
 `author`, matching the post type. The writer must be a named person, the text at most 3,000 characters and
 the like count a non-negative integer; other entries are skipped. LinkedIn's own order decides a tie.

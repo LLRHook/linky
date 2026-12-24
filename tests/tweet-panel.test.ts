@@ -207,6 +207,7 @@ const PHOTO_POST: TweetTranslation = {
   author: { name: 'Arco', url: 'https://x.com/ArcoCunnivoro', icon_url: AVATAR, handle: 'ArcoCunnivoro' },
   photos: [PHOTO], media: [{ type: 'photo', url: PHOTO }], hasMedia: true, hasVideo: false,
 };
+const TEXT_POST: TweetTranslation = { ...PHOTO_POST, text: 'An English text post.', photos: [], media: [], hasMedia: false };
 const TRANSLATED_PHOTO: TweetTranslation = { ...PHOTO_POST, text: 'The translated photo post.', language: 'Japanese' };
 
 test('a lone X post with X-hosted media offers a block in any language; other messages keep today\'s path', async () => {
@@ -220,8 +221,12 @@ test('a lone X post with X-hosted media offers a block in any language; other me
   assert.deepEqual(calls, [{ id: '2124451245704261749', translate: true }, { id: '2124451245704261749', translate: false }],
     'the translation setting is passed through; it never decides whether the post is looked up');
   calls.length = 0;
-  const textOnly = { ...PHOTO_POST, photos: [], media: [], hasMedia: false };
-  assert.equal(await tweetPostPanel(SOURCE, ['x'], lookup(textOnly), true), undefined, 'a text-only post keeps the native card');
+  assert.deepEqual(await tweetPostPanel(SOURCE, ['x'], lookup(TEXT_POST), true),
+    { tweet: TEXT_POST, media: [], source: fixed }, 'a text-only post is one block too');
+  for (const native of [{ ...TEXT_POST, nativeOnly: true as const }, { ...TEXT_POST, quote: { ...TEXT_POST, nativeOnly: true as const } }]) {
+    assert.equal(await tweetPostPanel(SOURCE, ['x'], lookup(native), true), undefined, 'an article or community note keeps the native card');
+  }
+  assert.ok(await tweetPostPanel(SOURCE, ['x'], lookup({ ...PHOTO_POST, nativeOnly: true }), true), 'a photo post with a note stays a block');
   assert.equal(await tweetPostPanel(SOURCE, ['x'], lookup(null), true), undefined, 'a refused or failed lookup keeps the native card');
   assert.equal(await tweetPostPanel(SOURCE, ['x'], async () => { throw new Error('offline'); }, true), undefined);
   assert.equal(await tweetPostPanel(SOURCE, ['x'], lookup({ ...TWEET, quote: { ...QUOTED, media: undefined } }), true), undefined);
@@ -351,13 +356,37 @@ test('with tweet translation on, a non-English photo post shows the translation 
   assert.doesNotMatch(JSON.stringify(f.sends), /fixupx|"embeds"/, 'the translated photo card is not sent beside the block');
 });
 
-test('text-only posts and failed lookups keep the native card', async () => {
-  for (const lookup of [async () => ({ ...PHOTO_POST, photos: [], media: [], hasMedia: false }), async () => null]) {
-    const f = automatic({ translate: false, lookup, verifyPreview: async (_message, expected) => ({ ok: true, missing: [], videoMetadata: false, attributed: [...expected] }) });
+test('a text-only post is one block without a gallery, a raw link or a media wait', async () => {
+  const f = automatic({ ready: false, translate: false, lookup: async () => ({ ...TEXT_POST, replyingTo: 'some_one', likes: 5 }) });
+  await f.run();
+  assert.equal(f.sends.length, 1, 'no native card is sent beside the block');
+  assert.equal(f.sends[0].flags, MessageFlags.IsComponentsV2); assert.equal(f.sends[0].content, undefined);
+  const shown = texts(published(f.sends[0]));
+  assert.equal(shown[0], `> **Shared by <@${SHARER}>**\nLook`);
+  assert.match(shown[1], /\)\n-# Replying to @some\\_one\nAn English text post\.$/);
+  assert.equal(shown[2], '-# 5 likes');
+  assert.doesNotMatch(JSON.stringify(published(f.sends[0])), /"type":12|fixupx/, 'no gallery and no fixer link');
+  assert(!f.events.includes('delete block') && !f.events.includes('refetch block'), 'nothing waits for media');
+  assert(f.events.includes('delete original')); assert.match(JSON.stringify(f.edits.at(-1)), /linky:remove/);
+  assert(f.logs.some(entry => entry.includes('Text post block delivered')));
+});
+
+test('/fix shows a text-only post as a confirmed block at once', async () => {
+  const f = manual({ ready: false });
+  await execute(f.interaction, config, { lookupTweet: async () => TEXT_POST, verifyPreview: forbidden.forbid('A block needs no native card check') });
+  assert.doesNotMatch(JSON.stringify(f.events), /follow-up|could not be confirmed|fixupx/);
+  const last = f.events.filter(event => event.name === 'edit').at(-1)!.payload!;
+  assert.match(texts(last.components!).join('\n'), /An English text post\./); assert.doesNotMatch(JSON.stringify(last), /"type":12/);
+});
+
+test('articles, community notes and failed lookups keep the native card, without a comment', async () => {
+  for (const lookup of [async () => ({ ...TEXT_POST, replies: 47, nativeOnly: true as const }), async () => null]) {
+    const f = automatic({ replies: true, wiring: { lookupXReply: async () => REPLY }, translate: false, lookup, verifyPreview: async (_message, expected) => ({ ok: true, missing: [], videoMetadata: false, attributed: [...expected] }) });
     await f.run();
     assert.deepEqual(f.events.slice(0, 1), ['send card']);
     assert.equal(f.sends[0].flags, undefined);
     assert.match(String(f.sends[0].content), /https:\/\/fixupx\.com\/ArcoCunnivoro\/status\/2124451245704261749/);
+    assert.doesNotMatch(JSON.stringify(f.edits), /Top reply/, 'Discord would draw it above the preview');
   }
 });
 
@@ -577,20 +606,17 @@ test('/fix keeps the block notice when the block is unconfirmed and settings cha
 
 const REPLY = { name: 'Ada', handle: 'ada', text: 'Lovely @everyone', likes: 7 };
 const SHOWN_REPLY = '-# 💬 Top reply · **Ada** @\u200bada · 7 likes\n> Lovely @\u200beveryone';
-const CARD_POST: TweetTranslation = { ...PHOTO_POST, replies: 47, media: [], photos: [], hasMedia: false };
-const confirmed = async () => ({ ok: true, missing: [], videoMetadata: false });
 
-for (const card of [false, true]) test(`an automatic ${card ? 'card' : 'block'} shows the top reply in its final edit only`, async () => {
+for (const post of [PHOTO_POST, TEXT_POST]) test(`an automatic block of ${post.text} shows the top reply last, in its final edit only`, async () => {
   const asked: string[] = [];
-  const f = automatic({ replies: true, translate: false, lookup: async () => card ? CARD_POST : { ...PHOTO_POST, replies: 47 },
-    ...(card ? { verifyPreview: confirmed } : {}), wiring: { lookupXReply: async id => { asked.push(id); return REPLY; } } });
+  const f = automatic({ replies: true, translate: false, lookup: async () => ({ ...post, replies: 47 }),
+    wiring: { lookupXReply: async id => { asked.push(id); return REPLY; } } });
   await f.run();
   assert.deepEqual(asked, ['2124451245704261749']); assert.doesNotMatch(JSON.stringify(f.sends), /Top reply/);
   const last = f.edits.at(-1) as { content?: string; components: unknown[]; allowedMentions: { parse: unknown[] } };
-  if (card) assert.equal(last.content, `${f.sends[0].content}\n${SHOWN_REPLY}`);
-  else { assert.equal(last.content, undefined); assert.equal(texts(last.components).at(-1), SHOWN_REPLY); }
+  assert.equal(last.content, undefined); assert.equal(texts(last.components).at(-1), SHOWN_REPLY);
   assert.deepEqual(last.allowedMentions.parse, []); assert.match(JSON.stringify(last), /linky:remove/); assert.doesNotMatch(JSON.stringify(last), /linky:replies/);
-  assert(f.events.indexOf('ownership') < f.events.lastIndexOf(card ? 'card edit' : 'controls')); assert(f.events.includes('delete original'));
+  assert(f.events.indexOf('ownership') < f.events.lastIndexOf('controls')); assert(f.events.includes('delete original'));
 });
 
 for (const replies of [false, undefined]) test(`replies ${replies}: an automatic post sends no reply lookup and stays as it was`, async () => {
@@ -608,16 +634,16 @@ for (const failure of ['slow', 'rejected', 'empty'] as const) test(`a ${failure}
   assert.equal(JSON.stringify([f.sends, f.edits]), JSON.stringify([plain.sends, plain.edits])); assert.deepEqual(f.events, plain.events);
 });
 
-for (const card of [false, true]) for (const replies of [true, false]) test(`/fix ${card ? 'card' : 'block'} with replies ${replies}`, async () => {
+for (const post of [PHOTO_POST, TEXT_POST]) for (const replies of [true, false]) test(`/fix block of ${post.text} with replies ${replies}`, async () => {
   const f = manual(); let asked = 0;
-  await execute(f.interaction, config, { serverPreferences: () => ({ replies }), lookupTweet: async () => card ? CARD_POST : { ...PHOTO_POST, replies: 47 },
-    lookupXReply: async () => { asked++; return REPLY; }, ...(card ? { verifyPreview: confirmed } : {}) });
+  await execute(f.interaction, config, { serverPreferences: () => ({ replies }), lookupTweet: async () => ({ ...post, replies: 47 }),
+    lookupXReply: async () => { asked++; return REPLY; } });
   const edits = f.events.filter(event => event.name === 'edit').map(event => event.payload!), last = edits.at(-1)!;
   assert.equal(asked, replies ? 1 : 0); assert.equal(JSON.stringify(edits).includes('Top reply'), replies);
   assert.match(JSON.stringify(edits), /linky:remove-manual/); assert.doesNotMatch(JSON.stringify(edits), /linky:replies/);
   if (!replies) return;
   assert.doesNotMatch(JSON.stringify(edits.slice(0, -1)), /Top reply/); assert.match(JSON.stringify(last), /linky:remove-manual/);
-  if (card) assert.ok(last.content!.endsWith(`\n${SHOWN_REPLY}`)); else assert.equal(texts(last.components!).at(-1), SHOWN_REPLY);
+  assert.equal(texts(last.components!).at(-1), SHOWN_REPLY);
 });
 
 test('/fix keeps its confirmed block when Discord refuses the comment, and withdraws it when settings changed meanwhile', async t => {
