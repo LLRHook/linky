@@ -13,7 +13,7 @@ Optional additive changes increment minor. Removing/renaming fields, changing ty
 ## 3. Entities
 Paths are relative to the settings directory (default `data/`) except configured media/reuse directories. Optional suffix `?` means absent allowed; all other named fields are required in the appropriate representation. Finite enums and detailed validation are owned by linked source parsers. In-memory provider caches, manual/gallery session bindings, reply snapshots and scheduler/provider-health state are not durable entities. Atomic temporary files, quarantines and staging bytes are artifacts rather than additional authority stores.
 
-### ENT-001 — Server preferences (v1.3.0)
+### ENT-001 — Server preferences (v1.4.0)
 System of record: CMP-065 ([source](../src/services/ServerSettings.ts)). File: `servers.json`. Retention: No timed expiry; operator-managed.
 
 | Field | Type | Required | Constraints | Classification | Description |
@@ -32,6 +32,8 @@ System of record: CMP-065 ([source](../src/services/ServerSettings.ts)). File: `
 Serialized shape: Map server snowflake -> legacy boolean or object: enabled?,mode?(replace/reply), platforms?(known-name: boolean), translateTweets?,replies?,replySuppressEmbeds?,channelIds?,youtubeDisplay?(preview/counts/counts-and-comment), eromeChannels?(age-restricted/all), excludedRoleIds?(unique role snowflakes).
 
 Pixiv v1.3.0 adds the optional boolean `platforms.pixiv`. Absent means on when permitted by the operator, matching existing platform switches. Existing legacy booleans and records remain readable without rewriting or enabling a server. `false` disables Pixiv independently of Articles. A reader predating Pixiv rejects that key: remove only `platforms.pixiv` before rollback, preserving all other preferences and enablement.
+
+QB Dimes v1.4.0 adds the optional boolean `platforms.qbdimes` with the same rules: absent means on when the operator permits it, `false` disables it, and a reader predating it rejects the key, so remove only `platforms.qbdimes` before rollback.
 
 Recovery/quarantine: Invalid/unreadable fails loading; no quarantine.
 
@@ -173,7 +175,7 @@ System of record: CMP-018 ([source](../src/services/DeliveryDiagnostics.ts)). Fi
 
 Serialized shape: id UUIDv4;requesterId, channelId snowflakes; guildId?,messageId?;mode automatic/manual; platform; startedAt; path?,cache? hit/miss, outcome?,durationMs?;stages<=96 of stage, durationMs, outcome, itemIndex?0..100.
 
-Recovery/quarantine: Invalid records ignored; allowlisted fields only; unfinished becomes interrupted. Older readers predating Pixiv harmlessly skip records with `platform: "pixiv"` on rollback.
+Recovery/quarantine: Invalid records ignored; allowlisted fields only; unfinished becomes interrupted. Older readers predating Pixiv or QB Dimes harmlessly skip records with `platform: "pixiv"` or `"qbdimes"` on rollback.
 
 Relationships: Shares validated parent/message identity with ENT-004 and independent cleanup/media bindings; no foreign-key enforcement.
 
@@ -192,7 +194,7 @@ System of record: CMP-014 ([source](../src/services/DeliveryArchive.ts)). File: 
 
 Serialized shape: id UUIDv4,startedAt epoch ms, platform, mode, outcome, path?,cache?,durationMs?,stages finite allowlisted spans; no Discord identities/URLs/content.
 
-Recovery/quarantine: Invalid lines skipped/counted; corrupt/oversized managed files count toward cap. Older readers predating Pixiv harmlessly skip lines with `platform: "pixiv"` on rollback.
+Recovery/quarantine: Invalid lines skipped/counted; corrupt/oversized managed files count toward cap. Older readers predating Pixiv or QB Dimes harmlessly skip lines with `platform: "pixiv"` or `"qbdimes"` on rollback.
 
 Relationships: Independent store; logical joins use validated attempt/asset/resource identities.
 
@@ -311,7 +313,7 @@ Response: Private scope/readiness/saved choice. Errors / idempotency / paginatio
 ### API-003 — Settings (v1.0.0)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `/settings`. Owner/consumer: CMP-092.
 
-Auth: Guild admin gate. Request: Optional mode replace/reply; instagram, tiktok, x, youtube, bluesky, reddit, twitch, facebook, articles, erome, replies, translate_tweets booleans; erome_channels age-restricted/all; youtube_display preview/counts/counts-and-comment.
+Auth: Guild admin gate. Request: Optional mode replace/reply; instagram, tiktok, x, youtube, bluesky, reddit, twitch, facebook, articles, erome, pixiv, qbdimes, replies, translate_tweets booleans; erome_channels age-restricted/all; youtube_display preview/counts/counts-and-comment.
 
 Response: Private read/saved patch. Errors / idempotency / pagination / rate limits: Cannot enable operator-disabled feature; no options reads. Source: owning module in Architecture §4.
 
@@ -753,6 +755,13 @@ Auth: Signed-out; no cookies or credentials. Request: Fixed named public instanc
 
 Response: Public status JSON (`visibility: public`, `sensitive: false`, empty `spoiler_text`, non-boost, local account) and instance-scoped static image URLs (`files.mastodon.social` / `media.hachyderm.io`). Timeout / redirects / byte caps / failure behavior: 5-second deadline; pinned public IPv4 DNS; zero redirects; 512 KiB cap; shares article concurrency/rate/cache limits. Idempotency/pagination/rate limits: GET reads do not mutate origin.
 
+### API-063 — QB Dimes daily numbers (v1.0.0)
+Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://qbdimes.io/api/split?day=YYYY-MM-DD`. Consumer: `src/services/QbDimes.ts`. The site's own page uses it; it is undocumented and may change.
+
+Auth: Signed-out; no cookies or credentials. Request: Only the calendar date of the shared game number.
+
+Response: JSON `day` and `finished` (`n` players, `mean` points, `hist` points → players, whose total must equal `n`). Timeout / redirects / byte caps / failure behavior: 2-second deadline; redirects refused; 64 KiB cap; any failure, mismatch or fewer than three players omits the comparison from the card. Idempotency/pagination/rate limits: GET reads do not mutate origin; 20 days cached in memory for 5 minutes (30s failure cache), and concurrent lookups for a day share one request.
+
 ## 8. Data classification, retention, and residency
 Local residency is the operator data volume (hosted: the Hostinger VPS); no geographic country/backup residency is guaranteed. Discord/provider/CDN/GitHub/Cloudflare/Vercel retain data independently. Local deletion does not promise third-party/backup deletion.
 
@@ -781,6 +790,7 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | ENT-001 | v1.0.0 -> v1.1.0 | Optional replySuppressEmbeds boolean; absent=off | No load migration; remove field before rollback to older strict readers | No removal scheduled |
 | ENT-001 | v1.1.0 → v1.2.0 | Optional excludedRoleIds deny list | New readers accept legacy state. Old strict readers reject nonempty role lists: before rollback, disable automatic processing and clear exclusions using the new setup panel (or restore a compatible backup); confirm no excludedRoleIds keys remain. Empty lists serialize without the key. Old images cannot enforce role exclusions; keep automatic processing disabled until the new image returns. | No reader removal scheduled |
 | ENT-001 | v1.2.0 → v1.3.0 | Optional platforms.pixiv boolean; absent inherits operator permission (default on) | Legacy files need no rewrite; remove only the pixiv key before rollback to a strict older reader | No reader removal scheduled |
+| ENT-001 | v1.3.0 → v1.4.0 | Optional platforms.qbdimes boolean; absent inherits operator permission (default on) | Legacy files need no rewrite; remove only the qbdimes key before rollback to a strict older reader | No reader removal scheduled |
 | ENT-004 | v1.0.0 -> v1.1.0 | Optional sourceEmbedsSuppressed: true on Reply records; absent=no ownership | No load migration; remove field before rollback to older strict readers (loses suppressed-source refresh eligibility) | No removal scheduled |
 | ENT-008 | Suffix/card → controls | New preferred output uses buttons | Keep all three cleanup readers | No removal scheduled |
 | ENT-012 | Stored v1 → v2 | Explicit MIME | Infer MP4 v1;read both | No removal scheduled |
@@ -794,3 +804,4 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | 1 | 2026-11-26T15:19:42-05:00 | 041cc00854e8 | ADOPT | ENT-001–ENT-014; API-001–API-034 exposed; API-035–API-060 consumed; EVT-001–EVT-008 |
 | 2 | 2026-11-26T15:47:22-05:00 | 14cea1ed40b9 | ADOPT | Prose spacing restored after commas, semicolons and colons; no contract change |
 | 3 | 2026-12-22 | FEAT-1797985544 | REVISION | ENT-006 read-only; API-016–019 deprecated; one comment kept from API-037, API-040 and API-048 |
+| 4 | 2026-12-24 | FEAT-1798140947 | REVISION | API-063 added; ENT-001 v1.4.0 (`platforms.qbdimes`) |

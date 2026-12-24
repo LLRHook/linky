@@ -113,7 +113,7 @@ No repository AGENTS.md or CLAUDE.md exists at this baseline. Personal/local ins
 | Component | File | Prefix | Owner | Requirements (ADOPT rev 1) |
 |---|---|---|---|---|
 | Core | [core](srs/core.md) | CORE | Victor | 43 |
-| Social | [social](srs/social.md) | SOC | Victor | 52 |
+| Social | [social](srs/social.md) | SOC | Victor | 53 |
 | Articles | [articles](srs/articles.md) | ART | Victor | 20 |
 | Replies | [replies](srs/replies.md) | RPL | Victor | 28 |
 | Commands | [commands](srs/commands.md) | CMD | Victor | 26 |

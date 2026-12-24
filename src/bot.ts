@@ -26,6 +26,7 @@ import { createBlueskyReplies } from './services/BlueskyReplies';
 import { createYouTubeLookup } from './services/YouTube';
 import { createYouTubeCommunityLookup } from './services/YouTubeCommunity';
 import { createPixivLookup, isPixivUrl } from './services/Pixiv';
+import { createQbDimesDays, mentionsQbDimes } from './services/QbDimes';
 import { createArticleLookup } from './services/ArticlePreview';
 import { YouTubeStats } from './services/YouTubeStats';
 import { RepostRegistry } from './services/RepostRegistry';
@@ -206,6 +207,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     platforms: settings.rewritePlatforms,
     eromeAvailable: guildId => isEromeAvailable(settings, guildId),
     lookupYouTube,
+    lookupQbDimesDay: createQbDimesDays(),
     prepareErome,
     ...mediaOptions,
     ...deliveryOptions,
@@ -229,7 +231,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   });
   client.on(Events.MessageCreate, message => {
     if (!accepting || !message.inGuild()) return;
-    const hasUrl = typeof message.content === 'string' && message.content.includes('://');
+    const hasUrl = typeof message.content === 'string' && (message.content.includes('://') || mentionsQbDimes(message.content));
     if (!message.author.bot) {
       seenLive?.add(message.id);
       // Catch-up only revisits channels where Linky could act on a link.

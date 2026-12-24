@@ -119,7 +119,7 @@ The system shall offer mode:replace and mode:reply with Replace as the effective
 - Traces: ENT-001, API-003, CMP-092
 
 ### CMD-FR-009 — Platform switches
-The system shall offer independent Boolean settings for instagram, tiktok, x, youtube, bluesky, reddit, twitch, facebook, articles and erome subject to operator admission.
+The system shall offer independent Boolean settings for instagram, tiktok, x, youtube, bluesky, reddit, twitch, facebook, articles, erome, pixiv and qbdimes subject to operator admission.
 
 - Priority: Must
 - Rationale: Preserve the documented platform switches behavior and failure boundary.
@@ -129,7 +129,7 @@ The system shall offer independent Boolean settings for instagram, tiktok, x, yo
 - Delivery: Implemented (source: `src/commands/settings.ts`)
 - UI: Discord — Platform switches response and controls
 - Acceptance:
-  - Given platform:false, when saved, then automatic support is disabled. Given an operator-disabled feature, when requested true, then effective support remains unavailable. Article/PDF/MyAnimeList behavior is in docs/srs/articles.md, social behavior in docs/srs/social.md and Erome in docs/srs/erome.md. (derived, confirm)
+  - Given platform:false, when saved, then automatic support is disabled. Given an operator-disabled feature, when requested true, then effective support remains unavailable. Article/PDF/MyAnimeList behavior is in docs/srs/articles.md, social and QB Dimes behavior in docs/srs/social.md and Erome in docs/srs/erome.md. (derived, confirm)
 - Traces: ENT-001, API-003, CMP-092, CMP-024
 
 ### CMD-FR-010 — Tweet translation setting
@@ -431,3 +431,4 @@ Preview execution and control behavior are in docs/srs/core.md, docs/srs/social.
 | Rev | Date | Commit | Mode | Summary |
 |---|---|---|---|---|
 | 1 | 2026-11-26T15:33:20-05:00 | f57d7502cac5 | ADOPT | Initial CMD-FR-001–024, CMD-IR-001–002 |
+| 2 | 2026-12-24 | FEAT-1798140947 | REVISION | CMD-FR-009 names the pixiv and qbdimes switches |
