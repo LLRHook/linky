@@ -13,6 +13,7 @@ import { parseArticleUrl } from '../services/ArticlePreview';
 import { parseTruthSocialUrl } from '../services/TruthSocial';
 import { isMastodonHost, parseMastodonUrl } from '../services/Mastodon';
 import { isPixivUrl, parsePixivUrl } from '../services/Pixiv';
+import { isQbDimesUrl } from '../services/QbDimes';
 import { isLinkedInPostUrl } from '../services/LinkedIn';
 import { hasMobileShareLinks } from '../services/MobileShareLinks';
 import { roleExclusion } from '../services/RepostEligibility';
@@ -36,6 +37,7 @@ function platformFor(link: string): RewritePlatform | undefined {
   catch { return undefined; }
   if (parseYouTubeUrl(link) || parseYouTubeCommunityUrl(link)) return 'youtube';
   if (isPixivUrl(link)) return 'pixiv';
+  if (isQbDimesUrl(link)) return 'qbdimes';
   if (parseEromeUrl(link)) return 'erome';
   if (hasMobileShareLinks(link, ['instagram'])) return 'instagram';
   if (hasMobileShareLinks(link, ['reddit'])) return 'reddit';
@@ -115,6 +117,8 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
         lines.push(!parsePixivUrl(link) ? 'Unsupported Pixiv URL: profiles, novels and legacy URLs have no article fallback. No request was made.'
           : providerDiagnostic ? plainObservation(await providerDiagnostic(link).catch(() => 'Pixiv observation unavailable; no request was made.'))
           : 'Pixiv eligibility has not been fetched. Restricted/unverified-rating, deleted, ugoira, partial and failed cases keep the source. Only public static artwork qualifies; partial galleries show images shown/available. No media was requested.');
+      } else if (platform === 'qbdimes') {
+        lines.push('Linky shows a shared Dimes, Primetime or Keys result, or a challenge link, as one card. The result is in the shared text, so the plain site link alone has none. Automatic fixing only; no request was made.');
       } else if (platform === 'erome') {
         if (permissions && !permissions.has(PermissionFlagsBits.AttachFiles)) lines.push('Missing Erome permission: Attach Files.');
         if (canPreviewErome(channel, effective.eromeChannels)) {
