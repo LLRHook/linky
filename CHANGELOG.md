@@ -28,6 +28,23 @@ Git history and pull requests, not here.
 
 ### Security
 
+## [v1.3.0] - 2026-12-24
+
+### Verified
+
+- 2026-12-24 V&V pass on local Node v24.15.0 and a fresh production-profile image (`sha256:70230a73f25f`) plus exact-SHA CI and Hostinger production checks, SHA 47eb9bb: TypeScript 1861 passed; ESM 104 passed, 9 container-only skips; deploy 27 checks; container 1 module/storage, 1 archive, 8 video passed; evidence ran 6 rows, ci 1 (#51657660059: Trivy, plus dependency audit and secret scan), carried 0; batch BUG-1797984420, BUG-1797984421, FEAT-1797985544, FEAT-1797986749, FEAT-1798140947; stack fresh, data D3 restored (D1/D2 not restored: no staging token); gui NOT RUN — waived on approval (no staging bot; only the QB Dimes card was confirmed live in Discord); also waived by the owner: 4.6 `down -v`, 4.8 benchmark, and the deleted Reddit post in the 3.13 fixtures (14/15, BUG-1798142772). TypeScript count fell from 1981 because FEAT-1797985544 and FEAT-1797986749 retired reply-thread and never-shipped evaluation tests; QB Dimes and gateway tests added 11.
+
+### Added
+
+- [FEAT-1797985544] Show the single top comment inside Linky's post instead of reply threads (Req: RPL-FR-001, RPL-FR-006, RPL-FR-007, RPL-FR-009, RPL-FR-011, RPL-FR-014) [minor]
+- [FEAT-1797986749] Make the test suite cheaper to run and drop tests of code that never shipped [patch]
+- [FEAT-1798140947] Show QB Dimes results as one clean card [minor]
+
+### Fixed
+
+- [BUG-1797984420] Facebook previews are abandoned at ten seconds while successful ones arrive just before the limit [patch]
+- [BUG-1797984421] Withdrawn reposts do not record what changed on the source message [patch]
+
 ## [v1.2.1] - 2026-12-21
 
 ### Verified
