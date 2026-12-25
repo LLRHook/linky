@@ -457,8 +457,8 @@ export function createLinkRepostHandler(
       const inlineBlock = inlineVideo ?? inlineErome ?? inlineScore;
       // A lone post is one block: author, text and any media together, with no card beside it.
       const instagramPanel = translated.instagramPanel;
-      // An X or Bluesky block names the sharer on a quiet button, except in a reply, whose line also says who is answered.
-      const sharer = !instagramPanel && !replyContext
+      // A lone-post block names the sharer on a quiet button, except in a reply, whose line also says who is answered.
+      const sharer = !replyContext
         ? { id: message.author.id, name: message.member?.displayName ?? message.author.displayName ?? message.author.username } : undefined;
       const panelLeadLine = sharer ? panelLead(inputContent) : formatLinkRepost(panelLead(inputContent), message.author.id, replyContext).trimEnd();
       const hlsPosterFallback = !tweetPanel && loneTweet ? tweetPanelPosterFallback(loneTweet, panelLeadLine) : null;

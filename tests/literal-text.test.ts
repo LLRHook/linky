@@ -119,11 +119,11 @@ test('BUG-1795648784: Bluesky handles are ordinary literal text beside the fixed
   }
 });
 
-test('BUG-1795648786: Instagram underscores render as literal username beside a fixed Profile link', () => {
+test('BUG-1795648786: Instagram underscores render as a literal username', () => {
   for (const [username, escaped] of [['a_b', 'a\\_b'], ['_abc_', '\\_abc\\_'], ['plain', 'plain']]) {
     const media = [{ type: 'photo' as const, url: 'https://oginstagram.com/photo' }];
     const post = { username, shortcode: 'ABC', sourceUrl: 'https://www.instagram.com/p/ABC/', mediaTypes: ['GraphImage'] };
-    assert.equal(texts(instagramPanelComponents({ post, media }, '')), `**@${escaped}** [Profile](<https://www.instagram.com/${username}/>)`);
+    assert.equal(texts(instagramPanelComponents({ post, media }, '')), `**@${escaped}**`);
     assert.equal(instagramPanelComponents({ post, media }, 'x'.repeat(4000)), null);
   }
 });
