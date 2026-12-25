@@ -6,7 +6,7 @@ import { parseYouTubeUrl } from './YouTube';
 import { parseYouTubeCommunityUrl } from './YouTubeCommunity';
 import { parseEromeUrl } from './Erome';
 import { parseArticleUrl } from './ArticlePreview';
-import { formatReplyExcerpt, type ReplyContext } from './ReplyContext';
+import { formatReplyExcerpt, SHARER_CUSTOM_ID, type ReplyContext } from './ReplyContext';
 
 export function originalPostUrl(source: string): string {
   const url = new URL(source);
@@ -14,7 +14,16 @@ export function originalPostUrl(source: string): string {
   return url.href;
 }
 
-export function repostControls(original: string, { retry = false, remove = true }: { retry?: boolean; remove?: boolean } = {}) {
+/** The credit as a greyed-out button. Its id names the person, so a reply to the block can still name them. */
+function sharerButton({ id, name }: Sharer): ButtonBuilder {
+  const shown = Array.from(name.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069\s]+/g, ' ').trim()).slice(0, 32).join('');
+  return new ButtonBuilder().setStyle(ButtonStyle.Secondary).setLabel(shown ? `Shared by ${shown}` : 'Shared')
+    .setCustomId(`${SHARER_CUSTOM_ID}${id}`).setDisabled(true);
+}
+
+export interface Sharer { id: string; name: string }
+
+export function repostControls(original: string, { retry = false, remove = true, sharer }: { retry?: boolean; remove?: boolean; sharer?: Sharer } = {}) {
   const urls = new Set<string>();
   mapLinks(original, (url, position) => {
     if (visibleLink(original, position)) {
@@ -27,6 +36,7 @@ export function repostControls(original: string, { retry = false, remove = true 
     .setStyle(ButtonStyle.Link).setLabel(index ? `Original post ${index + 1}` : 'Original post').setURL(url));
   if (retry) buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Secondary).setLabel('Retry preview').setCustomId('linky:retry'));
   if (remove) buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Secondary).setLabel('Remove').setCustomId('linky:remove'));
+  if (sharer && buttons.length < 5) buttons.push(sharerButton(sharer));
   return buttons.length ? [new ActionRowBuilder<ButtonBuilder>().addComponents(buttons)] : [];
 }
 

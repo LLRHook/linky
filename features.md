@@ -232,3 +232,23 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Bump:** patch
 - **Status:** open
 - **Cross-ref:** BUG-1796076300
+
+### [FEAT-1798159062] Cleaner X, Bluesky and Instagram post card
+- [x] **Priority:** high
+- **Area:** social
+- **File(s):** src/services/TweetPanel.ts, src/services/BlueskyPanel.ts, src/services/BlueskyPost.ts, src/services/TopComment.ts, src/services/ReplyContext.ts
+- **Req:** SOC-FR-010, SOC-FR-017, RPL-FR-024
+- **Depends on:** none
+- **UI:** Discord — X and Bluesky post panels
+- **Why:** In a post with a quote it was hard to tell whose photo or video was shown, and the card repeated labels and counts nobody needs.
+- **Approach:** Give the poster, each quoted person and the top reply their own section between separators, with each author's picture beside their words. Show likes and views only, under the poster's text. Drop the quote bars, the Quoting and Top reply labels, the poster's own link and the commenter's handle.
+- **Library / dependency notes:** none
+- **Acceptance criteria:** (1) A separator comes before each quoted post and before the top reply; (2) each author's picture is beside their own words and their media follows them; (3) only likes and views are shown, under the poster's text, without zero counts; (4) no Quoting or Top reply label, quote bar or poster link remains, and the quoted post keeps its Post link; (5) Bluesky uses the same layout with likes; (6) a reply to a new or an older block still quotes the post's words and names its sharer; (7) outside a reply, a disabled Shared by button right of Remove replaces the credit line on X, Bluesky and Instagram blocks; (8) an Instagram block shows its author without a Profile link.
+- **Test plan:** Unit tests of both panels, the comment formatter, the Bluesky parser and the reply excerpt.
+- **Out of scope:** Cards and native previews; LinkedIn and YouTube comment labels.
+- **Class:** improvement
+- **Bump:** minor
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** TweetPanel.ts and BlueskyPanel.ts build one divided section per person with that person's picture; blockStats shows likes and views under the poster's text; TopComment.ts divides the comment and drops its label and handle for replies; BlueskyPost.ts reads likeCount; RepostPresentation.ts credits the sharer on a disabled button; ReplyContext.ts recognises blocks by accent colour and the sharer by that button.
+- **Docs:** README.md, docs/media-blocks.md, docs/instagram-media.md, docs/delivery-reliability.md, docs/srs/social.md, docs/srs/replies.md, docs/DATA_CONTRACTS.md

@@ -1,7 +1,7 @@
 import { ComponentType, type APIEmbed, type APIMessageTopLevelComponent } from 'discord.js';
 import type { BlueskyPost } from './BlueskyPost';
 import { sanitizeReplyText } from './ReplyText';
-import { MAX_COMPONENT_TEXT } from './TweetPanel';
+import { DIVIDER, MAX_COMPONENT_TEXT } from './TweetPanel';
 import { tweetSensitivity, type TweetTranslation } from './TweetTranslation';
 
 /** One public reply or comment, as its provider returned it; only `formatTopComment` makes it safe to show. */
@@ -19,17 +19,20 @@ export const TOP_COMMENT_WAIT_MS = 1_500;
 // A comment that was only addresses is empty once they are removed.
 const LINKS_ONLY = /^(?:\\\[link\\\]\s*)+$/;
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
-// The two lines `formatTopComment` writes, at the end of a message.
+// The two lines `formatTopComment` writes at the end of a message's text (a reply is only ever shown inside a block).
 const SHOWN = /\n-# 💬 Top (?:reply|comment|YouTube comment) · [^\n]*\n> [^\n]*$/u;
 
-/** Two inert lines: who wrote it, then the comment. Null when nothing readable is left. */
+/**
+ * Two inert lines: who wrote it, then the comment. A reply has its own section of an X or Bluesky block, so it needs no
+ * label, handle or quote bar. Null when nothing readable is left.
+ */
 export function formatTopComment(comment: TopComment, label: 'reply' | 'comment' | 'YouTube comment'): string | null {
   const text = sanitizeReplyText(comment.text, MAX_TEXT, true);
   const name = sanitizeReplyText(comment.name, MAX_NAME, true);
   if (!name || !text || LINKS_ONLY.test(text)) return null;
-  const handle = comment.handle ? ` ${sanitizeReplyText(`@${comment.handle}`, MAX_NAME, true)}` : '';
+  if (label === 'reply') return `-# 💬 **${name}**${comment.likes ? ` · ♥ ${compact.format(comment.likes)}` : ''}\n${text}`;
   const likes = comment.likes ? ` · ${compact.format(comment.likes)} ${comment.likes === 1 ? 'like' : 'likes'}` : '';
-  return `-# 💬 Top ${label} · **${name}**${handle}${likes}\n> ${text}`;
+  return `-# 💬 Top ${label} · **${name}**${likes}\n> ${text}`;
 }
 
 /** Add the comment at the end of a lone card's text, or null when it does not fit. */
@@ -59,13 +62,13 @@ function textLength(components: readonly unknown[]): number {
   }, 0);
 }
 
-/** Add the comment as the last line of a post block, or leave the block alone when it does not fit. */
+/** Add the comment under a divider at the end of a post block, or leave the block alone when it does not fit. */
 export function blockWithTopComment(block: APIMessageTopLevelComponent[], comment: string): APIMessageTopLevelComponent[] {
   const index = block.findIndex(component => component.type === ComponentType.Container);
   const container = block[index];
   if (container?.type !== ComponentType.Container || textLength(block) + comment.length > MAX_COMPONENT_TEXT) return block;
   return block.map((component, position) => position === index ? { ...container,
-    components: [...container.components, { type: ComponentType.TextDisplay, content: comment }] } : component);
+    components: [...container.components, DIVIDER, { type: ComponentType.TextDisplay, content: comment }] } : component);
 }
 
 /**
