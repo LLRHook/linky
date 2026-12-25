@@ -68,10 +68,10 @@ test('a lone visible Bluesky post offers a block; other messages keep the native
   assert.deepEqual(calls, [], 'several links, a hidden link, a profile or a disabled platform send no lookup');
 });
 
-test('the block shows the display name, the @handle linked to the profile, the text, the quote and every image', () => {
+test('the block shows the display name, the @handle, the text, the quote and every image', () => {
   const block = blueskyPanelComponents({ post: POST, media: POST.images, source: FIXED }, '> **Shared by <@1>**')!;
   assert.equal(block.length, 2);
-  assert.deepEqual(texts(block), ['> **Shared by <@1>**', `**Linky \\*Test\\*** @${HANDLE.replace('-', '\\-')} [Profile](<https://bsky.app/profile/${HANDLE}>)\nHello from Bluesky`]);
+  assert.deepEqual(texts(block), ['> **Shared by <@1>**', `**Linky \\*Test\\*** @${HANDLE.replace('-', '\\-')}\nHello from Bluesky`]);
   const container = block[1] as Component;
   assert.equal(container.type, ComponentType.Container);
   assert.equal(container.accent_color, 0x1185fe);
@@ -80,14 +80,20 @@ test('the block shows the display name, the @handle linked to the profile, the t
     items: [{ media: { url: IMAGE }, description: 'A test photo' }] }, 'alt text describes the image');
   const quoted = blueskyPanelComponents({ post: QUOTED, media: blueskyPanelMedia(QUOTED)!, source: FIXED }, '')!;
   assert.equal(quoted.length, 1, 'no lead without one');
-  assert.deepEqual(texts(quoted).slice(1), ['> Quoting **@quoted.bsky.social** [Post](<https://bsky.app/profile/quoted.bsky.social/post/3mquotedpost2>)\n> The quoted words']);
+  assert.deepEqual(texts(quoted).slice(1), ['**@quoted.bsky.social** [Post](<https://bsky.app/profile/quoted.bsky.social/post/3mquotedpost2>)\nThe quoted words']);
   const both = (blueskyPanelComponents({ post: { ...QUOTED, images: POST.images }, media: [], source: FIXED }, '')![0] as Component).components!;
-  assert.deepEqual(both.map(component => component.type), [ComponentType.Section, ComponentType.MediaGallery, ComponentType.TextDisplay, ComponentType.MediaGallery]);
-  assert.deepEqual([both[1], both[3]].map(gallery => gallery.items![0].media.url), [IMAGE, QUOTED.quote!.images[0].url], 'each gallery follows its own words');
+  assert.deepEqual(both.map(component => component.type), [ComponentType.Section, ComponentType.MediaGallery, ComponentType.Separator, ComponentType.TextDisplay, ComponentType.MediaGallery]);
+  assert.deepEqual([both[1], both[4]].map(gallery => gallery.items![0].media.url), [IMAGE, QUOTED.quote!.images[0].url], 'each gallery follows its own words');
+  const faces = (blueskyPanelComponents({ post: { ...QUOTED, quote: { ...QUOTED.quote!, author: { ...QUOTED.quote!.author, avatar: `${AVATAR}2` } } }, media: [], source: FIXED }, '')![0] as Component).components!;
+  assert.deepEqual([faces[0], faces[2]].map(part => part.accessory?.media.url), [AVATAR, `${AVATAR}2`], 'everyone has their own picture');
+  const liked = (likeCount: number, text = POST.text) => texts(blueskyPanelComponents({ post: { ...POST, text, likeCount }, media: POST.images, source: FIXED }, '')!)[0];
+  assert.match(liked(1_234), /\nHello from Bluesky\n-# ♥ 1\.2K$/);
+  assert.doesNotMatch(liked(0), /♥/);
+  assert.doesNotMatch(liked(5, 'a'.repeat(4_000 - liked(0).length + POST.text.length)), /♥/, 'likes are left out when only the text fits');
   const { avatar: _avatar, ...plainAuthor } = POST.author;
   const noAvatar = blueskyPanelComponents({ post: { ...POST, author: plainAuthor }, media: POST.images, source: FIXED }, '')!;
   assert.equal((noAvatar[0] as Component).components![0].type, ComponentType.TextDisplay, 'no avatar section without an avatar');
-  assert.equal(texts(noAvatar)[0], `**Linky \\*Test\\*** @${HANDLE.replace('-', '\\-')} [Profile](<https://bsky.app/profile/${HANDLE}>)\nHello from Bluesky`);
+  assert.equal(texts(noAvatar)[0], `**Linky \\*Test\\*** @${HANDLE.replace('-', '\\-')}\nHello from Bluesky`);
   assert.equal(((quoted[0] as Component).components!.at(-1)!.items![0]).description, 'Photo from the post.');
   assert.equal(blueskyPanelComponents({ post: { ...POST, text: 'a'.repeat(4000) }, media: POST.images, source: FIXED }, ''), null,
     'text over 4000 characters keeps the card');
@@ -125,7 +131,7 @@ function automatic({ lookupBlueskyReply = undefined as TopCommentLookup | undefi
   });
   const source = repostSource({
     id: '123456789012345679', channelId: CHANNEL, guildId: '987654321098765432', client,
-    content: `Look ${SOURCE}`, author: { id: SHARER, bot: false },
+    content: `Look ${SOURCE}`, author: { id: SHARER, bot: false, username: 'sharer' },
     guild: { members: { me: { id: BOT } }, premiumTier: 0 },
     fetchReference: forbidden.forbid('A source without a reply reference must not look one up'),
     channel: sendableChannel({ type: ChannelType.GuildText,
@@ -173,12 +179,13 @@ test('automatic repost of a Bluesky image post sends one confirmed block and kee
   assert.equal(sent.flags, MessageFlags.IsComponentsV2);
   assert.equal(sent.content, undefined);
   assert.equal(sent.embeds, undefined);
-  assert.deepEqual(texts(published(sent)), [`> **Shared by <@${SHARER}>**\nLook`,
-    `**Linky \\*Test\\*** @${HANDLE.replace('-', '\\-')} [Profile](<https://bsky.app/profile/${HANDLE}>)\nHello from Bluesky`], 'the post text appears once');
+  assert.deepEqual(texts(published(sent)), ['Look',
+    `**Linky \\*Test\\*** @${HANDLE.replace('-', '\\-')}\nHello from Bluesky`], 'the post text appears once');
   assert.doesNotMatch(JSON.stringify(published(sent)), /bskx|fxbsky/);
   assert.match(JSON.stringify(published(sent)), new RegExp(`"url":"${SOURCE.replaceAll('.', '\\.')}"`), 'Original post button');
   assert.match(JSON.stringify(f.edits.at(-1)), /linky:remove/);
   assert.match(JSON.stringify(f.edits.at(-1)), /"type":17/, 'the controls edit keeps the block');
+  assert.match(JSON.stringify(f.edits.at(-1)), /"label":"Remove"[^}]*\},\{[^}]*"label":"Shared by sharer"/, 'the credit is right of Remove');
   assert.equal(f.client.listenerCount(Events.Raw), 0);
 });
 
@@ -317,7 +324,7 @@ for (const send of [true, false]) {
 }
 
 const REPLY = { name: 'Ada', handle: 'ada.example', text: 'Lovely', likes: 7 };
-const SHOWN_REPLY = '-# 💬 Top reply · **Ada** @\u200bada.example · 7 likes\\n> Lovely';
+const SHOWN_REPLY = '-# 💬 **Ada** · ♥ 7\\nLovely';
 for (const images of [true, false]) for (const replies of [false, true]) test(`an automatic Bluesky ${images ? 'image' : 'text'} block shows its top reply only with replies=${replies}`, async () => {
   const asked: string[] = [];
   const f = automatic({ replies, lookup: async () => ({ ...POST, images: images ? POST.images : [], replyCount: 42 }),

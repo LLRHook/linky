@@ -4,13 +4,13 @@ import type { RewritePlatform } from './LinkConfiguration';
 import { escapeAuthorText } from './MaskedLink';
 import { mapLinks, visibleLink } from './LinkTokens';
 import { parseSocialUrl, rewriteSocialLinks } from './SocialProviders';
-import { itemsByPart, MAX_COMPONENT_TEXT, MAX_GALLERY_ITEMS } from './TweetPanel';
+import { blockBodies, blockStats, DIVIDER, itemsByPart, MAX_GALLERY_ITEMS, personText } from './TweetPanel';
 
 /** A lone Bluesky post that can be shown as one block, with its images (none for a text-only post) and fixer link. */
 export interface BlueskyPanel { post: BlueskyPost; media: BlueskyImage[]; source: string }
 
 // Bluesky's brand blue.
-const ACCENT = 0x1185fe;
+export const BLUESKY_ACCENT = 0x1185fe;
 
 const parts = (post: BlueskyPost): BlueskyPart[] => [post, ...(post.quote ? [post.quote] : [])];
 
@@ -46,39 +46,34 @@ export async function blueskyPostPanel(original: string, platforms: readonly Rew
   return post && media ? { post, media, source: source.fixed } : undefined;
 }
 
-/** Literal author text beside a fixed profile link (or the quoted post link). */
+/** Literal author text; only a quoted post needs its link here, as the Original post button opens the poster's. */
 function heading(part: BlueskyPart, quoted: boolean): string {
-  const target = quoted ? part.url : `https://bsky.app/profile/${part.author.handle}`;
   const handle = `@${escapeAuthorText(part.author.handle)}`;
   const authorText = part.author.name ? `**${escapeAuthorText(part.author.name)}** ${handle}` : `**${handle}**`;
-  const line = `${authorText} [${quoted ? 'Post' : 'Profile'}](<${target}>)`;
-  return quoted ? `Quoting ${line}` : line;
+  return quoted ? `${authorText} [Post](<${part.url}>)` : authorText;
 }
 
 function partText(part: BlueskyPart, quoted: boolean): string {
-  const lines = [heading(part, quoted), ...(part.text ? part.text.split('\n') : [])];
-  return quoted ? lines.map(line => `> ${line}`).join('\n') : lines.join('\n');
+  return [heading(part, quoted), ...(part.text ? [part.text] : [])].join('\n');
 }
 
 /**
  * One post as a single Components V2 block: an optional lead line (the sharer credit), then a container with the
- * author, the post text and the quoted post's text. Each part's images follow its own text, so
+ * author, the post text and its likes, then the quoted post under a divider. Each part's images follow its own text, so
  * the poster's come before the quote and the quoted person's after it. Null when the images or text do not fit.
  */
 export function blueskyPanelComponents(panel: BlueskyPanel, lead: string,
   controls: APIMessageTopLevelComponent[] = []): APIMessageTopLevelComponent[] | null {
   if (!blueskyPanelMedia(panel.post)) return null;
   const all = parts(panel.post), shown = itemsByPart(all.map(part => part.images));
-  const bodies = all.map((part, index) => partText(part, index > 0));
-  if (lead.length + bodies.reduce((total, text) => total + text.length, 0) > MAX_COMPONENT_TEXT) return null;
-  const display = (content: string) => ({ type: ComponentType.TextDisplay as const, content });
-  const icon = panel.post.author.avatar;
+  const bodies = blockBodies(all.map((part, index) => partText(part, index > 0)), blockStats({ likes: panel.post.likeCount }), lead.length);
+  if (!bodies) return null;
   return [
-    ...(lead ? [display(lead)] : []),
-    { type: ComponentType.Container, accent_color: ACCENT, components: [
+    ...(lead ? [personText(lead)] : []),
+    { type: ComponentType.Container, accent_color: BLUESKY_ACCENT, components: [
       ...bodies.flatMap((content, index) => [
-        index === 0 && icon ? { type: ComponentType.Section as const, components: [display(content)],
-          accessory: { type: ComponentType.Thumbnail as const, media: { url: icon } } } : display(content),
+        ...(index > 0 ? [DIVIDER] : []),
+        personText(content, all[index].author.avatar),
         ...(shown[index].length ? [{ type: ComponentType.MediaGallery as const,
           items: shown[index].map(item => ({ media: { url: item.url }, description: item.alt || 'Photo from the post.' })) }] : []),
       ]),

@@ -16,7 +16,7 @@ export interface BlueskyPart {
 }
 
 /** A public, unlabelled post and the one post it quotes, when that is a plain or image post. */
-export interface BlueskyPost extends BlueskyPart { replyCount?: number; quote?: BlueskyPart }
+export interface BlueskyPost extends BlueskyPart { replyCount?: number; likeCount?: number; quote?: BlueskyPart }
 
 /** Look up one post by the `actor/rkey` identity `parseSocialUrl` gives a Bluesky link. */
 export type BlueskyLookup = (postId: string) => Promise<BlueskyPost | null>;
@@ -122,6 +122,10 @@ function viewImages(value: unknown, did: string): BlueskyImage[] | null {
   return images;
 }
 
+/** A count the AppView reported, as an optional field. */
+const count = <K extends string>(key: K, value: unknown): { [P in K]?: number } =>
+  (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? { [key]: value } : {}) as { [P in K]?: number };
+
 /** The post a link names, from its validated record URI. */
 const postUrl = (handle: string, rkey: string): string => `https://bsky.app/profile/${handle}/post/${rkey}`;
 
@@ -170,7 +174,7 @@ export function parseBlueskyThread(value: unknown, actor: string, rkey: string):
   } else images = viewImages(embed, author.did);
   if (!images || quote === null) return null;
   return { url: postUrl(author.handle, rkey), author, text: blueskyText(words.text, words.facets), images,
-    ...(quote ? { quote } : {}), ...(typeof post.replyCount === 'number' && Number.isSafeInteger(post.replyCount) && post.replyCount >= 0 ? { replyCount: post.replyCount } : {}) };
+    ...(quote ? { quote } : {}), ...count('replyCount', post.replyCount), ...count('likeCount', post.likeCount) };
 }
 
 /** Fetch one public post from the Bluesky AppView. Only the post's actor and record key are sent. */

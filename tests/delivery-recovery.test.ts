@@ -88,7 +88,7 @@ function delivery(content = ORIGINAL_X) {
   });
   const source = repostSource({
     id: SOURCE, channelId: CHANNEL, guildId: GUILD, content,
-    author: { id: AUTHOR, bot: false }, guild: { members: { me: { id: BOT } } }, channel, mentions,
+    author: { id: AUTHOR, bot: false, username: 'sharer' }, guild: { members: { me: { id: BOT } } }, channel, mentions,
     fetchReference: forbidden.forbid('A source without a reply reference must not look one up'),
     delete: async () => { await state.deleteSource(); state.originalDeleted = true; events.push('delete:source'); },
     fetch: async () => {
