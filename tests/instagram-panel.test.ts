@@ -21,7 +21,7 @@ const PHOTO = `https://oginstagram.com/offload/${CODE}/2?v=2&kid=vultr1&exp=1798
 const POST: InstagramPost = { sourceUrl: SOURCE, shortcode: CODE, username: 'clip.fun0007', mediaTypes: ['GraphVideo'],
   media: [{ type: 'video', url: VIDEO, width: 720, height: 1280 }] };
 const PANEL: InstagramPanel = { post: POST, media: POST.media! };
-const HEADING = '**@clip.fun0007** [Profile](<https://www.instagram.com/clip.fun0007/>)';
+const HEADING = '**@clip.fun0007**';
 
 const forbidden = createForbidden();
 afterEach(() => forbidden.assertNone());
@@ -62,7 +62,7 @@ test('a post becomes one block with its author and media, and no caption', () =>
 test('the block escapes the username and abstains when the text or the gallery cannot fit', () => {
   const block = instagramPanelComponents({ ...PANEL, post: { ...POST, username: 'a_b_c' } }, '');
   assert.equal(block!.length, 1, 'no lead without one');
-  assert.deepEqual(texts(block!), ['**@a\\_b\\_c** [Profile](<https://www.instagram.com/a_b_c/>)']);
+  assert.deepEqual(texts(block!), ['**@a\\_b\\_c**']);
   assert.equal(instagramPanelComponents({ ...PANEL, media: [] }, ''), null);
   assert.equal(instagramPanelComponents({ ...PANEL, media: Array.from({ length: 11 }, () => PANEL.media[0]) }, ''), null);
   assert.equal(instagramPanelComponents(PANEL, 'y'.repeat(4000)), null);
@@ -105,7 +105,7 @@ function automatic({ ready = true } = {}) {
   });
   const source = repostSource({
     id: '123456789012345679', channelId: CHANNEL, guildId: '987654321098765432', client,
-    content: `Look ${SOURCE}`, author: { id: SHARER, bot: false },
+    content: `Look ${SOURCE}`, author: { id: SHARER, bot: false, username: 'sharer' },
     guild: { members: { me: { id: BOT } }, premiumTier: 0 },
     fetchReference: forbidden.forbid('A source without a reply reference must not look one up'),
     channel: sendableChannel({
@@ -141,7 +141,7 @@ test('automatic repost of an Instagram post sends one confirmed block and keeps 
   assert.equal(sent.embeds, undefined);
   const published = (sent.components ?? []).map(component => 'toJSON' in component ? component.toJSON() : component);
   const shown = texts(published);
-  assert.equal(shown[0], `> **Shared by <@${SHARER}>**\nLook`);
+  assert.equal(shown[0], 'Look');
   assert.equal(shown.filter(text => text.includes('@clip.fun0007')).length, 1, 'the author appears once');
   assert.equal(published.filter(component => component.type === ComponentType.Container).length, 1, 'the post appears once');
   assert.deepEqual(galleries(published)[0].items!.map(item => item.media.url), [VIDEO]);
@@ -149,7 +149,7 @@ test('automatic repost of an Instagram post sends one confirmed block and keeps 
   assert.match(JSON.stringify(published), /"url":"https:\/\/www\.instagram\.com\/p\/DgFdAX5zFPq\/"/, 'Original post button');
   const final = f.edits.at(-1)!.components as Component[];
   assert.equal(galleries(final).length, 1, 'the controls edit keeps the block');
-  assert.match(JSON.stringify(final), /linky:remove/);
+  assert.match(JSON.stringify(final), /"label":"Remove"[^}]*\},\{[^}]*"label":"Shared by sharer"/, 'the credit is right of Remove');
   assert.equal(f.records[0].mode, 'replace');
   assert.equal(shown.includes(HEADING), true);
   assert(f.logs.some(entry => entry.includes('Post block media confirmed; client playback not checked')));

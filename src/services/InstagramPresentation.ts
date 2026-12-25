@@ -18,12 +18,12 @@ const ACCENT = 0xff0069;
 export interface InstagramPanel { post: InstagramPost; media: InstagramMedia[] }
 
 /**
- * One post as a single Components V2 block: an optional lead line (the sharer credit), then a container with the
+ * One post as a single Components V2 block: an optional lead (the sharer's words or, in a reply, the credit), then a container with the
  * author and a gallery of every item. Null when the text or the gallery does not fit.
  */
 export function instagramPanelComponents(panel: InstagramPanel, lead: string): APIMessageTopLevelComponent[] | null {
   const { username } = panel.post;
-  const heading = `**@${escapeAuthorText(username)}** [Profile](<https://www.instagram.com/${username}/>)`;
+  const heading = `**@${escapeAuthorText(username)}**`;
   if (lead.length + heading.length > MAX_COMPONENT_TEXT || !panel.media.length || panel.media.length > MAX_GALLERY_ITEMS) return null;
   return [
     ...(lead ? [{ type: ComponentType.TextDisplay as const, content: lead }] : []),
