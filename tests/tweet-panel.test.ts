@@ -98,6 +98,23 @@ test('a quoted video post becomes one block with its author, translated text and
   assert.doesNotMatch(JSON.stringify(block), /fixupx|vxtwitter|fxtwitter/);
 });
 
+test('with a quote, each person\'s media follows their own words', () => {
+  const GIF = 'https://video.twimg.com/tweet_video/clip.mp4';
+  const shown = (tweet: TweetTranslation) => (tweetPanelComponents(tweet, '') as unknown as Component[])[0].components!.map(component =>
+    component.type === ComponentType.MediaGallery ? component.items!.map(item => item.media.url) : texts([component])[0].split('\n').at(-1));
+  const gif: TweetMedia[] = [{ type: 'gif', url: GIF }], photo: TweetMedia[] = [{ type: 'photo', url: PHOTO }];
+  const post = (own: TweetMedia[], quoted: TweetMedia[]) => ({ ...TWEET, media: own, hasMedia: own.length > 0, quote: { ...QUOTED, language: null, media: quoted, hasMedia: quoted.length > 0 } });
+  assert.deepEqual(shown(post(gif, [])), ['The outer post.', [GIF], '> The translated quote.'], 'the poster\'s media comes before the quote');
+  assert.deepEqual(shown(post([], gif)), ['The outer post.', '> The translated quote.', [GIF]], 'the quoted media comes after it');
+  assert.deepEqual(shown(post(gif, photo)), ['The outer post.', [GIF], '> The translated quote.', [PHOTO]]);
+  assert.deepEqual(shown(post(photo, photo)), ['The outer post.', [PHOTO], '> The translated quote.'], 'a repeated photo is shown once');
+  const long = tweetPanelPosterFallback(post(photo, [{ type: 'video', url: VIDEO, duration: 300, thumbnailUrl: `${PHOTO}3` }]), '')!;
+  const [, , quoteText, note] = (long.components as unknown as Component[])[0].components!;
+  assert.match(quoteText.content!, /\n> The translated quote\.$/);
+  assert.match(note.content!, /^-# Video \(5:00\) could not play/, 'the note stays with the video it is about');
+  assert.deepEqual(long.media.map(item => item.url), [PHOTO, `${PHOTO}3`]);
+});
+
 test('the block escapes author Markdown, omits off-host avatars and has no lead without one', () => {
   const tweet = { ...TWEET, author: { name: 'A *bold* [name]', url: 'https://x.com/a_b', handle: 'a_b', icon_url: 'https://evil.example/a.jpg' } };
   const block = tweetPanelComponents(tweet, '') as unknown as Component[];

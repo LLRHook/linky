@@ -81,6 +81,9 @@ test('the block shows the display name, the @handle linked to the profile, the t
   const quoted = blueskyPanelComponents({ post: QUOTED, media: blueskyPanelMedia(QUOTED)!, source: FIXED }, '')!;
   assert.equal(quoted.length, 1, 'no lead without one');
   assert.deepEqual(texts(quoted).slice(1), ['> Quoting **@quoted.bsky.social** [Post](<https://bsky.app/profile/quoted.bsky.social/post/3mquotedpost2>)\n> The quoted words']);
+  const both = (blueskyPanelComponents({ post: { ...QUOTED, images: POST.images }, media: [], source: FIXED }, '')![0] as Component).components!;
+  assert.deepEqual(both.map(component => component.type), [ComponentType.Section, ComponentType.MediaGallery, ComponentType.TextDisplay, ComponentType.MediaGallery]);
+  assert.deepEqual([both[1], both[3]].map(gallery => gallery.items![0].media.url), [IMAGE, QUOTED.quote!.images[0].url], 'each gallery follows its own words');
   const { avatar: _avatar, ...plainAuthor } = POST.author;
   const noAvatar = blueskyPanelComponents({ post: { ...POST, author: plainAuthor }, media: POST.images, source: FIXED }, '')!;
   assert.equal((noAvatar[0] as Component).components![0].type, ComponentType.TextDisplay, 'no avatar section without an avatar');

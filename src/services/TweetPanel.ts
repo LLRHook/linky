@@ -69,6 +69,12 @@ function heading(part: TweetTranslation, quoted: boolean): string {
   return quoted ? `Quoting ${linked}` : linked;
 }
 
+/** One list per part, without the items an earlier part already shows. */
+export function itemsByPart<T extends { url: string }>(lists: readonly (readonly T[])[]): T[][] {
+  const seen = new Set<string>();
+  return lists.map(items => items.filter(item => !seen.has(item.url) && seen.add(item.url)));
+}
+
 function partText(part: TweetTranslation, quoted: boolean): string {
   const parent = !quoted && part.replyingTo ? [`-# Replying to @${escapeAuthorText(part.replyingTo)}`] : [];
   const lines = [heading(part, quoted), ...parent, ...(part.text ? part.text.split('\n') : [])];
@@ -99,36 +105,48 @@ export function formatTweetStats(tweet: TweetTranslation): string | null {
   return parts.length ? `-# ${parts.join(' · ')}` : null;
 }
 
+/** One gallery item as shown; `type` is what the post holds, even when `url` is only its thumbnail. */
+interface ShownItem { type: TweetMedia['type']; url: string; description: string }
+
+/** The container both X blocks share. A `note` sits above the first gallery that holds a video or GIF. Null when the text does not fit. */
+function postBlock(tweet: TweetTranslation, shown: readonly ShownItem[][], lead: string,
+  controls: APIMessageTopLevelComponent[], note = ''): APIMessageTopLevelComponent[] | null {
+  const all = parts(tweet), [post] = all;
+  const bodies = all.map((part, index) => partText(part, index > 0));
+  const coreLength = lead.length + note.length + bodies.reduce((total, text) => total + text.length, 0);
+  if (coreLength > MAX_COMPONENT_TEXT) return null;
+  const rawStats = formatTweetStats(post);
+  const stats = rawStats && coreLength + rawStats.length <= MAX_COMPONENT_TEXT ? rawStats : null;
+  const icon = post.author.icon_url && onHost(post.author.icon_url, 'pbs.twimg.com') ? post.author.icon_url : undefined;
+  const noted = note ? shown.findIndex(items => items.some(item => item.type !== 'photo')) : -1;
+  const display = (content: string) => ({ type: ComponentType.TextDisplay as const, content });
+  return [
+    ...(lead ? [display(lead)] : []),
+    { type: ComponentType.Container, accent_color: 0x637dff, components: [
+      ...bodies.flatMap((content, index) => [
+        index === 0 && icon ? { type: ComponentType.Section as const, components: [display(content)],
+          accessory: { type: ComponentType.Thumbnail as const, media: { url: icon } } } : display(content),
+        ...(index === noted ? [display(note)] : []),
+        ...(shown[index].length ? [{ type: ComponentType.MediaGallery as const,
+          items: shown[index].map(item => ({ media: { url: item.url }, description: item.description })) }] : []),
+      ]),
+      ...(stats ? [display(stats)] : []),
+    ] },
+    ...controls,
+  ];
+}
+
 /**
  * One post as a single Components V2 block: an optional lead line (the sharer credit), then a container holding the
- * author, the post text, each quoted post's text (translated parts labelled), any photos and videos, and engagement stats.
+ * author and post text, each quoted post's text (translated parts labelled), and engagement stats. Each part's photos and
+ * videos follow its own text, so the poster's come before the quote and the quoted person's after it.
  * Null when the media cannot be shown from X's hosts or the text does not fit.
  */
 export function tweetPanelComponents(tweet: TweetTranslation, lead: string,
   controls: APIMessageTopLevelComponent[] = []): APIMessageTopLevelComponent[] | null {
-  const media = tweetPanelMedia(tweet);
-  if (!media) return null;
-  const [post, ...quotes] = parts(tweet);
-  const body = partText(post, false);
-  const quoted = quotes.map(part => partText(part, true));
-  const coreLength = lead.length + body.length + quoted.reduce((total, text) => total + text.length, 0);
-  if (coreLength > MAX_COMPONENT_TEXT) return null;
-  const rawStats = formatTweetStats(post);
-  const stats = rawStats && coreLength + rawStats.length <= MAX_COMPONENT_TEXT ? rawStats : null;
-  const text = { type: ComponentType.TextDisplay as const, content: body };
-  const icon = post.author.icon_url && onHost(post.author.icon_url, 'pbs.twimg.com') ? post.author.icon_url : undefined;
-  return [
-    ...(lead ? [{ type: ComponentType.TextDisplay as const, content: lead }] : []),
-    { type: ComponentType.Container, accent_color: 0x637dff, components: [
-      icon ? { type: ComponentType.Section, components: [text],
-        accessory: { type: ComponentType.Thumbnail, media: { url: icon } } } : text,
-      ...quoted.map(content => ({ type: ComponentType.TextDisplay as const, content })),
-      ...(media.length ? [{ type: ComponentType.MediaGallery as const, items: media.map(item => ({ media: { url: item.url },
-        description: item.type === 'photo' ? 'Photo from the post.' : 'Video from the post.' })) }] : []),
-      ...(stats ? [{ type: ComponentType.TextDisplay as const, content: stats }] : []),
-    ] },
-    ...controls,
-  ];
+  if (!tweetPanelMedia(tweet)) return null;
+  return postBlock(tweet, itemsByPart(parts(tweet).map(part => part.media ?? [])).map(items => items.map(({ type, url }) =>
+    ({ type, url, description: type === 'photo' ? 'Photo from the post.' : 'Video from the post.' }))), lead, controls);
 }
 
 export function formatVideoDuration(seconds: number): string {
@@ -163,15 +181,15 @@ export function tweetPanelPosterFallback(
   let hasEligibleVideo = false;
   let videoCount = 0;
   let longestDuration: number | undefined;
-  const gallery: { item: TweetMedia; description: string }[] = [];
+  const lists: ShownItem[][] = [];
   for (const part of allParts) {
+    const list: ShownItem[] = [];
+    lists.push(list);
     if (part.hasMedia && !part.media?.length) return null;
     for (const item of part.media ?? []) {
       if (item.type === 'photo') {
         if (!onHost(item.url, 'pbs.twimg.com')) return null;
-        if (!gallery.some(existing => existing.item.url === item.url)) {
-          gallery.push({ item: { type: 'photo', url: item.url }, description: 'Photo from the post.' });
-        }
+        list.push({ type: 'photo', url: item.url, description: 'Photo from the post.' });
         continue;
       }
       if (!onHost(item.url, 'video.twimg.com')) return null;
@@ -183,14 +201,11 @@ export function tweetPanelPosterFallback(
         }
       }
       if (!item.thumbnailUrl || !onHost(item.thumbnailUrl, 'pbs.twimg.com')) return null;
-      if (!gallery.some(existing => existing.item.url === item.thumbnailUrl)) {
-        gallery.push({
-          item: { type: 'photo', url: item.thumbnailUrl },
-          description: item.type === 'gif' ? 'GIF thumbnail from the post.' : 'Video thumbnail from the post.',
-        });
-      }
+      list.push({ type: item.type, url: item.thumbnailUrl,
+        description: item.type === 'gif' ? 'GIF thumbnail from the post.' : 'Video thumbnail from the post.' });
     }
   }
+  const shown = itemsByPart(lists), gallery = shown.flat();
   if (!hasEligibleVideo || !gallery.length || gallery.length > MAX_GALLERY_ITEMS) return null;
   const note = videoCount > 1
     ? longestDuration !== undefined
@@ -199,41 +214,8 @@ export function tweetPanelPosterFallback(
     : longestDuration !== undefined
       ? `-# Video (${formatVideoDuration(longestDuration)}) could not play inline in Discord. Showing thumbnail; use Original post to watch.`
       : '-# Video could not play inline in Discord. Showing thumbnail; use Original post to watch.';
-  const [post, ...quotes] = allParts;
-  const body = partText(post, false);
-  const quoted = quotes.map(part => partText(part, true));
-  const coreLength = lead.length + body.length + quoted.reduce((total, text) => total + text.length, 0) + note.length;
-  if (coreLength > MAX_COMPONENT_TEXT) {
-    return null;
-  }
-  const rawStats = formatTweetStats(post);
-  const stats = rawStats && coreLength + rawStats.length <= MAX_COMPONENT_TEXT ? rawStats : null;
-  const text = { type: ComponentType.TextDisplay as const, content: body };
-  const icon = post.author.icon_url && onHost(post.author.icon_url, 'pbs.twimg.com') ? post.author.icon_url : undefined;
-  return {
-    media: gallery.map(entry => entry.item),
-    components: [
-      ...(lead ? [{ type: ComponentType.TextDisplay as const, content: lead }] : []),
-      {
-        type: ComponentType.Container,
-        accent_color: 0x637dff,
-        components: [
-          icon
-            ? { type: ComponentType.Section, components: [text],
-              accessory: { type: ComponentType.Thumbnail, media: { url: icon } } }
-            : text,
-          ...quoted.map(content => ({ type: ComponentType.TextDisplay as const, content })),
-          { type: ComponentType.TextDisplay as const, content: note },
-          {
-            type: ComponentType.MediaGallery,
-            items: gallery.map(entry => ({ media: { url: entry.item.url }, description: entry.description })),
-          },
-          ...(stats ? [{ type: ComponentType.TextDisplay as const, content: stats }] : []),
-        ],
-      },
-      ...controls,
-    ],
-  };
+  const components = postBlock(tweet, shown, lead, controls, note);
+  return components && { media: gallery.map(item => ({ type: 'photo', url: item.url })), components };
 }
 
 type PanelItem = Pick<TweetMedia, 'type' | 'url'>;
