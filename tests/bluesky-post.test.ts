@@ -65,12 +65,6 @@ test('a post lookup sends only the post identity to the public AppView, bounded 
   }
 });
 
-test('like and reply counts are read only as whole numbers of zero or more', () => {
-  const counts = (post: Record<string, unknown>) => { const { likeCount, replyCount } = parse(thread(post))!; return [likeCount, replyCount]; };
-  assert.deepEqual(counts({ likeCount: 12, replyCount: 0 }), [12, 0]);
-  for (const bad of [-1, 1.5, '12', null, undefined]) assert.deepEqual(counts({ likeCount: bad, replyCount: bad }), [undefined, undefined]);
-});
-
 test('the response must be the requested post by its record key and author handle or DID', () => {
   assert.equal(parse(thread(), DID)?.author.handle, HANDLE, 'a DID link matches the author DID');
   assert.equal(parse(thread(), HANDLE)?.author.did, DID, 'a handle link matches the author handle');

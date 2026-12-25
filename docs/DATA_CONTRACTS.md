@@ -592,7 +592,7 @@ Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://public.api.bsky
 
 Auth: Signed-out, credentials omit. Request: AT URI, depth0,parentHeight0.
 
-Response: Validated post/images, reply and like counts. Timeout / redirects / byte caps / failure behavior: 5 seconds; redirect error;256 KiB; outer20 seconds; unsupported native fallback. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
+Response: Validated post/images. Timeout / redirects / byte caps / failure behavior: 5 seconds; redirect error;256 KiB; outer20 seconds; unsupported native fallback. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
 
 ### API-040 — Bluesky replies (v1.0.0)
 Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread`. Consumer: CMP-011.
