@@ -29,18 +29,12 @@ export interface DeliveryRecord extends DeliveryRequest {
   durationMs?: number;
   stages: DeliveryStageRecord[];
 }
-export interface DeliveryReader {
-  requesterId: string; channelId: string; guildId?: string; messageId: string;
-  /** Only set after validating a public server-message interaction. Private replies stay requester-bound. */
-  sharedMessage?: boolean;
-}
 export interface DeliveryDiagnosticsOptions {
   path: string;
   archive?: { record(value: unknown): boolean };
   maxAttempts?: number;
   maxBytes?: number;
   retentionMs?: number;
-  operationTimeoutMs?: number;
   wallNow?: () => number;
   monotonicNow?: () => number;
   write?: (path: string, value: string) => Promise<void>;
@@ -73,7 +67,7 @@ function restore(value: unknown): DeliveryRecord | undefined {
     stages.push({ stage: span.stage, durationMs: span.durationMs, outcome: span.outcome,
       ...(span.itemIndex !== undefined ? { itemIndex: span.itemIndex } : {}) });
   }
-  // Copy only the schema: an old or tampered file cannot restore arbitrary text into private details.
+  // Copy only the schema: an old or tampered file cannot restore arbitrary text.
   return { id: record.id, requesterId: record.requesterId, channelId: record.channelId, guildId: record.guildId,
     mode: record.mode, platform: record.platform, startedAt: record.startedAt, messageId: record.messageId,
     path: record.path, cache: record.cache, outcome: record.outcome ?? 'interrupted', durationMs: record.durationMs, stages };
@@ -86,14 +80,12 @@ export class DeliveryDiagnostics {
   private encodedCache = new Map<string, { json: string; bytes: number }>();
   private maxStartedAt = -Infinity;
   private needsSort = false;
-  private persistedBindings = new Map<string, string>();
   private tail: Promise<boolean> = Promise.resolve(true);
   private dirty = false;
   private scheduled = false;
   private readonly maxAttempts: number;
   private readonly maxBytes: number;
   private readonly retentionMs: number;
-  private readonly operationTimeoutMs: number;
   private readonly wallNow: () => number;
   private readonly monotonicNow: () => number;
   private readonly write: (path: string, value: string) => Promise<void>;
@@ -103,7 +95,6 @@ export class DeliveryDiagnostics {
     this.maxAttempts = bounded(options.maxAttempts, 4_096, 1, 4_096);
     this.maxBytes = bounded(options.maxBytes, 4 * 1_024 * 1_024, 128, 4 * 1_024 * 1_024);
     this.retentionMs = bounded(options.retentionMs, 7 * 24 * 60 * 60_000, 1, 7 * 24 * 60 * 60_000);
-    this.operationTimeoutMs = bounded(options.operationTimeoutMs, 1_000, 1, 2_000);
     this.wallNow = options.wallNow ?? Date.now;
     this.monotonicNow = options.monotonicNow ?? (() => performance.now());
     this.write = options.write ?? atomicWrite;
@@ -115,7 +106,7 @@ export class DeliveryDiagnostics {
   begin(request: DeliveryRequest): DeliveryTrace {
     const id = randomUUID();
     const start = this.monotonicNow();
-    // The existing trace owns this bounded object. Details eviction must not discard its later archive outcome.
+    // The existing trace owns this bounded object. History eviction must not discard its later archive outcome.
     const record: DeliveryRecord | undefined = validRequest(request) ? {
       id, requesterId: request.requesterId, channelId: request.channelId, guildId: request.guildId,
       mode: request.mode, platform: request.platform, startedAt: this.wallNow(), stages: [],
@@ -143,7 +134,7 @@ export class DeliveryDiagnostics {
           finished = true; openSpans.delete(finish);
           if (!record || record.outcome || !STAGE_OUTCOMES.includes(outcome)) return;
           record.stages.push({ stage, durationMs: duration(stageStart), outcome, ...(itemIndex !== undefined ? { itemIndex } : {}) });
-          // Intermediate stage spans are persisted on bind, finish, flush, or close without extra full-file fsyncs.
+          // Intermediate stage spans are persisted on finish, flush, or close without extra full-file fsyncs.
           changed(false);
         };
         if (accepted) openSpans.add(finish);
@@ -176,31 +167,6 @@ export class DeliveryDiagnostics {
     this.changed();
   }
 
-  /** Returns true only once the requester/message binding is durable. Never expose Details before this. */
-  bind(id: string, messageId: string): Promise<boolean> {
-    return this.within((async () => {
-      await this.ready;
-      const record = this.records.get(id);
-      if (!record || !LEGACY_SNOWFLAKE.test(messageId) || (record.messageId !== undefined && record.messageId !== messageId)) return false;
-      record.messageId = messageId;
-      this.encodedCache.delete(id);
-      this.dirty = true;
-      return await this.flush() && this.persistedBindings.get(id) === messageId;
-    })(), false);
-  }
-
-  lookup(id: string, reader: DeliveryReader): Promise<DeliveryRecord | undefined> {
-    return this.within((async () => {
-      await this.ready;
-      this.prune();
-      const record = this.records.get(id);
-      if (!record || !LEGACY_SNOWFLAKE.test(reader.requesterId) || this.persistedBindings.get(id) !== reader.messageId ||
-        record.messageId !== reader.messageId || record.channelId !== reader.channelId || record.guildId !== reader.guildId ||
-        record.requesterId !== reader.requesterId && !(reader.sharedMessage && record.guildId)) return undefined;
-      return structuredClone(record);
-    })(), undefined);
-  }
-
   async flush(): Promise<boolean> {
     this.tail = this.tail.then(async () => {
       await this.ready;
@@ -214,7 +180,7 @@ export class DeliveryDiagnostics {
           cached = { json, bytes: Buffer.byteLength(json) };
           this.encodedCache.set(record.id, cached);
         }
-        return { id: record.id, messageId: record.messageId, json: cached.json, bytes: cached.bytes };
+        return { id: record.id, json: cached.json, bytes: cached.bytes };
       });
       let size = Buffer.byteLength('{"version":1,"attempts":[]}') +
         encoded.reduce((total, entry) => total + entry.bytes, 0) + Math.max(0, encoded.length - 1);
@@ -227,10 +193,8 @@ export class DeliveryDiagnostics {
       encoded.splice(0, dropped);
       const content = `{"version":1,"attempts":[${encoded.map(entry => entry.json).join(',')}]}`;
       this.dirty = false;
-      const bindings = new Map(encoded.filter(entry => entry.messageId).map(entry => [entry.id, entry.messageId!]));
       try {
         await this.write(this.options.path, content);
-        this.persistedBindings = bindings;
         return true;
       } catch { this.dirty = true; return false; }
     }).catch(() => false);
@@ -238,15 +202,6 @@ export class DeliveryDiagnostics {
   }
 
   async close(): Promise<boolean> { clearInterval(this.maintenance); return this.flush(); }
-
-  private async within<T>(work: Promise<T>, fallback: T): Promise<T> {
-    let timer: NodeJS.Timeout | undefined;
-    try {
-      return await Promise.race([work.catch(() => fallback), new Promise<T>(resolve => {
-        timer = setTimeout(() => resolve(fallback), this.operationTimeoutMs);
-      })]);
-    } finally { clearTimeout(timer); }
-  }
 
   private changed(): void {
     this.dirty = true;
@@ -275,7 +230,6 @@ export class DeliveryDiagnostics {
   private remove(id: string): void {
     this.records.delete(id);
     this.encodedCache.delete(id);
-    this.persistedBindings.delete(id);
     this.dirty = true;
   }
 
@@ -320,7 +274,6 @@ export class DeliveryDiagnostics {
         const record = restore(item);
         if (record && !this.records.has(record.id)) {
           this.insertRecord(record);
-          if (record.messageId) this.persistedBindings.set(record.id, record.messageId);
           if (record.outcome === 'interrupted') this.changed();
           this.archive(record);
         }

@@ -272,3 +272,23 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** shipped-pending-migration
 - **Implementation:** The panels, comment formatter and Instagram heading return to their layout before FEAT-1798159062; the credit button, block accents and reply excerpt code stay.
 - **Docs:** README.md, docs/media-blocks.md, docs/instagram-media.md, docs/srs/social.md, docs/srs/replies.md, docs/DATA_CONTRACTS.md
+
+### [FEAT-1798161475] Remove the Details button
+- [x] **Priority:** med
+- **Area:** social
+- **File(s):** src/services/DeliveryDetails.ts, src/services/DeliveryAttempt.ts, src/services/DeliveryDiagnostics.ts, src/services/SocialLinkService.ts, src/services/EromeAlbumSessions.ts, src/commands/fix.ts, src/commands/fixMedia.ts, src/commands/help.ts, src/bot.ts
+- **Req:** CORE-FR-015, CORE-FR-016, CORE-NFR-005
+- **Depends on:** none
+- **UI:** Discord — preview controls
+- **Why:** Delivery timings are for the operator, who reads them from the archive. Members do not need a button for them.
+- **Approach:** Stop adding the button and saving the message it was bound to. Keep the local history and the operator archive. A Details button on an older post answers with a short private notice.
+- **Library / dependency notes:** none
+- **Acceptance criteria:** (1) No automatic, manual, Erome or Retry message has a Details button, and Original post, Retry, Remove and Shared by stay; (2) a Details button on an older post answers privately that details are no longer shown; (3) every finalized attempt still reaches the operator archive; (4) a source, settings or cancellation change during publication, verification or the final edit still withdraws the preview.
+- **Test plan:** Unit tests of automatic and manual delivery, album controls, diagnostics and the archive.
+- **Out of scope:** Fields stored in the local delivery history other than the message ID.
+- **Class:** improvement
+- **Bump:** minor
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** Deliveries no longer add the button, bind a message ID or edit the post again just to add it. DeliveryDetails.ts answers old buttons with a private notice, and loading an album item removes an old button. DeliveryDiagnostics.ts keeps the local history and feeds the archive as before.
+- **Docs:** README.md, VERIFICATION.md, docs/delivery-reliability.md, docs/operator-reliability.md, docs/self-hosting.md, docs/erome-previews.md, docs/product-roadmap.md, docs/ARCHITECTURE.md, docs/DATA_CONTRACTS.md, docs/srs/core.md, docs/srs/erome.md, docs/srs/ops.md

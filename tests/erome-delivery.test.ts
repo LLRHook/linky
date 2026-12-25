@@ -142,19 +142,22 @@ test('standalone Erome prepared video and image previews group text and media in
   }
 });
 
-test('automatic inline Erome replies recheck source and scope after ownership and final Details binding', async () => {
+test('automatic inline Erome replies recheck source and scope after ownership and the final controls edit', async () => {
   for (const change of ['none', 'source', 'settings', 'disabled']) {
     const f = automatic(); f.state.preferences = { mode: 'reply' };
-    let bindings = 0;
-    await f.run({ diagnostics: diagnosticsStub({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', bind: async () => {
-      bindings++;
-      assert.equal(f.records.length, 1, 'ownership was durably saved before the late change');
-      if (change === 'source') f.source.content += ' edited';
-      if (change === 'settings') f.state.preferences = { mode: 'reply', platforms: { erome: false } };
-      if (change === 'disabled') f.state.enabled = false;
-      return true;
-    } }) });
-    assert.equal(bindings, 1, change);
+    const send = f.channel.send;
+    f.channel.send = async options => {
+      const sent = await send(options), edit = sent.edit.bind(sent);
+      Object.assign(sent, { edit: async (payload: Parameters<typeof edit>[0]) => {
+        assert.equal(f.records.length, 1, 'ownership was durably saved before the late change');
+        if (change === 'source') f.source.content += ' edited';
+        if (change === 'settings') f.state.preferences = { mode: 'reply', platforms: { erome: false } };
+        if (change === 'disabled') f.state.enabled = false;
+        return edit(payload);
+      } });
+      return sent;
+    };
+    await f.run();
     assert.equal(f.outputs.length, 1, change);
     assert.equal(f.records[0].mode, 'reply', change);
     assert.equal(f.outputs[0].options.flags, MessageFlags.IsComponentsV2);
@@ -591,7 +594,7 @@ test('manual Erome slash and message actions upload only the first album and pre
     f.input.channel.parent!.nsfw = true;
     await f.run();
     assert.deepEqual(f.calls, [ALBUM]);
-    assert.equal(f.edits.length, 2);
+    assert.equal(f.edits.length, 1);
     assert.equal(f.edits[0].files?.length, 1);
     assert.match(bodyText(f.response), /First of 2 videos/);
     assert.equal(f.input.targetMessage.content, content);
@@ -678,12 +681,12 @@ test('manual Erome serializes progress before the final upload and ignores late 
     assert.equal(started[0].files, undefined);
     release();
     await clock.settle(pending);
-    assert.equal(f.edits.length, 3);
+    assert.equal(f.edits.length, 2);
     assert.equal(f.edits[1].files?.length, 1);
     assert(f.edits.slice(0, 1).every(edit => !String(edit.content).includes('https://') && !edit.files));
     await late?.('queued');
     await new Promise<void>(resolve => setImmediate(resolve));
-    assert.equal(f.edits.length, 3, 'A late progress edit must not replace the uploaded preview');
+    assert.equal(f.edits.length, 2, 'A late progress edit must not replace the uploaded preview');
     assert.match(bodyText(f.response), /Synthetic01/);
   } finally { release(); ready.resolve(); await clock.settle(pending).catch(() => {}); }
 });
@@ -712,7 +715,7 @@ test('manual Erome completes despite rejected progress edits for a deleted or in
     await clock.settle(pending);
   } finally { ready.resolve(); await clock.settle(pending).catch(() => {}); }
   assert.equal(progressAttempts, 1);
-  assert.equal(f.edits.length, 2);
+  assert.equal(f.edits.length, 1);
   assert.equal(f.edits[0].files?.length, 1);
   assert.match(bodyText(f.response), /Synthetic01/);
 });
@@ -757,20 +760,19 @@ test('prepared Erome galleries require the exact uploaded media with Discord typ
   }
 });
 
-test('manual Erome rechecks source, settings and cancellation after the final asynchronous media verification', async () => {
+test('manual Erome rechecks source, settings and cancellation after the asynchronous media verification', async () => {
   for (const context of [false, true]) for (const change of ['source', 'settings', 'cancelled']) {
     const f = manual(ALBUM, context), controller = new AbortController();
     let enabled = true, verifications = 0;
     await f.run({ signal: controller.signal, serverPreferences: () => ({ platforms: { erome: enabled } }),
       verifyErome: async () => {
-        if (++verifications === 2) {
-          if (change === 'settings') enabled = false;
-          if (change === 'source' && context) f.input.targetMessage.content += ' edited';
-          if (change === 'cancelled') controller.abort();
-        }
+        verifications++;
+        if (change === 'settings') enabled = false;
+        if (change === 'source' && context) f.input.targetMessage.content += ' edited';
+        if (change === 'cancelled') controller.abort();
         return true;
       } });
-    assert.equal(verifications, 2);
+    assert.equal(verifications, 1);
     if (change === 'source' && !context) continue; // Slash commands have no mutable source message.
     const last = f.edits.at(-1)!;
     assert.deepEqual(last.attachments, [], `${context}/${change}`);

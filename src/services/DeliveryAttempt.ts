@@ -1,7 +1,5 @@
-import { ActionRowBuilder, type ButtonBuilder } from 'discord.js';
 import type { DeliveryContext, DeliveryOutcome } from './DeliveryContext';
 import type { DeliveryDiagnostics, DeliveryRequest } from './DeliveryDiagnostics';
-import { deliveryDetailsButton } from './DeliveryDetails';
 import { mapLinks, visibleLink } from './LinkTokens';
 import { parsePixivUrl } from './Pixiv';
 import { findQbDimesShare } from './QbDimes';
@@ -28,13 +26,7 @@ export function deliveryPlatform(content: string): DeliveryRequest['platform'] {
   return platforms.size === 1 ? platforms.values().next().value! : 'mixed';
 }
 
-export async function bindDeliveryDetails(diagnostics: DeliveryDiagnostics | undefined, id: string | undefined,
-  messageId: string): Promise<ActionRowBuilder<ButtonBuilder>[]> {
-  if (!id || !diagnostics || !await diagnostics.bind(id, messageId).catch(() => false)) return [];
-  return [new ActionRowBuilder<ButtonBuilder>().addComponents(deliveryDetailsButton(id))];
-}
-
-/** Shared deadline and private diagnostic binding for automatic and explicit deliveries. */
+/** Shared deadline and private diagnostics for automatic and explicit deliveries. */
 export function createDeliveryAttempt(request: DeliveryRequest, diagnostics?: DeliveryDiagnostics,
   progress?: DeliveryContext['progress'], parentSignal?: AbortSignal) {
   const controller = new AbortController();
@@ -53,9 +45,6 @@ export function createDeliveryAttempt(request: DeliveryRequest, diagnostics?: De
     },
     discard(): void {
       if (!finished) { finished = true; if (trace) diagnostics?.discard(trace.id); }
-    },
-    async controls(messageId: string): Promise<ActionRowBuilder<ButtonBuilder>[]> {
-      return bindDeliveryDetails(diagnostics, trace?.id, messageId);
     },
     close(): void {
       clearTimeout(timer);

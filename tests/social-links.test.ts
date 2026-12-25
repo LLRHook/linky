@@ -2458,37 +2458,31 @@ test('mixed article and social links retain originals and give split-message gui
   assert(!JSON.stringify(f.sent).includes('linky:retry'));
 });
 
-test('article replies remove stale cards when revocation races Details binding or the final controls edit', async () => {
-  for (const phase of ['details', 'controls']) {
-    for (const reason of ['edit', 'delete', 'preferences', 'opt-out', 'shutdown']) {
-      const f = fixture(), controller = new AbortController();
-      f.source.content = ARTICLE_URL;
-      let changed = false;
-      const revoke = () => {
-        changed = true;
-        if (reason === 'edit') { f.source.content += ' changed'; f.source.editedTimestamp = 1; }
-        if (reason === 'delete') f.source.fetch = async () => { throw { code: 10008 }; };
-        if (reason === 'shutdown') controller.abort();
-      };
-      Object.assign(f.replacement, { edit: async () => {
-        f.events.push('edit controls');
-        if (phase === 'controls') revoke();
-        return f.replacement;
-      } });
-      const diagnostics = diagnosticsStub({ id: '12345678-1234-4123-8123-123456789abc', bind: async () => {
-        if (phase === 'details') revoke();
-        return true;
-      } });
-      await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
-        platforms: ['articles'], lookupArticle: articleLookup, signal: controller.signal, diagnostics,
-        rememberRepost: async () => true, isOptedOut: () => reason === 'opt-out' && changed,
-        serverPreferences: () => ({ mode: 'reply', ...(reason === 'preferences' && changed ? { platforms: { articles: false } } : {}) }),
-      })(f.source as unknown as Message);
-      assert.equal(changed, true, `${phase}: ${reason}`);
-      assert.equal(f.sent.length, 1, `${phase}: ${reason}`);
-      assert(f.events.includes('delete replacement'), `${phase}: ${reason} left a stale preview`);
-      assert(!f.events.includes('delete original'), `${phase}: ${reason} deleted its source`);
-    }
+test('article replies remove stale cards when revocation races the final controls edit', async () => {
+  for (const reason of ['edit', 'delete', 'preferences', 'opt-out', 'shutdown']) {
+    const f = fixture(), controller = new AbortController();
+    f.source.content = ARTICLE_URL;
+    let changed = false;
+    const revoke = () => {
+      changed = true;
+      if (reason === 'edit') { f.source.content += ' changed'; f.source.editedTimestamp = 1; }
+      if (reason === 'delete') f.source.fetch = async () => { throw { code: 10008 }; };
+      if (reason === 'shutdown') controller.abort();
+    };
+    Object.assign(f.replacement, { edit: async () => {
+      f.events.push('edit controls');
+      revoke();
+      return f.replacement;
+    } });
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+      platforms: ['articles'], lookupArticle: articleLookup, signal: controller.signal,
+      rememberRepost: async () => true, isOptedOut: () => reason === 'opt-out' && changed,
+      serverPreferences: () => ({ mode: 'reply', ...(reason === 'preferences' && changed ? { platforms: { articles: false } } : {}) }),
+    })(f.source as unknown as Message);
+    assert.equal(changed, true, reason);
+    assert.equal(f.sent.length, 1, reason);
+    assert(f.events.includes('delete replacement'), `${reason} left a stale preview`);
+    assert(!f.events.includes('delete original'), `${reason} deleted its source`);
   }
 });
 
@@ -2753,33 +2747,17 @@ test('plain messages without a URL scheme return before reading preferences or s
   assert.deepEqual(f.events, []);
 });
 
-test('Replace mode overlaps diagnostic binding with source deletion while adding controls only after deletion', async t => {
+test('Replace mode adds controls only after source deletion finishes', async () => {
   const f = fixture();
   const order: string[] = [];
   let releaseDelete: (() => void) | undefined;
-  let bindStartedDuringDelete = false;
-  let deleting = false;
   const originalDelete = f.source.delete;
   f.source.delete = async () => {
-    deleting = true;
     order.push('delete-start');
     await new Promise<void>(resolve => { releaseDelete = resolve; });
-    deleting = false;
     order.push('delete-end');
     return originalDelete();
   };
-  const { DeliveryDiagnostics } = await import('../src/services/DeliveryDiagnostics');
-  const { mkdtemp, rm } = await import('node:fs/promises');
-  const { join } = await import('node:path');
-  const { tmpdir } = await import('node:os');
-  const dir = await mkdtemp(join(tmpdir(), 'linky-overlap-'));
-  const diagnostics = new DeliveryDiagnostics({
-    path: join(dir, 'diag.json'),
-    write: async (_path, content) => {
-      if (content.includes('messageId') && deleting) bindStartedDuringDelete = true;
-    },
-  });
-  t.after(async () => { await diagnostics.close(); await rm(dir, { recursive: true, force: true }); });
   const send = f.source.channel.send;
   f.source.channel.send = async options => {
     const rep = await send(options);
@@ -2795,13 +2773,11 @@ test('Replace mode overlaps diagnostic binding with source deletion while adding
   f.source.channelId = '100000000000000002';
   f.source.guildId = '100000000000000003';
   const pending = createLinkRepostHandler(f.source.channelId, f.log, undefined, {
-    diagnostics,
     rememberRepost: async () => true,
   })(f.source as unknown as Message);
   for (let i = 0; i < 40 && !releaseDelete; i++) await new Promise(r => setTimeout(r, 5));
   assert.ok(releaseDelete, 'expected source deletion to start');
   await new Promise(r => setTimeout(r, 15));
-  assert.equal(bindStartedDuringDelete, true, 'diagnostic binding should overlap with in-flight source deletion');
   assert.equal(order.includes('controls-edit'), false, 'controls edit must wait until source deletion finishes');
   releaseDelete();
   await pending;

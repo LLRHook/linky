@@ -9,7 +9,7 @@ Delivery records source inspection, not fresh execution of CI or production depl
 ### 3.1 Functions
 
 #### OPS-FR-001 — Archive finalized attempts
-The system shall archive allowlisted finalized delivery measurements separately from interactive Details history.
+The system shall archive allowlisted finalized delivery measurements separately from the short local history.
 
 - Priority: Should
 - Rationale: Archive finalized attempts makes operator behavior reviewable.
@@ -33,7 +33,7 @@ The system shall queue archive records without awaiting disk writes on preview d
 - Delivery: Implemented
 - UI: none (infra)
 - Acceptance:
-  — Given restart, when finalized Details records are imported, then attempt IDs deduplicate and unfinished restored attempts become interrupted; expired or never-saved measurements are not reconstructed; later Details eviction does not prevent archiving finalization.
+  — Given restart, when finalized history records are imported, then attempt IDs deduplicate and unfinished restored attempts become interrupted; expired or never-saved measurements are not reconstructed; later history eviction does not prevent archiving finalization.
 - Traces: ENT-009, ENT-010, CMP-014, CMP-018, CMP-002
 
 #### OPS-FR-003 — Archive failure disclosure
@@ -94,11 +94,11 @@ The system shall report archive coverage uncertainty alongside recorded delivery
   — Given missing days, unknown health, read errors, invalid/conflicting duplicates, loss counters or a requested window exceeding retention, when reporting, then coverage warnings and counters accompany lower-bound totals; heartbeat older than five minutes is stale and never proves an outage; the rule has one last-health timestamp as its sample, no comparison baseline or hysteresis, and unknown health abstains through warnings.
 - Traces: ENT-011, API-026, CMP-095
 
-#### OPS-FR-007 — Controlled Details report
-The system shall evaluate operator-requested evidence gates on selected local Details history.
+#### OPS-FR-007 — Controlled delivery report
+The system shall evaluate operator-requested evidence gates on selected local delivery history.
 
 - Priority: Should
-- Rationale: Controlled Details report makes operator behavior reviewable.
+- Rationale: Controlled delivery report makes operator behavior reviewable.
 - Source: ops/delivery-report.mjs; docs/operator-reliability.md / Pull a daily report with trend context
 - Verification: Inspection
 - Status: Approved
@@ -503,7 +503,7 @@ The system shall read archive reports from bounded local regular files without e
 
 ### 3.5 Logical database requirements
 
-ENT-010/ENT-011 own archive/health, ENT-009 Details, ENT-003 checkpoint and ENT-014 prompt job storage. Retain settings, ownership, permission observations, YouTube cleanup, personal preferences, reply journals/history and configured media/reuse state across upgrades. Schema compatibility and rollback limits belong to Data Contracts and the owning area; operator backups have separate retention and restoring an image does not migrate data.
+ENT-010/ENT-011 own archive/health, ENT-009 local history, ENT-003 checkpoint and ENT-014 prompt job storage. Retain settings, ownership, permission observations, YouTube cleanup, personal preferences, reply journals/history and configured media/reuse state across upgrades. Schema compatibility and rollback limits belong to Data Contracts and the owning area; operator backups have separate retention and restoring an image does not migrate data.
 
 ### 3.6 Design constraints
 

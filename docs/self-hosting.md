@@ -92,7 +92,7 @@ Public YouTube community lookups fetch only an allowed first-party `/post/` page
 
 Erome processing requests the selected public album and its chosen media, without sending Discord message text or account/server IDs. Temporary files are removed after preparation; Docker keeps them in a bounded memory-backed mount. The attachment cache holds at most 32 variants for five minutes and 128 MiB total. Optional hosting retains registered originals and their message references, up to 10 GiB and 4,096 files. Public random-ID media URLs work while their asset is retained. Removing the final bound preview releases its asset; unbound publishes expire after 15 minutes.
 
-New local state includes `data/delivery-diagnostics.json` (seven days, 4,096 attempts, 4 MiB) and the private `erome-reuse` sibling of the media directory (seven days since use, 1,024 entries, 2 MiB). Diagnostics contain finite codes/timings and ownership IDs, not URLs or chat text; the reuse index contains hashed source validators and asset descriptors. Album controls keep bounded session state in memory for up to 24 hours and expire on restart. See [delivery reliability and retention](delivery-reliability.md) for exact lifecycle and failure behavior, including shared work, fair scheduling and private Details. These records do not activate the website analytics collector.
+New local state includes `data/delivery-diagnostics.json` (seven days, 4,096 attempts, 4 MiB) and the private `erome-reuse` sibling of the media directory (seven days since use, 1,024 entries, 2 MiB). Diagnostics contain finite codes/timings and requester, channel and server IDs, not URLs or chat text; the reuse index contains hashed source validators and asset descriptors. Album controls keep bounded session state in memory for up to 24 hours and expire on restart. See [delivery reliability and retention](delivery-reliability.md) for exact lifecycle and failure behavior, including shared work and fair scheduling. These records do not activate the website analytics collector.
 
 The media store supports legacy MP4 records plus new MIME-aware MP4/JPEG/PNG records. Keep compatible data backups before upgrading; old MP4-only images cannot safely read the new image records. See [Erome limits](erome-previews.md) and the [regional hosting guide](erome-regional-hosting.md).
 
@@ -136,7 +136,7 @@ Operators use `/root/linky`, configure `LINKY_DEPLOY_HOST`, `LINKY_SSH_KEY` and 
 
 ## Delivery archive and weekly reports
 
-The bot also writes a separate, bounded operator archive alongside its persistent settings. It defaults to 30 days; `DELIVERY_LOG_RETENTION_DAYS` accepts 1–90 days. The 64 MiB storage cap can expire older data sooner. The archive contains only sanitized delivery measurements and random attempt IDs, not Discord identities or message content. Discord Details keeps its own seven-day retention and permissions. See [operator reliability](operator-reliability.md) for reporting, coverage checks and backups.
+The bot also writes a separate, bounded operator archive alongside its persistent settings. It defaults to 30 days; `DELIVERY_LOG_RETENTION_DAYS` accepts 1–90 days. The 64 MiB storage cap can expire older data sooner. The archive contains only sanitized delivery measurements and random attempt IDs, not Discord identities or message content. The short local delivery history keeps its own seven-day retention. See [operator reliability](operator-reliability.md) for reporting, coverage checks and backups.
 
 ## Operational logs
 

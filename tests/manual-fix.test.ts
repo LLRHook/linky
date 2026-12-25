@@ -302,25 +302,6 @@ test('manual preview expiration stops provider retries and cannot record a late 
   }
 });
 
-test('manual expiration during Details binding or final controls is recorded without deleting the preview', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  for (const phase of ['binding', 'controls']) {
-    const f = command(), outcomes: DeliveryOutcome[] = [];
-    const expire = () => t.mock.timers.tick(120_000);
-    const diagnostics = diagnosticsStub({ id: UUID, outcomes, bind: async () => { if (phase === 'binding') expire(); return true; } });
-    const editReply = f.input.editReply;
-    f.input.editReply = async payload => {
-      const result = await editReply(payload);
-      if (phase === 'controls' && payload.components && payload.content === undefined) expire();
-      return result;
-    };
-    await execute(f.interaction, config, { diagnostics, ...previewChecks(f).dependencies });
-    assert.deepEqual(outcomes, ['timeout'], phase);
-    assert.ok(f.response.content.includes('https://fixupx.com/jack/status/20'));
-    assert.ok(f.response.components.length);
-  }
-});
-
 function originalControls(fixture: ReturnType<typeof command>) {
   const controls = fixture.response.components.flatMap(row => row.toJSON().components);
   assert.equal(controls.at(-1).custom_id, 'linky:remove-manual');
@@ -1048,37 +1029,6 @@ test('manual mixed guidance recognizes mobile and other delivery shapes before a
   }
 });
 
-test('manual settings changes during Details binding or controls clear stale previews without discarding owner controls', async () => {
-  for (const phase of ['binding', 'controls']) {
-    const f = command('https://instagram.com/p/ABC/'); let preferences: ServerPreferences = {};
-    const diagnostics = diagnosticsStub({ id: UUID, bind: async () => { if (phase === 'binding') preferences = { platforms: { instagram: false } }; return true; } });
-    const edit = f.input.editReply;
-    f.input.editReply = async payload => {
-      const result = await edit(payload);
-      if (phase === 'controls' && payload.content === undefined && payload.components) preferences = { platforms: { instagram: false } };
-      return result;
-    };
-    await execute(f.interaction, config, { diagnostics, serverPreferences: () => preferences, ...previewChecks(f).dependencies });
-    assert.match(f.response.content, /settings changed/);
-    assert.deepEqual(originalControls(f), ['https://www.instagram.com/p/ABC/']);
-    assert.equal(f.events.at(-1)!.payload.flags, MessageFlags.SuppressEmbeds);
-  }
-});
-
-test('manual context source edits during Details or final controls remove a previously verified community card', async () => {
-  for (const phase of ['binding', 'controls']) {
-    const f = communityCommand(COMMUNITY_URL, true), outcomes: DeliveryOutcome[] = [];
-    const change = () => { f.input.targetMessage.content = COMMUNITY_URL + ' edited'; };
-    const diagnostics = diagnosticsStub({ id: UUID, outcomes, bind: async () => { if (phase === 'binding') change(); return true; } });
-    const edit = f.input.editReply;
-    f.input.editReply = async payload => { const result = await edit(payload);
-      if (phase === 'controls' && payload.content === undefined && payload.components) change(); return result; };
-    await execute(f.interaction, communityConfig, { diagnostics, lookupYouTubeCommunity: async () => communityPost() });
-    assert.equal(f.response.embeds.length, 0); assert.match(f.response.content, /source changed/);
-    assert.deepEqual(originalControls(f), [COMMUNITY_URL]); assert.deepEqual(outcomes, ['unavailable']);
-  }
-});
-
 test('five community-only manual posts still render while unrelated and hidden links do not create a conflict', async () => {
   const urls = Array.from({ length: 5 }, (_, i) => COMMUNITY_URL + i);
   const f = communityCommand(urls.join(' ') + ' https://example.test/page <https://x.com/jack/status/20>');
@@ -1266,7 +1216,7 @@ test('manual video cards in slash and Apps commands use the same verified panel 
       return result;
     };
     await execute(f.interaction, articleConfig, { lookupArticle: async source => linkedInPost(source),
-      diagnostics: diagnosticsStub({ id: UUID, outcomes, bind: async () => true }) });
+      diagnostics: diagnosticsStub({ id: UUID, outcomes }) });
     const published = f.events.find(event => event.name === 'edit' && event.payload.files?.length)!.payload;
     assert.equal(published.content, null);
     assert.deepEqual(published.embeds, []);
@@ -1284,7 +1234,6 @@ test('manual video cards in slash and Apps commands use the same verified panel 
     } else {
       assert.match(json, /attachment:\/\/linkedin-7500720890129756160.mp4/);
       assert.match(json, /linky:remove-manual/);
-      assert.match(json, /linky:details/);
       assert.deepEqual(outcomes, ['confirmed']);
     }
   }
@@ -1314,8 +1263,8 @@ test('private slash and Apps video panels confirm ephemeral Discord uploads with
   }
 });
 
-test('manual video panels revoke media when source, settings or cancellation change during publish, Details or final controls', async () => {
-  for (const kind of ['source', 'preferences', 'cancelled']) for (const phase of ['publish', 'binding', 'controls']) {
+test('manual video panels revoke media when source, settings or cancellation change during publish', async () => {
+  for (const kind of ['source', 'preferences', 'cancelled']) {
     const f = command(LINKEDIN_URL, true), edit = f.input.editReply, controller = new AbortController();
     let preferences: ServerPreferences = {};
     const change = () => {
@@ -1326,16 +1275,15 @@ test('manual video panels revoke media when source, settings or cancellation cha
     f.input.editReply = async payload => {
       const result = await edit(payload);
       if (payload.components) f.response.components = payload.components.map((c: any) => ({ toJSON: () => c.toJSON?.() ?? c }));
-      if (phase === 'publish' && payload.files?.length || phase === 'controls' && payload.content === undefined && payload.components) change();
+      if (payload.files?.length) change();
       return result;
     };
     await execute(f.interaction, articleConfig, { lookupArticle: async source => linkedInPost(source), signal: controller.signal,
-      serverPreferences: () => preferences,
-      diagnostics: diagnosticsStub({ id: UUID, bind: async () => { if (phase === 'binding') change(); return true; } }) });
+      serverPreferences: () => preferences });
     const last = f.events.filter(event => event.name === 'edit').at(-1)!.payload;
-    assert.equal(last.flags, MessageFlags.IsComponentsV2, `${kind}/${phase}`);
-    assert.deepEqual(last.attachments, [], `${kind}/${phase}`);
-    assert.doesNotMatch(JSON.stringify(last.components), /attachment:\/\/linkedin-/, `${kind}/${phase}`);
+    assert.equal(last.flags, MessageFlags.IsComponentsV2, kind);
+    assert.deepEqual(last.attachments, [], kind);
+    assert.doesNotMatch(JSON.stringify(last.components), /attachment:\/\/linkedin-/, kind);
     assert.equal(last.content, null);
   }
 });
@@ -1503,27 +1451,31 @@ test('manual article source edits, deletions, shutdown and preference changes pr
   }
 });
 
-test('manual article source and settings changes during publication, Details binding and final controls remove stale cards', async () => {
-  for (const kind of ['source', 'preferences', 'cancelled'] as const) for (const phase of ['publish', 'binding', 'controls']) {
-    const f = communityCommand(ARTICLE_URL, true), controller = new AbortController();
-    let preferences: ServerPreferences = {};
+test('manual article source and settings changes during publication or the top comment edit remove stale cards', async () => {
+  for (const kind of ['source', 'preferences', 'cancelled'] as const) for (const phase of ['publish', 'comment']) {
+    const url = phase === 'publish' ? ARTICLE_URL : LINKEDIN_URL, f = communityCommand(url, true), controller = new AbortController();
+    let preferences: ServerPreferences = { replies: true };
     const change = () => {
       if (kind === 'source') f.input.targetMessage.content += ' edited';
       if (kind === 'preferences') preferences = { platforms: { articles: false } };
       if (kind === 'cancelled') controller.abort();
     };
-    const diagnostics = diagnosticsStub({ id: UUID, bind: async () => { if (phase === 'binding') change(); return true; } });
     const edit = f.input.editReply;
+    let edited = false;
     f.input.editReply = async payload => {
       const result = await edit(payload);
-      if (phase === 'publish' && payload.embeds?.length || phase === 'controls' && payload.content === undefined && payload.components) change();
+      const comment = /Top comment/.test(JSON.stringify(payload.embeds ?? []));
+      if (!edited && payload.embeds?.length && comment === (phase === 'comment')) { edited = true; change(); }
       return result;
     };
-    await execute(f.interaction, articleConfig, { diagnostics, signal: controller.signal, serverPreferences: () => preferences,
-      lookupArticle: async source => articlePost(source) });
+    await execute(f.interaction, articleConfig, { signal: controller.signal, serverPreferences: () => preferences,
+      lookupArticle: async source => phase === 'publish' ? articlePost(source) : { source, url: linkedInPermalink, title: 'LinkedIn post',
+        publisher: 'LinkedIn', linkedIn: { url: linkedInPermalink, author: { name: 'RTX' }, text: 'Ready?', imageCount: 0 },
+        topComment: { name: 'Lin', text: 'Well said', likes: 2 } } });
+    assert.equal(edited, true, `${kind}/${phase}`);
     assert.equal(f.response.embeds.length, 0, `${kind}/${phase}`);
     assert.match(f.response.content, /(?:settings changed|source changed)/i, `${kind}/${phase}`);
-    assert.deepEqual(originalControls(f), [ARTICLE_URL]);
+    assert.deepEqual(originalControls(f), [url]);
   }
 });
 

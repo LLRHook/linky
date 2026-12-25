@@ -9,7 +9,7 @@ Descriptive ADOPT baseline: code at `1a69229`, inspected 2026-11-26. Area requir
 |---|---|---|
 | Preserve originals on uncertainty | README; delivery-reliability | Matching preview confirmation and fresh source/settings/ownership checks |
 | Bound public retrieval | VERIFICATION stage 1; historical runtime-security audit | Fixed provider paths; public-DNS pinning for articles; finite request and resource limits |
-| Private operational evidence | operator-reliability; delivery-reliability | Short-lived message-bound Details separate from identity-free archive |
+| Private operational evidence | operator-reliability; delivery-reliability | Short-lived local history separate from identity-free archive |
 | Optional self-host media | erome-previews; erome-regional-hosting | Signed regional ranges, validated complete assets and attachment fallback |
 | Predictable operations | Compose; CI/Deploy workflows | One owning process and data volume; tested revision deployment and rollback |
 
@@ -63,10 +63,10 @@ Logical source modules below are not separate processes. The nine `api/` wrapper
 | CMP-012 | [BoundedJson](../src/services/BoundedJson.ts) | Decode bounded UTF-8 JSON with cancellation | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | Runtime / external services |
 | CMP-013 | [CleanupFailure](../src/services/CleanupFailure.ts) | Copy only numeric error metadata; never forward SDK errors, message text or identity fields. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | Runtime / external services |
 | CMP-014 | [DeliveryArchive](../src/services/DeliveryArchive.ts) | Archive identity-free finalized measurements and coverage health | §4.1 bot | ENT-010, ENT-011 | API-026 | CMP-007, CMP-016, CMP-018 |
-| CMP-015 | [DeliveryAttempt](../src/services/DeliveryAttempt.ts) | Shared deadline and private diagnostic binding for automatic and explicit deliveries. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-016, CMP-018, CMP-017, CMP-036, CMP-069, CMP-078, CMP-080, CMP-021, CMP-006 |
+| CMP-015 | [DeliveryAttempt](../src/services/DeliveryAttempt.ts) | Shared deadline and private diagnostics for automatic and explicit deliveries. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-016, CMP-018, CMP-017, CMP-036, CMP-069, CMP-078, CMP-080, CMP-021, CMP-006 |
 | CMP-016 | [DeliveryContext](../src/services/DeliveryContext.ts) | Define finite delivery platform, stage, path and outcome categories | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-035 |
-| CMP-017 | [DeliveryDetails](../src/services/DeliveryDetails.ts) | Shared server previews expose read-only details; every response is private to its clicker. | §4.1 bot | none (stateless or memory-only) | API-013 | CMP-018, CMP-016 |
-| CMP-018 | [DeliveryDiagnostics](../src/services/DeliveryDiagnostics.ts) | Bind private outcome/timing details to Discord messages | §4.1 bot | ENT-009 | API-027 | CMP-007, CMP-016 |
+| CMP-017 | [DeliveryDetails](../src/services/DeliveryDetails.ts) | Posts from earlier versions keep their Details button; clicking it answers privately. | §4.1 bot | none (stateless or memory-only) | API-013 | none |
+| CMP-018 | [DeliveryDiagnostics](../src/services/DeliveryDiagnostics.ts) | Keep a private, bounded local history of outcomes and timings | §4.1 bot | ENT-009 | API-027 | CMP-007, CMP-016 |
 | CMP-019 | [DeliveryProgress](../src/services/DeliveryProgress.ts) | Coalesce noisy work events. stop() drains the one in-flight edit before a final response. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-016 |
 | CMP-020 | [Erome](../src/services/Erome.ts) | Compatibility seam for existing callers; runtime preparation uses the injected shared scheduler. | §4.1 bot | none (stateless or memory-only) | API-051 | CMP-076, CMP-025, CMP-021, CMP-026, CMP-030, CMP-027, CMP-028, CMP-016 |
 | CMP-021 | [EromeAlbum](../src/services/EromeAlbum.ts) | Canonical public album URLs only. Query/fragment tracking never selects another album. | §4.1 bot | none (stateless or memory-only) | API-050 | Runtime / external services |
@@ -248,7 +248,7 @@ sequenceDiagram
   Signal->>Bot: Stop admission
   Bot->>Checkpoint: Record stop time
   Bot->>Bot: Drain up to 20 seconds
-  Bot->>State: Flush journals, details and archive
+  Bot->>State: Flush journals, delivery history and archive
   Bot->>Discord: Disconnect
   Restart->>State: Validate state and intents
   Restart->>Discord: Login and bounded reconciliation
@@ -266,7 +266,7 @@ The linky-web site is a separate repository deployed on Vercel. This repository'
 ### 7.1 Security (authn, authz, secrets, encryption in transit/at rest)
 Discord supplies identity and current permission state. Custom ids do not confer authority. Remove is sharer/requester-only; Retry/album loading require current channel access/send and no timeout. Admin configuration checks server authority. TLS validates certificates; article/regional clients pin public addresses. Integration secrets stay in operator/CI storage and do not enter diagnostic records. Private file modes protect local state; volume encryption at rest is not asserted.
 ### 7.2 Observability (logs, metrics, traces, alerts)
-Safe Pino errors exclude arbitrary body/stack/credential data; operational identities can remain in logs. Finite stages/outcomes feed message-bound Details and a separate identity-free archive with loss/coverage accounting. Reports do not infer playback or total posted links. No distributed tracing or guaranteed alerting backend is implemented.
+Safe Pino errors exclude arbitrary body/stack/credential data; operational identities can remain in logs. Finite stages/outcomes feed a short local history and a separate identity-free archive with loss/coverage accounting. Reports do not infer playback or total posted links. No distributed tracing or guaranteed alerting backend is implemented.
 ### 7.3 Error handling and resilience (timeouts, retries, idempotency)
 Bounded lookup misses preserve source/native fallback. In-memory provider health only reorders attributed fallback evidence. Per-source locks and durable intents support reconciliation. Prompt reserves uncertain dispatch before paid work. Media reservations/references prevent unsafe reuse/deletion; ambiguous sends reconcile rather than duplicate.
 ### 7.4 Configuration and environments
@@ -354,14 +354,14 @@ Alternatives: Simple origin streaming and unvalidated parallel assembly rejected
 
 Consequences: Optional infrastructure, storage/reference lifecycle and fallback required.
 
-### ADR-007 — Separate Details and sanitized archive
+### ADR-007 — Separate local history and sanitized archive
 Status: Accepted (existing implementation, adopted).
 
 Source: docs/delivery-reliability.md; docs/operator-reliability.md.
 
 Context: Individual investigations need identities; trends do not.
 
-Decision: Keep short-lived bound diagnostics separate from daily finalized archive.
+Decision: Keep short-lived local diagnostics separate from daily finalized archive.
 
 Alternatives: Long-lived identified unified log increases privacy exposure.
 
@@ -374,7 +374,7 @@ Source: docs/youtube-single-message-layout.md; YouTubeControls.ts; YouTubeStats.
 
 Context: Counts should not displace playable native video.
 
-Decision: Native preview plus compact buttons/private details and durable expiry cleanup.
+Decision: Native preview plus compact buttons/private counts and durable expiry cleanup.
 
 Alternatives: Legacy cards/suffixes remain cleanup formats, not preferred output.
 
@@ -437,3 +437,4 @@ Consequences: Only one comment is visible, chosen from the provider's first page
 | 2 | 2026-11-26T15:47:22-05:00 | 14cea1ed40b9 | ADOPT | Prose spacing restored in three lines; no component or decision change |
 | 3 | 2026-12-22 | FEAT-1797985544 | REVISION | CMP-109 and ADR-011 added; CMP-079 and CMP-083 removed; ADR-009 superseded |
 | 4 | 2026-12-24 | FEAT-1798140947 | REVISION | CMP-110 added |
+| 5 | 2026-12-24 | FEAT-1798161475 | REVISION | CMP-017 only answers old Details buttons; ADR-007 keeps the local history and the archive |

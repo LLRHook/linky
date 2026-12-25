@@ -158,7 +158,7 @@ Relationships: Shares validated parent/message identity with ENT-004 and indepen
 
 Invariants: File presence does not grant current Discord access; only the owner validates/serializes this state.
 
-### ENT-009 — Private diagnostics (v1.0.0)
+### ENT-009 — Private diagnostics (v1.1.0)
 System of record: CMP-018 ([source](../src/services/DeliveryDiagnostics.ts)). File: `delivery-diagnostics.json`. Retention: 7 days; periodic/on-access prune; oldest capacity eviction.
 
 | Field | Type | Required | Constraints | Classification | Description |
@@ -166,8 +166,8 @@ System of record: CMP-018 ([source](../src/services/DeliveryDiagnostics.ts)). Fi
 | version | integer | yes | 1 | PII / internal | Owner parser field |
 | attempts | object[] | yes | Bounded attempt array | PII / internal | Owner parser field |
 | attempts[].id | UUIDv4 | yes | Attempt correlation | PII / internal | Owner parser field |
-| requesterId, channelId | snowflake | yes | Access binding | PII / internal | Owner parser field |
-| guildId, messageId | snowflake | no | Optional context/publication | PII / internal | Owner parser field |
+| requesterId, channelId | snowflake | yes | Request context | PII / internal | Owner parser field |
+| guildId, messageId | snowflake | no | Optional context; messageId only in records of earlier versions | PII / internal | Owner parser field |
 | mode, platform | enum | yes | Finite catalogs | PII / internal | Owner parser field |
 | startedAt | integer | yes | Epoch ms | PII / internal | Owner parser field |
 | path, cache, outcome, durationMs | enum/number | no | Finite catalogs and0..one-day duration | PII / internal | Owner parser field |
@@ -380,12 +380,10 @@ Auth: Bound requester-only. Request: Discord context.
 
 Response: Delete manual preview. Errors / idempotency / pagination / rate limits: Memory binding expires/restarts; unowned denied. Source: owning module in Architecture §4.
 
-### API-013 — Delivery details (v1.0.0)
+### API-013 — Delivery details (v2.0.0, deprecated)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `linky:details:<uuid>`. Owner/consumer: CMP-017.
 
-Auth: Bound public guild message: viewer; private/DM:requester. Request: Attempt UUIDv4.
-
-Response: Private finite outcome/timing. Errors / idempotency / pagination / rate limits: ENT-009 retention/cap; unbound unavailable. Source: owning module in Architecture §4.
+Buttons remain only on posts from earlier versions. Response: Private notice that details are no longer shown; no history is read.
 
 ### API-014 — Load album item (v1.0.0)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `linky:album:<sessionId>`. Owner/consumer: CMP-023.
@@ -470,7 +468,7 @@ Auth: Local operator. Request: Days1-90,default 7.
 
 Response: Text/JSON counts, timing, coverage/loss; exit0/1. Errors / idempotency / pagination / rate limits: Read-only; dedup attempt ids; invalid args/read sanitized. Source: owning module in Architecture §4.
 
-### API-027 — Details report (v1.0.0)
+### API-027 — Delivery history report (v1.0.0)
 Direction: **exposed**. Style: CLI. Endpoint: `node ops/delivery-report.mjs [--file PATH] [--since ISO] [--min-completed N] [--platform P] [--path P] [--cache hit/miss] [--require predicate] [--reject-outcome O]`. Owner/consumer: CMP-018.
 
 Auth: Local operator. Request: Filters/repeatable evidence predicates.
@@ -805,3 +803,4 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | 2 | 2026-11-26T15:47:22-05:00 | 14cea1ed40b9 | ADOPT | Prose spacing restored after commas, semicolons and colons; no contract change |
 | 3 | 2026-12-22 | FEAT-1797985544 | REVISION | ENT-006 read-only; API-016–019 deprecated; one comment kept from API-037, API-040 and API-048 |
 | 4 | 2026-12-24 | FEAT-1798140947 | REVISION | API-063 added; ENT-001 v1.4.0 (`platforms.qbdimes`) |
+| 5 | 2026-12-24 | FEAT-1798161475 | REVISION | API-013 deprecated; ENT-009 v1.1.0 no longer writes messageId |

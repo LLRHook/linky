@@ -99,7 +99,7 @@ test('restart deduplicates historical finals and archives persisted unfinished a
   assert.equal(restartedArchive.snapshot().counters.duplicates, 1);
 });
 
-test('a trace evicted by the interactive Details cap still archives its eventual outcome once', async t => {
+test('a trace evicted by the local history cap still archives its eventual outcome once', async t => {
   const { archive, directory } = await fixture(t);
   let mono = 0;
   const diagnostics = new DeliveryDiagnostics({ path: join(directory, 'details-test.json'), archive,
@@ -127,7 +127,7 @@ test('failed archive writes leave delivery nonblocking, retry the queued record 
   const path = join(directory, 'details-test.json');
   const diagnostics = new DeliveryDiagnostics({ path, archive, wallNow: () => NOW });
   const trace = diagnostics.begin(request); trace.finish('confirmed');
-  assert.equal(await diagnostics.bind(trace.id, '100000000000000004'), true);
+  assert.equal(await diagnostics.flush(), true);
   assert.equal(await archive.flush(), false);
   assert(archive.record(attempt())); assert.equal(archive.record(attempt()), false);
   assert.equal(archive.snapshot().queued, 2);
