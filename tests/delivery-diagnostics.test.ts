@@ -4,19 +4,23 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
-import { MessageFlags, MessageFlagsBitField, type ButtonInteraction } from 'discord.js';
-import { DeliveryDiagnostics, type DeliveryRequest, type DeliveryDiagnosticsOptions } from '../src/services/DeliveryDiagnostics';
-import { deliveryDetailsButton, formatDeliveryDetails, handleDeliveryDetails } from '../src/services/DeliveryDetails';
+import { MessageFlags, type ButtonInteraction } from 'discord.js';
+import { DeliveryDiagnostics, type DeliveryRecord, type DeliveryRequest, type DeliveryDiagnosticsOptions } from '../src/services/DeliveryDiagnostics';
+import { handleDeliveryDetails } from '../src/services/DeliveryDetails';
 
 const request: DeliveryRequest = { requesterId: '100000000000000001', channelId: '100000000000000002',
   guildId: '100000000000000003', mode: 'automatic', platform: 'erome' };
-const messageId = '100000000000000004';
-const reader = { ...request, messageId };
 const stores = new Map<string, DeliveryDiagnostics[]>();
 function createDiagnostics(options: DeliveryDiagnosticsOptions): DeliveryDiagnostics {
   const diagnostics = new DeliveryDiagnostics(options);
   stores.set(options.path, [...(stores.get(options.path) ?? []), diagnostics]);
   return diagnostics;
+}
+
+/** The attempt as the local history file holds it after a flush. */
+async function saved(diagnostics: DeliveryDiagnostics, path: string, id: string): Promise<DeliveryRecord | undefined> {
+  assert.equal(await diagnostics.flush(), true);
+  return (JSON.parse(await readFile(path, 'utf8')).attempts as DeliveryRecord[]).find(record => record.id === id);
 }
 
 async function fixture(t: { after: (fn: () => Promise<unknown>) => void }) {
@@ -62,8 +66,7 @@ test('delivery spans are monotonic, overlap safely, finish once, and retain no i
   inspect.finish(); download.finish(); download.finish('failed');
   trace.setPath('hosted-original');
   trace.finish('confirmed'); trace.finish('internal-failure');
-  assert.equal(await diagnostics.bind(trace.id, messageId), true);
-  const details = await diagnostics.lookup(trace.id, reader);
+  const details = await saved(diagnostics, path, trace.id);
   assert.equal(details?.durationMs, 30);
   assert.deepEqual(details?.stages, [
     { stage: 'inspect', itemIndex: 0, outcome: 'ok', durationMs: 10 },
@@ -73,64 +76,35 @@ test('delivery spans are monotonic, overlap safely, finish once, and retain no i
   assert.doesNotMatch(raw, /source\.test|private-caption|secret/);
   if (process.platform !== 'win32') assert.equal((await stat(path)).mode & 0o777, 0o600);
   const restarted = createDiagnostics({ path, wallNow: () => wall });
-  assert.equal((await restarted.lookup(trace.id, reader))?.outcome, 'confirmed');
+  assert.equal((await saved(restarted, path, trace.id))?.outcome, 'confirmed');
 });
 
-test('pending attempts become interrupted after restart; identity boundaries are exact', async t => {
+test('pending attempts become interrupted after restart', async t => {
   const path = await fixture(t);
   const diagnostics = createDiagnostics({ path });
   const trace = diagnostics.begin(request);
-  assert.equal(await diagnostics.bind(trace.id, messageId), true);
+  assert.equal((await saved(diagnostics, path, trace.id))?.outcome, undefined);
   const restarted = createDiagnostics({ path });
-  assert.equal((await restarted.lookup(trace.id, reader))?.outcome, 'interrupted');
-  for (const changed of [
-    { requesterId: '100000000000000009' }, { channelId: '100000000000000009' },
-    { guildId: undefined }, { guildId: '100000000000000009' }, { messageId: '100000000000000009' },
-  ]) assert.equal(await restarted.lookup(trace.id, { ...reader, ...changed }), undefined);
-  await restarted.flush();
+  await restarted.ready;
+  assert.equal((await saved(restarted, path, trace.id))?.outcome, 'interrupted');
 });
 
-test('failed persistence never exposes Details or rejects delivery traces', async t => {
+test('failed persistence never rejects delivery traces', async t => {
   const diagnostics = createDiagnostics({ path: await fixture(t), write: async () => { throw new Error('disk full'); } });
   const trace = diagnostics.begin(request);
   trace.startStage('publish').finish(); trace.finish('confirmed');
-  assert.equal(await diagnostics.bind(trace.id, messageId), false);
-  assert.equal(await diagnostics.lookup(trace.id, reader), undefined);
   assert.equal(await diagnostics.flush(), false);
 });
 
-test('a binding changed while a write is in flight is not credited to the earlier snapshot', async t => {
-  let release: (() => void) | undefined;
-  let first = true;
-  const snapshots: string[] = [];
-  const diagnostics = createDiagnostics({ path: await fixture(t), write: async (_path, content) => {
-    snapshots.push(content);
-    if (first) { first = false; await new Promise<void>(resolve => { release = resolve; }); }
-  } });
-  await diagnostics.ready;
-  const trace = diagnostics.begin(request);
-  await new Promise(resolve => setImmediate(resolve));
-  const binding = diagnostics.bind(trace.id, messageId);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(await diagnostics.lookup(trace.id, reader), undefined);
-  assert.doesNotMatch(snapshots[0], /messageId/);
-  release!();
-  assert.equal(await binding, true);
-  assert.match(snapshots.at(-1)!, /messageId/);
-});
-
-test('a stalled diagnostic write omits Details without blocking delivery indefinitely', async t => {
-  let release: (() => void) | undefined;
-  let blocked = true;
-  const diagnostics = createDiagnostics({ path: await fixture(t), operationTimeoutMs: 10,
-    write: async () => { if (blocked) { blocked = false; await new Promise<void>(resolve => { release = resolve; }); } } });
-  const trace = diagnostics.begin(request);
-  const bound = await diagnostics.bind(trace.id, messageId);
-  assert.equal(bound, false);
-  assert.equal(await diagnostics.lookup(trace.id, reader), undefined);
-  // Complete the pending I/O so teardown can flush normally; delivery already continued without the button.
-  release!();
-  await diagnostics.flush();
+test('a Details button from an earlier version answers privately and other buttons are left alone', async () => {
+  const replies: unknown[] = [];
+  const click = (customId: string) => handleDeliveryDetails({ customId,
+    reply: async (value: unknown) => { replies.push(value); } } as unknown as ButtonInteraction);
+  assert.equal(await click('linky:remove'), false);
+  assert.deepEqual(replies, []);
+  assert.equal(await click('linky:details:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), true);
+  assert.deepEqual(replies, [{ content: 'Delivery details are no longer shown in Discord.',
+    flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } }]);
 });
 
 test('history is bounded by retention, count, bytes, and number of stages', async t => {
@@ -139,18 +113,16 @@ test('history is bounded by retention, count, bytes, and number of stages', asyn
   const diagnostics = createDiagnostics({ path, wallNow: () => wall, maxAttempts: 2, maxBytes: 2_000, retentionMs: 100 });
   const traces = [];
   for (let index = 0; index < 3; index++) {
-    const trace = diagnostics.begin(request); traces.push(trace);
-    await diagnostics.bind(trace.id, messageId); wall++;
+    const trace = diagnostics.begin(request); traces.push(trace); wall++;
   }
-  assert.equal(await diagnostics.lookup(traces[0].id, reader), undefined);
-  assert.ok(await diagnostics.lookup(traces[2].id, reader));
+  assert.equal(await saved(diagnostics, path, traces[0].id), undefined);
+  assert.ok(await saved(diagnostics, path, traces[2].id));
   for (let index = 0; index < 500; index++) traces[2].startStage('download').finish();
   await diagnostics.flush();
   assert.ok((await stat(path)).size <= 2_000);
   wall += 100;
-  assert.equal(await diagnostics.lookup(traces[2].id, reader), undefined);
-  await diagnostics.flush();
-  assert.deepEqual(JSON.parse(await readFile(path, 'utf8')).attempts, []);
+  diagnostics.begin(request).finish('confirmed');
+  assert.equal(await saved(diagnostics, path, traces[2].id), undefined);
 });
 
 test('malformed or oversized diagnostics cannot block startup or restore arbitrary fields', async t => {
@@ -159,7 +131,8 @@ test('malformed or oversized diagnostics cannot block startup or restore arbitra
     await writeFile(path, content);
     const diagnostics = createDiagnostics({ path, maxBytes: 1_024 });
     await diagnostics.ready;
-    assert.equal(await diagnostics.lookup('bad', reader), undefined);
+    diagnostics.begin(request);
+    assert.equal(await saved(diagnostics, path, 'bad'), undefined);
     await diagnostics.close();
   }
 });
@@ -169,7 +142,7 @@ test('idle expiry is persisted without waiting for another delivery', async t =>
   let wall = 1_000;
   const diagnostics = createDiagnostics({ path, retentionMs: 15, wallNow: () => wall });
   const trace = diagnostics.begin(request);
-  assert.equal(await diagnostics.bind(trace.id, messageId), true);
+  assert.ok(await saved(diagnostics, path, trace.id));
   wall += 20;
   await new Promise(resolve => setTimeout(resolve, 35));
   await diagnostics.flush();
@@ -177,73 +150,22 @@ test('idle expiry is persisted without waiting for another delivery', async t =>
 });
 
 test('untrusted stage fields and excess overlapping spans are discarded before persistence', async t => {
-  const diagnostics = createDiagnostics({ path: await fixture(t) });
+  const path = await fixture(t);
+  const diagnostics = createDiagnostics({ path });
   const trace = diagnostics.begin(request);
   const spans = Array.from({ length: 300 }, () => trace.startStage('download'));
   trace.startStage('private caption' as never).finish();
   trace.startStage('inspect', Number.NaN).finish();
   spans.forEach(span => span.finish());
-  await diagnostics.bind(trace.id, messageId);
-  const record = await diagnostics.lookup(trace.id, reader);
+  const record = await saved(diagnostics, path, trace.id);
   assert.equal(record?.stages.length, 96);
   assert.ok(record?.stages.every(span => span.stage === 'download'));
 });
 
-test('any member can open shared Details privately, but private replies and message bindings stay protected', async t => {
-  const diagnostics = createDiagnostics({ path: await fixture(t) });
-  const trace = diagnostics.begin(request); trace.finish('metadata-unconfirmed');
-  assert.equal(await diagnostics.bind(trace.id, messageId), true);
-  const botId = '100000000000000005';
-  const button = deliveryDetailsButton(trace.id).toJSON();
-  const other = '100000000000000009';
-  const available = /metadata was not confirmed/, unavailable = /no longer available/;
-  for (const { actor = request.requesterId, author = botId, guild = request.guildId,
-    channel = request.channelId, output = messageId, ephemeral = false, expected } of [
-    { expected: available },
-    { actor: other, expected: available },
-    { actor: other, ephemeral: true, expected: unavailable },
-    { ephemeral: true, expected: available },
-    { author: other, expected: unavailable },
-    { guild: null, expected: unavailable },
-    { guild: other, expected: unavailable },
-    { channel: other, expected: unavailable },
-    { output: other, expected: unavailable },
-  ]) {
-    const replies: unknown[] = [];
-    const interaction = { customId: 'custom_id' in button ? button.custom_id : '', user: { id: actor },
-      channelId: channel, guildId: guild, message: { id: output, author: { id: author },
-        channelId: request.channelId, guildId: request.guildId,
-        flags: new MessageFlagsBitField(ephemeral ? MessageFlags.Ephemeral : 0) },
-      client: { user: { id: botId } }, deferReply: async (value: unknown) => { replies.push(value); },
-      editReply: async (value: unknown) => { replies.push(value); } } as unknown as ButtonInteraction;
-    assert.equal(await handleDeliveryDetails(interaction, diagnostics), true);
-    assert.deepEqual(replies[0], { flags: MessageFlags.Ephemeral });
-    const response = replies[1] as { content: string; allowedMentions: unknown };
-    assert.match(response.content, expected);
-    assert.deepEqual(response.allowedMentions, { parse: [] });
-  }
-  assert.equal((await diagnostics.lookup(trace.id, reader))?.requesterId, request.requesterId);
-});
-
-test('shared delivery lookup remains bound to its saved server message and cannot expose DM attempts', async t => {
-  const diagnostics = createDiagnostics({ path: await fixture(t) });
-  const trace = diagnostics.begin(request); trace.finish('confirmed');
-  assert.equal(await diagnostics.bind(trace.id, messageId), true);
-  const shared = { ...reader, requesterId: '100000000000000009', sharedMessage: true };
-  assert.equal((await diagnostics.lookup(trace.id, shared))?.outcome, 'confirmed');
-  for (const changed of [{ channelId: '100000000000000008' }, { guildId: undefined },
-    { guildId: '100000000000000008' }, { messageId: '100000000000000008' }, { requesterId: 'invalid' }]) {
-    assert.equal(await diagnostics.lookup(trace.id, { ...shared, ...changed }), undefined);
-  }
-  const dm = diagnostics.begin({ ...request, guildId: undefined, mode: 'manual' });
-  assert.equal(await diagnostics.bind(dm.id, messageId), true);
-  assert.equal(await diagnostics.lookup(dm.id, { ...shared, guildId: undefined }), undefined);
-  assert.ok(await diagnostics.lookup(dm.id, { ...reader, guildId: undefined }));
-});
-
-test('private Details shows finite non-ok stage outcomes with timing and repeat counts', async t => {
+test('history keeps every non-ok stage outcome with its timing', async t => {
   let mono = 0;
-  const diagnostics = createDiagnostics({ path: await fixture(t), monotonicNow: () => mono });
+  const path = await fixture(t);
+  const diagnostics = createDiagnostics({ path, monotonicNow: () => mono });
   const trace = diagnostics.begin(request);
   trace.startStage('queue').finish('busy');
   for (const outcome of ['unavailable', 'unavailable', 'timeout', 'ok'] as const) {
@@ -252,32 +174,16 @@ test('private Details shows finite non-ok stage outcomes with timing and repeat 
   trace.startStage('inspect').finish('cancelled');
   trace.startStage('store').finish('failed');
   trace.finish('unavailable');
-  await diagnostics.bind(trace.id, messageId);
-  const record = (await diagnostics.lookup(trace.id, reader))!;
-  const content = formatDeliveryDetails(record);
-  assert.match(content, /queue: 0\.0 s · busy/);
-  assert.match(content, /download: 1\.0 s · unavailable × 2, timeout/);
-  assert.match(content, /inspect: 0\.0 s · cancelled/);
-  assert.match(content, /store: 0\.0 s · failed/);
-  assert.doesNotMatch(content, /· ok/);
-  assert.match(content, /preview could not be prepared/);
-});
-
-test('delivery summaries do not invent metadata, album items, or a definite Discord rejection', async t => {
-  const diagnostics = createDiagnostics({ path: await fixture(t) });
-  const trace = diagnostics.begin({ ...request, platform: 'instagram' });
-  await diagnostics.bind(trace.id, messageId);
-  const record = (await diagnostics.lookup(trace.id, reader))!;
-  assert.match(formatDeliveryDetails({ ...record, outcome: 'partial' }), /partial preview/);
-  assert.doesNotMatch(formatDeliveryDetails({ ...record, outcome: 'partial' }), /album items/);
-  assert.match(formatDeliveryDetails({ ...record, outcome: 'confirmed' }), /preview was delivered/);
-  assert.match(formatDeliveryDetails({ ...record, outcome: 'unsupported' }), /combination of post links needs separate messages/);
-  assert.doesNotMatch(formatDeliveryDetails({ ...record, outcome: 'confirmed' }), /supplied preview metadata/);
-  assert.match(formatDeliveryDetails({ ...record, outcome: 'discord-failure' }), /delivery could not be confirmed/);
+  const record = (await saved(diagnostics, path, trace.id))!;
+  assert.deepEqual(record.stages.map(({ stage, outcome, durationMs }) => [stage, outcome, durationMs]), [['queue', 'busy', 0],
+    ['download', 'unavailable', 250], ['download', 'unavailable', 250], ['download', 'timeout', 250], ['download', 'ok', 250],
+    ['inspect', 'cancelled', 0], ['store', 'failed', 0]]);
+  assert.equal(record.outcome, 'unavailable');
 });
 
 test('finishing an attempt retains open spans with its finite outcome and ignores later completion', async t => {
-  const diagnostics = createDiagnostics({ path: await fixture(t), monotonicNow: (() => { let now = 0; return () => ++now; })() });
+  const path = await fixture(t);
+  const diagnostics = createDiagnostics({ path, monotonicNow: (() => { let now = 0; return () => ++now; })() });
   for (const [outcome, expected] of [['discord-failure', 'failed'], ['timeout', 'timeout'], ['cancelled', 'cancelled'],
     ['unavailable', 'unavailable'], ['busy', 'busy'], ['confirmed', 'ok']] as const) {
     const trace = diagnostics.begin(request);
@@ -285,8 +191,7 @@ test('finishing an attempt retains open spans with its finite outcome and ignore
     const preview = trace.startStage('preview');
     trace.finish(outcome);
     publish.finish('ok'); preview.finish('ok'); trace.finish('confirmed');
-    await diagnostics.bind(trace.id, messageId);
-    const record = (await diagnostics.lookup(trace.id, reader))!;
+    const record = (await saved(diagnostics, path, trace.id))!;
     assert.equal(record.outcome, outcome);
     assert.deepEqual(record.stages.map(stage => [stage.stage, stage.outcome]), [['publish', expected], ['preview', expected]]);
     assert.ok(record.stages.every(stage => stage.durationMs > 0));
@@ -294,13 +199,13 @@ test('finishing an attempt retains open spans with its finite outcome and ignore
 });
 
 test('finishing a full set of open spans respects the same 96-span cap', async t => {
-  const diagnostics = createDiagnostics({ path: await fixture(t) });
+  const path = await fixture(t);
+  const diagnostics = createDiagnostics({ path });
   const trace = diagnostics.begin(request);
   for (let index = 0; index < 200; index++) trace.startStage('download');
   trace.finish('timeout');
   trace.startStage('publish').finish();
-  await diagnostics.bind(trace.id, messageId);
-  const record = (await diagnostics.lookup(trace.id, reader))!;
+  const record = (await saved(diagnostics, path, trace.id))!;
   assert.equal(record.stages.length, 96);
   assert.ok(record.stages.every(stage => stage.outcome === 'timeout'));
 });
@@ -311,12 +216,10 @@ test('cache reuse persists independently of progress, and late cache callbacks c
   const trace = diagnostics.begin(request);
   trace.setCache?.('miss'); trace.setCache?.('hit');
   trace.finish('confirmed'); trace.setCache?.('miss');
-  await diagnostics.bind(trace.id, messageId);
+  assert.ok(await saved(diagnostics, path, trace.id));
   const restarted = createDiagnostics({ path });
-  const record = (await restarted.lookup(trace.id, reader))!;
+  const record = (await saved(restarted, path, trace.id))!;
   assert.equal(record.cache, 'hit');
-  assert.match(formatDeliveryDetails(record), /Cache: reused a validated local preview/);
-  assert.match(formatDeliveryDetails({ ...record, cache: 'miss', outcome: 'unavailable' }), /Cache: no reusable local preview/);
 });
 
 test('cache fields accept only the finite schema and never restore arbitrary input text', async t => {
@@ -324,13 +227,14 @@ test('cache fields accept only the finite schema and never restore arbitrary inp
   const diagnostics = createDiagnostics({ path });
   const trace = diagnostics.begin(request);
   trace.setCache?.('private-caption' as never);
-  await diagnostics.bind(trace.id, messageId);
-  assert.equal((await diagnostics.lookup(trace.id, reader))?.cache, undefined);
+  assert.equal((await saved(diagnostics, path, trace.id))?.cache, undefined);
   const snapshot = JSON.parse(await readFile(path, 'utf8'));
   snapshot.attempts[0].cache = 'https://source.example/private';
   await writeFile(path, JSON.stringify(snapshot));
   const restarted = createDiagnostics({ path });
-  assert.equal(await restarted.lookup(trace.id, reader), undefined);
+  await restarted.ready;
+  restarted.begin(request);
+  assert.equal(await saved(restarted, path, trace.id), undefined);
 });
 
 test('a burst of full-span records keeps only the newest whole records within the exact byte budget', async t => {
@@ -355,7 +259,7 @@ test('a burst of full-span records keeps only the newest whole records within th
     'The newest whole record that fits should not be discarded');
 });
 
-test('intermediate stage updates coalesce without extra disk writes while bind and finish persist them in order', async t => {
+test('intermediate stage updates coalesce without extra disk writes while finish persists them in order', async t => {
   let writes = 0, snapshot = '';
   let wall = 2_000;
   const diagnostics = createDiagnostics({ path: await fixture(t), wallNow: () => wall,
@@ -377,13 +281,11 @@ test('intermediate stage updates coalesce without extra disk writes while bind a
   // Out-of-order startedAt exercises fallback sorting alongside the per-record JSON cache.
   wall = 1_500;
   const older = diagnostics.begin(request);
-  assert.equal(await diagnostics.bind(newer.id, messageId), true);
   newer.finish('confirmed');
   await diagnostics.flush();
-  const attempts = JSON.parse(snapshot).attempts as { id: string; stages: { stage: string }[]; path?: string; outcome?: string; messageId?: string }[];
+  const attempts = JSON.parse(snapshot).attempts as { id: string; stages: { stage: string }[]; path?: string; outcome?: string }[];
   assert.deepEqual(attempts.map(a => a.id), [older.id, newer.id]);
   assert.deepEqual(attempts[1].stages.map(s => s.stage), ['publish', 'ownership', 'preview']);
   assert.equal(attempts[1].path, 'native');
-  assert.equal(attempts[1].messageId, messageId);
   assert.equal(attempts[1].outcome, 'confirmed');
 });

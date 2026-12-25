@@ -128,9 +128,9 @@ test('an intentionally bypassed edit removes the old reply and completes its ref
   assert.deepEqual(await f.saved(), { records: [], remove: [], refresh: [] });
 });
 
-test('regenerated replies retain owner controls and bound Details when REST edits return clones', async t => {
+test('regenerated replies retain owner controls when REST edits return clones', async t => {
   const diagnostics = { begin: () => ({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', setPath() {},
-    startStage: () => ({ finish() {} }), finish() {} }), bind: async () => true } as unknown as DeliveryDiagnostics;
+    startStage: () => ({ finish() {} }), finish() {} }) } as unknown as DeliveryDiagnostics;
   const f = await fixture(t, diagnostics), before = f.source();
   await f.registry.handleSourceUpdate(before, f.edit('Latest edit', NOW + 1000), f.regenerate);
   const record = f.registry.findBySource(SOURCE);
@@ -140,12 +140,10 @@ test('regenerated replies retain owner controls and bound Details when REST edit
   const labels = () => JSON.stringify(f.messages.get(record.replacementId)!.components.map(row => row.toJSON()));
   assert.match(labels(), /Original post/);
   assert.match(labels(), /linky:remove/);
-  assert.match(labels(), /linky:details/);
   const edited = await visible.edit({ content: visible.content + '\nAdditional context.' });
   assert.notEqual(edited, visible, 'test the real SDK clone boundary');
   assert.equal(visible.content.endsWith('Additional context.'), false);
   assert.match(labels(), /linky:remove/);
-  assert.match(labels(), /linky:details/);
   f.restart();
   assert.equal(f.registry.findByReplacement(record.replacementId)?.authorId, AUTHOR);
   assert.match(labels(), /linky:remove/);

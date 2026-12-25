@@ -365,27 +365,16 @@ test('an image can join a video gallery while preserving the original video', as
   assert.equal(f.bound.has(image.id), true);
 });
 
-test('new Details replaces only the old diagnostic row after its binding callback succeeds', async t => {
-  const oldId = 'linky:details:old', newId = 'linky:details:new';
-  const row = (id: string): APIMessageTopLevelComponent => ({ type: ComponentType.ActionRow, components: [
-    { type: ComponentType.Button, style: ButtonStyle.Secondary, custom_id: id, label: 'Details' },
-  ] });
-  for (const fail of [false, true]) {
-    const bindings: string[] = [];
-    const f = harness(t, { details: async (_traceId, messageId) => {
-      bindings.push(messageId);
-      if (fail) throw Error('Diagnostics disk unavailable');
-      return [row(newId)];
-    } });
-    f.setComponents([...f.components(), row(oldId)]);
-    await f.sessions.handle(f.click().interaction);
-    assert.deepEqual(bindings, [owner.messageId]);
-    const ids = customIds(f.components());
-    assert.equal(ids.includes(oldId), fail);
-    assert.equal(ids.includes(newId), !fail);
-    assert.ok(ids.includes('linky:remove'));
-    assert.equal(gallery(f.components()).items.length, 2, 'Diagnostic failure cannot undo a valid album item');
-  }
+test('loading an item removes the Details button an earlier version left on the post', async t => {
+  const f = harness(t);
+  f.setComponents([...f.components(), { type: ComponentType.ActionRow, components: [
+    { type: ComponentType.Button, style: ButtonStyle.Secondary, custom_id: 'linky:details:old', label: 'Details' },
+  ] }]);
+  await f.sessions.handle(f.click().interaction);
+  const ids = customIds(f.components());
+  assert.ok(!ids.includes('linky:details:old'));
+  assert.ok(ids.includes('linky:remove'));
+  assert.equal(gallery(f.components()).items.length, 2);
 });
 
 test('removing the source during preparation cancels the item and releases its reservation', async t => {

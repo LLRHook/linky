@@ -209,8 +209,8 @@ The system shall return delivery Details privately only after matching the saved
 - Rationale: Preserve the documented bound private details behavior and failure boundary.
 - Source: docs/delivery-reliability.md §What members see: “The exact bot message, channel and server must still match”; src/services/DeliveryDetails.ts; src/services/DeliveryAttempt.ts
 - Verification: Inspection
-- Status: Approved
-- Delivery: Implemented (source: `src/services/DeliveryDetails.ts`, `src/services/DeliveryAttempt.ts`)
+- Status: Deprecated (FEAT-1798161475); delivery details are no longer shown in Discord
+- Delivery: Removed
 - UI: Discord — preview, progress and private controls
 - Acceptance:
   - Given a public server preview, when a viewer clicks valid Details, then the report is private to that viewer. Given a private reply or DM, when a different requester attempts access, then it is refused. Given missing/expired/mismatched binding, when clicked, then details-unavailable appears. (derived, confirm)
@@ -223,8 +223,8 @@ The system shall describe the bound attempt using its finite outcome, platform/p
 - Rationale: Preserve the documented details output scope behavior and failure boundary.
 - Source: docs/delivery-reliability.md §What members see; src/services/DeliveryDetails.ts formatDeliveryDetails
 - Verification: Inspection
-- Status: Approved
-- Delivery: Implemented (source: `src/services/DeliveryDetails.ts`)
+- Status: Deprecated (FEAT-1798161475); delivery details are no longer shown in Discord
+- Delivery: Removed
 - UI: Discord — preview, progress and private controls
 - Acceptance:
   - Given an attempt, when Details renders, then its random attempt identity scopes elapsed seconds rounded to one decimal and sums same-stage spans; overlapping stages are disclosed. Given no outcome, when rendering, then preparing appears; absent cache/timing fields are omitted. Given confirmed metadata, when described, then the output disclaims client playback; no statistical baseline, minimum sample or sustained-health verdict applies to this single attempt. (derived, confirm)
@@ -578,18 +578,18 @@ The system shall disable automatic mention parsing on generated Discord output w
 
 ## 3.7 Software system attributes
 
-### CORE-NFR-005 — Privacy: bounded Details history
-The system shall retain only allowlisted diagnostic binding, finite outcome and timing data for private Details.
+### CORE-NFR-005 — Privacy: bounded delivery history
+The system shall retain only allowlisted request context, finite outcome and timing data in its local delivery history.
 
 - Priority: Must
-- Rationale: Preserve the documented privacy: bounded details history behavior and failure boundary.
+- Rationale: Preserve the documented privacy: bounded delivery history behavior and failure boundary.
 - Source: docs/delivery-reliability.md §Local retention: “contains no message text, captions, URLs, media or credentials”; src/services/DeliveryDiagnostics.ts
 - Verification: Inspection
 - Status: Approved
 - Delivery: Implemented (source: `src/services/DeliveryDiagnostics.ts`)
-- Measure: <=4,096 attempts, <=4 MiB, <=96 stages/attempt and seven days; default write wait 1,000 ms, maximum 2,000 ms.
+- Measure: <=4,096 attempts, <=4 MiB, <=96 stages/attempt and seven days; delivery never waits for a write.
 - Acceptance:
-  - Given expiry or capacity pressure, when maintenance/access runs, then records prune. Given a failed/slow diagnostic save, when delivering, then the preview continues without Details. Given restored unfinished work, when loading, then it is marked interrupted rather than resubmitted. (derived, confirm)
+  - Given expiry or capacity pressure, when maintenance/access runs, then records prune. Given a failed/slow diagnostic save, when delivering, then the preview continues. Given restored unfinished work, when loading, then it is marked interrupted rather than resubmitted. (derived, confirm)
 - Traces: ENT-009, API-013, CMP-018
 
 ### CORE-NFR-006 — Reliability: ownership retirement
@@ -642,8 +642,8 @@ Platform eligibility and media selection are in docs/srs/social.md; public retri
 | `CORE-FR-012` | Must | Implemented | ENT-004 | API-011 | CMP-002, CMP-063 | Inspection |
 | `CORE-FR-013` | Must | Implemented | ENT-004 | API-011, API-012 | CMP-063, CMP-087 | Inspection |
 | `CORE-FR-014` | Must | Implemented | — | API-011, API-012 | CMP-062, CMP-088 | Inspection |
-| `CORE-FR-015` | Must | Implemented | ENT-009 | API-013 | CMP-015, CMP-017, CMP-018 | Inspection |
-| `CORE-FR-016` | Must | Implemented | ENT-009 | API-013 | CMP-016, CMP-017 | Inspection |
+| `CORE-FR-015` | Must | Deprecated | ENT-009 | API-013 | CMP-015, CMP-017, CMP-018 | Inspection |
+| `CORE-FR-016` | Must | Deprecated | ENT-009 | API-013 | CMP-016, CMP-017 | Inspection |
 | `CORE-FR-017` | Must | Implemented | — | — | CMP-019, CMP-068, CMP-087 | Inspection |
 | `CORE-FR-018` | Must | Implemented | ENT-004 | — | CMP-055, CMP-062 | Inspection |
 | `CORE-FR-019` | Must | Implemented | — | API-057 | CMP-059, CMP-068 | Inspection |
@@ -677,3 +677,4 @@ Platform eligibility and media selection are in docs/srs/social.md; public retri
 | Rev | Date | Commit | Mode | Summary |
 |---|---|---|---|---|
 | 1 | 2026-11-26T15:33:08-05:00 | 0329a493616f | ADOPT | Initial CORE-FR-001–030, CORE-NFR-001–007, CORE-IR-001, CORE-CON-001–005 |
+| 2 | 2026-12-24 | FEAT-1798161475 | REVISION | CORE-FR-015 and CORE-FR-016 Deprecated with the Details button; CORE-NFR-005 covers the local history only |

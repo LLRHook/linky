@@ -34,7 +34,7 @@ export async function execute(interaction: ChatInputCommandInteraction, settings
         (settings.rewritePlatforms.includes('pixiv') ? ' Pixiv: all-ages static art, up to four images; source kept.' : ''),
       isEromeAvailable(settings, interaction.guildId)
         ? 'Automatic Erome previews follow Replace or Reply; Original post opens the album and eligible members can use hosted Load next item. Failures, manual fixes and retries keep the source. Age-restricted by default (/settings erome_channels:all). No DMs; 64 MiB, 5 min. Slow jobs show progress.' : EROME_UNAVAILABLE,
-      'Retry preview needs channel access, send permission and no timeout. Details is private. Only the original sharer or manual requester can use Remove.',
+      'Retry preview needs channel access, send permission and no timeout. Only the original sharer or manual requester can use Remove.',
       preferences.translateTweets ? 'Non-English tweets show in English with a small source-language label when available.' : 'X translation is currently disabled.',
       `Top comment: ${preferences.replies ? 'On for single X, Bluesky, LinkedIn and YouTube posts.' : 'Off. Admins: /settings replies:true.'}`,
       'Instagram posts show their media without the caption. A lone X, Bluesky or Instagram media post uses one block (author, media, X/Bluesky text). Original post opens the source.',
