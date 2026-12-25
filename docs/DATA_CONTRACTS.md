@@ -380,6 +380,13 @@ Auth: Bound requester-only. Request: Discord context.
 
 Response: Delete manual preview. Errors / idempotency / pagination / rate limits: Memory binding expires/restarts; unowned denied. Source: owning module in Architecture §4.
 
+### API-064 — Copy link (v1.0.0)
+Direction: **exposed**. Style: Discord RPC. Endpoint: `linky:copy-link`. Owner/consumer: CMP-111.
+
+Auth: Any viewer. Request: Discord context; the links come from the clicked message's Original post buttons.
+
+Response: Private message with only the links, at most 2,000 characters, whole links only. Errors / idempotency / pagination / rate limits: No link answers privately; nothing is stored. Source: owning module in Architecture §4.
+
 ### API-013 — Delivery details (v2.0.0, deprecated)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `linky:details:<uuid>`. Owner/consumer: CMP-017.
 
@@ -804,3 +811,4 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | 3 | 2026-12-22 | FEAT-1797985544 | REVISION | ENT-006 read-only; API-016–019 deprecated; one comment kept from API-037, API-040 and API-048 |
 | 4 | 2026-12-24 | FEAT-1798140947 | REVISION | API-063 added; ENT-001 v1.4.0 (`platforms.qbdimes`) |
 | 5 | 2026-12-24 | FEAT-1798161475 | REVISION | API-013 deprecated; ENT-009 v1.1.0 no longer writes messageId |
+| 6 | 2026-12-25 | FEAT-1798241015 | REVISION | API-064 added |

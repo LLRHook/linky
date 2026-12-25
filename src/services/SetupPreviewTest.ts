@@ -3,6 +3,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionF
 import type { Config } from '../config';
 import { setupReadiness, type SetupTest } from '../commands/setupPanel';
 import { effectivePreferences } from '../commands/settings';
+import { copyLinkButton, originalPostButton } from './CopyLink';
 import type { ServerSettings } from './ServerSettings';
 import type { PreviewWatcher, PreviewWatch } from './PreviewWatcher';
 import { expectedPreviews } from './PreviewRecovery';
@@ -82,7 +83,7 @@ export function createSetupPreviewTest(config: Config, servers: ServerSettings,
           '-# This sample checks preview delivery. It does not test Replace removal or confirm video playback.',
         flags: MessageFlags.SuppressNotifications, allowedMentions: { parse: [], repliedUser: false },
         components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
-          new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Original post').setURL(sample.source),
+          originalPostButton(sample.source, 0), copyLinkButton(),
           new ButtonBuilder().setStyle(ButtonStyle.Secondary).setLabel('Remove').setCustomId('linky:remove-manual'),
         )],
       });

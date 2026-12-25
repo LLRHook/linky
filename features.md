@@ -292,3 +292,23 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** shipped-pending-migration
 - **Implementation:** Deliveries no longer add the button, bind a message ID or edit the post again just to add it. DeliveryDetails.ts answers old buttons with a private notice, and loading an album item removes an old button. DeliveryDiagnostics.ts keeps the local history and feeds the archive as before.
 - **Docs:** README.md, VERIFICATION.md, docs/delivery-reliability.md, docs/operator-reliability.md, docs/self-hosting.md, docs/erome-previews.md, docs/product-roadmap.md, docs/ARCHITECTURE.md, docs/DATA_CONTRACTS.md, docs/srs/core.md, docs/srs/erome.md, docs/srs/ops.md
+
+### [FEAT-1798241015] Copy link button beside Original post
+- [x] **Priority:** med
+- **Area:** social
+- **File(s):** src/services/CopyLink.ts, src/services/RepostPresentation.ts, src/services/SetupPreviewTest.ts, src/commands/fixMedia.ts, src/commands/help.ts, src/bot.ts
+- **Req:** CORE-FR-014
+- **Depends on:** none
+- **UI:** Discord — preview controls
+- **Why:** A preview only opens the original post; members have no way to copy its link.
+- **Approach:** An icon-only button right of Original post answers the clicker privately with only the link, because a bot cannot write to the clipboard.
+- **Library / dependency notes:** none
+- **Acceptance criteria:** (1) Automatic, manual, Retry and setup sample messages show the icon button right of Original post when the row has room, and Remove and Shared by stay; (2) a click by any viewer answers only them, with only the original links and no preview or mention; (3) a message without an Original post button has no copy button.
+- **Test plan:** Unit tests of the button rows and the click, and a dispatch test through the bot.
+- **Out of scope:** Copying the post's text; adding the button to posts already sent.
+- **Class:** improvement
+- **Bump:** minor
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** CopyLink.ts builds the Original post and copy buttons for every control row and answers a click privately with the links read from the clicked message, so it needs no stored state and works after a restart. The row keeps room for Remove, so four links, or three with Retry, have no copy button.
+- **Docs:** README.md, VERIFICATION.md, docs/delivery-reliability.md, docs/ARCHITECTURE.md, docs/DATA_CONTRACTS.md, docs/srs/core.md
