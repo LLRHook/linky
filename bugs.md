@@ -35,3 +35,20 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** fixed-pending-migration
 - **Fix:** Text-only X and Bluesky posts use the same block as photo posts, so the comment comes last. A LinkedIn comment goes at the end of the card's text, and an X or Bluesky post kept as a native card gets none. YouTube is unchanged. Replies to a Linky block now quote its post.
 - **Docs:** README.md, docs/media-blocks.md, docs/provider-checks.md, docs/article-previews.md, docs/DATA_CONTRACTS.md, docs/srs/social.md, docs/srs/replies.md
+
+### [BUG-1798157754] A quote post's block does not say whose media it shows
+- [x] **Severity:** low
+- **Area:** previews
+- **File(s):** `src/services/TweetPanel.ts`, `src/services/BlueskyPanel.ts`
+- **Observation:** An X or Bluesky block with a quoted post collects every photo, GIF and video in one gallery under both texts, so a reader cannot tell which of the two people posted it.
+- **Expected:** Each person's media follows their own text.
+- **Req:** SOC-FR-010, SOC-FR-017
+- **Depends on:** none
+- **Repro / Notes:** Share a post that quotes another post where only one of them has a GIF. Automated: `tests/tweet-panel.test.ts` (with a quote, each person's media follows their own words).
+- **Found by:** user
+- **Class:** output correctness
+- **Bump:** patch
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Each person's media sits in its own gallery right after their text: the poster's before the quote, the quoted person's after it.
+- **Docs:** README.md, docs/media-blocks.md, docs/srs/social.md
