@@ -6,7 +6,7 @@ The bot collects delivery measurements on its own host. Public Linky runs on Hos
 
 | Store | Purpose | Limits |
 | --- | --- | --- |
-| `data/delivery-diagnostics.json` | Bind a Discord Details button to its exact preview; private-response and DM records also require their requester | Seven days, 4,096 attempts, 4 MiB |
+| `data/delivery-diagnostics.json` | Short local history for controlled release checks; also restores attempts interrupted by a restart | Seven days, 4,096 attempts, 4 MiB |
 | `data/delivery-logs/` | Private operator analysis of finalized delivery attempts across days and restarts | Default 30 days, configurable 1–90 days; 64 MiB maximum |
 | Docker operational logs | Startup, permissions, API errors and cleanup investigations | Three files of about 10 MiB per container; size rotation, not a time guarantee |
 
@@ -18,7 +18,7 @@ Cleanup state is separate from both histories: `data/reposts.json` retains owner
 
 The `link replacement failed` operational log includes `errorName` only for a complete ASCII alphanumeric error class beginning with a letter, at most 64 characters. Invalid names are omitted. This adds no error message, stack, cause or arbitrary property to the existing numeric-code and delivery-context log. The delivery histories do not store the error name.
 
-An intended no-op after preparation, when no YouTube lookup was attempted (including `youtubeDisplay=preview` with an unchanged native message), is discarded from Details diagnostics and the archive without adding an outcome value. An attempted YouTube lookup that fails or returns no statistics keeps its previous `cancelled` outcome. A real source-edit cancellation remains `cancelled`. Persisted file schemas are unchanged.
+An intended no-op after preparation, when no YouTube lookup was attempted (including `youtubeDisplay=preview` with an unchanged native message), is discarded from the local delivery history and the archive without adding an outcome value. An attempted YouTube lookup that fails or returns no statistics keeps its previous `cancelled` outcome. A real source-edit cancellation remains `cancelled`. Persisted file schemas are unchanged.
 
 Operational preview-failure logs list the attempted catalogue provider names in order. Preview-confirmation logs name the provider from the useful embed that matched, or `canonical` / `unattributed`; a delayed primary embed is not credited to the fallback. These labels contain no URLs and are not stored in either delivery-history format. ProviderHealth continues to require its existing attributable paired evidence before changing routing.
 
@@ -26,13 +26,13 @@ Each finalized attempt has a random attempt ID, start timestamp, platform, autom
 
 The `explicit` path identifies messages containing Linky-authored YouTube community or article cards. Confirmation checks Discord's returned fields and image references against the prepared cards. It is not a native provider observation or a video-playback check; do not combine it with native video confirmation when comparing reliability. `articles` is a separate platform. Its resolve stage includes metadata retrieval; an unavailable result can mean a nonarticle page, blocked or missing metadata, a network limit or a failed request. Do not label every unavailable article candidate as a publisher outage. Article cache observations are not currently instrumented.
 
-The attempt ID is the one shown by Details. It can connect a user's report to a retained measurement, but the archive does not preserve the original message or its identity. Interactive Details remains subject to its shorter retention and existing authorization.
+The attempt ID matches the one in the local history. It is not shown in Discord, and the archive does not preserve the original message or its identity.
 
-Finalization queues a record without awaiting disk I/O in the delivery path. Startup imports available finalized Details records, marks unfinished restored attempts interrupted, and avoids recounting imported attempt IDs. It cannot reconstruct records that had already expired or were never saved. A finalized attempt can still be archived after its interactive Details entry is evicted.
+Finalization queues a record without awaiting disk I/O in the delivery path. Startup imports available finalized history records, marks unfinished restored attempts interrupted, and avoids recounting imported attempt IDs. It cannot reconstruct records that had already expired or were never saved. A finalized attempt can still be archived after its local history entry is evicted.
 
 Daily files rotate on UTC boundaries. Retention and the disk cap can remove older files sooner than the configured number of days. The bounded queue can drop records during sustained storage failure or overload. Fixed warnings and archive health counters report these conditions; the bot keeps serving previews. Host downtime and failed physical cleanup can delay expiry. A backed-up copy has its own retention, which the operator must manage.
 
-Set `DELIVERY_LOG_RETENTION_DAYS=30` in the host's `.env`, then restart or deploy to apply it. The parser rejects values outside 1–90. Changing retention does not change Details permissions or expand the data recorded.
+Set `DELIVERY_LOG_RETENTION_DAYS=30` in the host's `.env`, then restart or deploy to apply it. The parser rejects values outside 1–90. Changing retention does not expand the data recorded.
 
 ## Pull a daily report with trend context
 
@@ -57,7 +57,7 @@ When a platform shows repeated unconfirmed previews, run `npm run check:provider
 
 Reports are read-only. They aggregate the selected period without printing attempt IDs or Discord data. Review outcomes by platform and delivery path, confirmed and nonconfirmed counts, latency sample sizes, medians and p95, failed stages, observed cache hits/misses, and archive coverage or loss warnings. Keep reports private unless deliberately publishing a reviewed aggregate.
 
-The existing `node ops/delivery-report.mjs --file data/delivery-diagnostics.json` remains available for controlled release checks against the short Details history. Its filters, minimum-sample requirements and rejected-outcome checks are unchanged; see [delivery reliability](delivery-reliability.md).
+The existing `node ops/delivery-report.mjs --file data/delivery-diagnostics.json` remains available for controlled release checks against the short local history. Its filters, minimum-sample requirements and rejected-outcome checks are unchanged; see [delivery reliability](delivery-reliability.md).
 
 ## Interpret the results
 

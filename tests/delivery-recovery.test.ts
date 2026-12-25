@@ -189,15 +189,14 @@ test('automatic captured error cards finish two provider waits in 500 fake ms an
   assert.deepEqual(outcomes, ['metadata-unconfirmed']);
 });
 
-test('vxTwitter scan-error fallback keeps the source and an owned Retry notice with Details', async () => {
+test('vxTwitter scan-error fallback keeps the source and an owned Retry notice', async () => {
   for (const reply of [false, true]) {
     const f = delivery(), outcomes: DeliveryOutcome[] = [];
     f.state.render = (_round, message) => message.content.includes(ALTERNATE_X)
       ? [{ url: ALTERNATE_X, title: 'vxTwitter / fixvx', description: 'Failed to scan your link! This post is unavailable.' }]
       : [{ url: PRIMARY_X, title: 'Error', description: 'Try again later' }];
     const diagnostics = { begin: () => ({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', setPath() {},
-      startStage: () => ({ finish() {} }), finish: (outcome: DeliveryOutcome) => outcomes.push(outcome) }),
-      bind: async () => true } as unknown as DeliveryDiagnostics;
+      startStage: () => ({ finish() {} }), finish: (outcome: DeliveryOutcome) => outcomes.push(outcome) }) } as unknown as DeliveryDiagnostics;
     await f.create({ diagnostics })(f.source, reply ? { forceReply: true, manualRetry: true } : undefined);
     assert.equal(f.state.originalDeleted, false);
     assert.equal(f.expectedChecks.length, 2);
@@ -208,7 +207,6 @@ test('vxTwitter scan-error fallback keeps the source and an owned Retry notice w
     assert.match(components, /Original post/);
     assert.match(components, /linky:retry/);
     assert.match(components, /linky:remove/);
-    assert.match(components, /linky:details/);
     assert.equal(f.remembered.at(-1)?.replacementId, notice.message.id);
     assert.equal(f.remembered.at(-1)?.mode, 'reply');
     assert.deepEqual(outcomes, ['metadata-unconfirmed']);
@@ -252,7 +250,7 @@ test('definitive deletion refusals keep a verified reply copy with finished cont
   for (const code of [60003, 50013]) {
     const f = delivery(), outcomes: DeliveryOutcome[] = [];
     f.state.deleteSource = async () => { throw { code }; };
-    const diagnostics = diagnosticsStub({ id: UUID, outcomes, bind: async () => true });
+    const diagnostics = diagnosticsStub({ id: UUID, outcomes });
     await f.create({ diagnostics })(f.source);
     assert.equal(f.state.originalDeleted, false);
     assert.equal(f.sent.length, 1);
@@ -263,7 +261,6 @@ test('definitive deletion refusals keep a verified reply copy with finished cont
     assert.deepEqual(f.remembered, [{ ...record, mode: 'replace' }, { ...record, mode: 'reply' }]);
     assert.equal(replacement.edits.filter(edit => edit.components).length, 1);
     assert.match(JSON.stringify(replacement.edits.at(-1)?.components), /linky:remove/);
-    assert.match(JSON.stringify(replacement.edits.at(-1)?.components), /linky:details/);
     assert.deepEqual(outcomes, ['permission']);
   }
 });
@@ -271,7 +268,7 @@ test('definitive deletion refusals keep a verified reply copy with finished cont
 test('ambiguous deletion failures keep the replacement without final controls', async () => {
   const f = delivery(), outcomes: DeliveryOutcome[] = [];
   f.state.deleteSource = async () => { throw { status: 500 }; };
-  const diagnostics = diagnosticsStub({ id: UUID, outcomes, bind: async () => true });
+  const diagnostics = diagnosticsStub({ id: UUID, outcomes });
   await f.create({ diagnostics })(f.source);
   assert.equal(f.state.originalDeleted, false);
   assert.equal(f.sent.length, 1);
@@ -291,7 +288,7 @@ test('a refused or thrown reply downgrade removes the preview after a definitive
       if (failure === 'thrown') throw new Error('disk unavailable');
       return false;
     };
-    const diagnostics = diagnosticsStub({ id: UUID, outcomes, bind: async () => true });
+    const diagnostics = diagnosticsStub({ id: UUID, outcomes });
     await f.create({ diagnostics })(f.source);
     assert.equal(f.state.originalDeleted, false);
     assert.equal(f.sent.length, 1);
@@ -1471,8 +1468,8 @@ test('mixed community guidance needs sending permission but no attachment or sou
   assert.match(f.sent[0].message.content, /separate messages/); assert.equal(f.remembered[0].mode, 'reply');
 });
 
-test('mixed guidance removes stale owned notices after Details binding or final controls', async () => {
-  for (const phase of ['binding', 'controls']) for (const revoke of ['edit', 'delete', 'settings', 'optout']) {
+test('mixed guidance removes stale owned notices after the final controls', async () => {
+  for (const revoke of ['edit', 'delete', 'settings', 'optout']) {
     const f = delivery(`${COMMUNITY_URL} ${ORIGINAL_X}`); let optedOut = false;
     const change = () => {
       if (revoke === 'edit') f.state.remoteContent += ' edited';
@@ -1480,12 +1477,11 @@ test('mixed guidance removes stale owned notices after Details binding or final 
       if (revoke === 'settings') f.state.enabled = false;
       if (revoke === 'optout') optedOut = true;
     };
-    const diagnostics = diagnosticsStub({ id: UUID, bind: async () => { if (phase === 'binding') change(); return true; } });
-    if (phase === 'controls') f.state.duringEdit = async () => change();
-    await f.create({ diagnostics, isOptedOut: () => optedOut,
+    f.state.duringEdit = async () => change();
+    await f.create({ isOptedOut: () => optedOut,
       lookupYouTubeCommunity: forbidden.forbid('no lookup for mixed guidance') })(f.source);
     assert.equal(f.state.originalDeleted, false); assert.equal(f.sent.length, 1);
-    assert.equal(f.sent[0].deleted, true, `${phase}/${revoke}`);
+    assert.equal(f.sent[0].deleted, true, revoke);
   }
 });
 

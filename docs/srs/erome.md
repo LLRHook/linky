@@ -2,7 +2,7 @@
 
 Related: [SRS index](../SRS.md). ADOPT baseline `1a69229`, 2026-11-26.
 
-Erome is self-host only; public hosted-bot enablement is outside this area. See docs/srs/commands.md for settings and command UI; see docs/srs/core.md for automatic/manual eligibility, Replace/Reply, ownership, shared confirmation/reconciliation, Retry, source preservation, deletion failure, media-job fairness, progress, Details and product-wide security/privacy constraints. This file defines only Erome-specific admission, preparation, album controls and media hosting. Hosted below means an original served by the optional media store, not activation on the public bot.
+Erome is self-host only; public hosted-bot enablement is outside this area. See docs/srs/commands.md for settings and command UI; see docs/srs/core.md for automatic/manual eligibility, Replace/Reply, ownership, shared confirmation/reconciliation, Retry, source preservation, deletion failure, media-job fairness, progress and product-wide security/privacy constraints. This file defines only Erome-specific admission, preparation, album controls and media hosting. Hosted below means an original served by the optional media store, not activation on the public bot.
 
 Delivery is conservatively Implemented from inspected code; this pass runs no application or live-provider tests and claims no Verified requirements. Historical trials in docs/erome-fast-embed-research.md and docs/erome-regional-hosting.md remain dated finite-source observations, not performance targets. No open Erome-only feature ticket is present in features.md; cross-platform evidence and command refactoring belong to ops/commands.
 

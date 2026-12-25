@@ -288,9 +288,8 @@ export function createLinkRepostHandler(
           await notice.delete(); rollback = undefined;
           return false;
         };
-        const details = await delivery.controls(notice.id);
         if (!retry && !await retainGuidance()) return undefined;
-        await notice.edit({ components: [...repostControls(inputContent, { retry }), ...details], allowedMentions: { parse: [] } });
+        await notice.edit({ components: repostControls(inputContent, { retry }), allowedMentions: { parse: [] } });
         if (!retry) {
           if (!await retainGuidance()) return undefined;
           reposted.add(message.id);
@@ -681,7 +680,7 @@ export function createLinkRepostHandler(
         log.warn({ ...resultContext, providers: providerAttempts.flatMap(attempt => attempt.expected.map(item => item.providerId)) },
           'Keeping original: no useful preview appeared');
         delivery.finish('metadata-unconfirmed');
-        return await failureNotice('Linky could not confirm a preview. Your original is still here. You can retry or check Details.');
+        return await failureNotice('Linky could not confirm a preview. Your original is still here. You can retry.');
       }
       log.info({ ...resultContext, providers: preview.matchedProviders ?? ['unattributed'], videoMetadata: preview.videoMetadata,
         playbackChecked: false, translatedTextPosts: textStatusIds.size },
@@ -739,8 +738,6 @@ export function createLinkRepostHandler(
         return;
       }
       let restricted: number | undefined;
-      // Overlap local diagnostic persistence with source deletion; Remove/Details buttons are still added only after deletion completes.
-      const detailsPromise = delivery.controls(replacement.id);
       if (reply) {
         if (!originalMedia && !explicitCards.length) rollback = undefined;
         log.info(resultContext, 'Replied with fixed social links; kept original message');
@@ -751,7 +748,7 @@ export function createLinkRepostHandler(
         try { await confirmed.delete(); }
         catch (err) {
           const code = typeof err === 'object' && err !== null && 'code' in err && typeof err.code === 'number' ? err.code : undefined;
-          if (code !== 60003 && code !== 50013) { await detailsPromise.catch(() => []); throw err; }
+          if (code !== 60003 && code !== 50013) throw err;
           // Discord rejected the request, so the source still exists.
           if (rememberRepost) {
             let remembered = false;
@@ -760,7 +757,6 @@ export function createLinkRepostHandler(
                 replacementId: replacement.id, authorId: message.author.id, mode: 'reply' });
             } catch { /* A failed downgrade cannot retain this copy. */ }
             if (!remembered) {
-              await detailsPromise.catch(() => []);
               await removeReplacement();
               log.warn({ ...resultContext, errorCode: code }, 'Keeping original: could not save reply ownership after deletion was refused');
               delivery.finish('permission');
@@ -775,8 +771,6 @@ export function createLinkRepostHandler(
         }
         if (!restricted) log.info(resultContext, 'Replaced social links and deleted original message');
       }
-      // Do not expose a Remove action while original deletion is still in flight.
-      const details = await detailsPromise;
       // Automatic album policy refuses a retained source with suppressed embeds, including owned refreshes.
       const albumControl = originalMedia && eromeSource && rememberRepost &&
         !(reply && confirmed.flags.has(MessageFlags.SuppressEmbeds)) ? albums?.register({ media: originalMedia,
@@ -792,15 +786,16 @@ export function createLinkRepostHandler(
       // preview goes without one. A YouTube player cannot be moved into a card.
       const commentCard = topComment && !video && articles.length === 1 && embeds?.length === 1 && expected.every(item => item.explicitEmbeds)
         ? cardWithTopComment(embeds[0], topComment) : null;
+      // Remove is offered only now, after any deletion of the original has finished.
       const finalControls = () => repostControls(controlSource, { sharer: inlinePost ? sharer : undefined });
       if (rememberRepost) await replacement.edit({
         ...(originalMedia || inlineBlock || inlinePost ? {} : video && topComment ? { content: contentWithTopComment(content, topComment) }
           : commentCard ? { embeds: [commentCard] } : {}),
         components: originalMedia ? eromeMediaComponents(originalMedia, content,
-          [...finalControls(), ...details].map(row => row.toJSON()).concat(albumControl ? [albumControl] : []))
-          : inlineBlock ? [...withComment(inlineBlock), ...[...finalControls(), ...details].map(row => row.toJSON())]
-          : inlinePost ? [...withComment(inlinePost), ...[...finalControls(), ...details].map(row => row.toJSON())]
-          : [...finalControls(), ...publication?.controls ?? [], ...details], allowedMentions,
+          finalControls().map(row => row.toJSON()).concat(albumControl ? [albumControl] : []))
+          : inlineBlock ? [...withComment(inlineBlock), ...finalControls().map(row => row.toJSON())]
+          : inlinePost ? [...withComment(inlinePost), ...finalControls().map(row => row.toJSON())]
+          : [...finalControls(), ...publication?.controls ?? []], allowedMentions,
       });
       if ((originalMedia || inlineErome || explicitCards.length) && reply) {
         if (await stopExpired()) return expiredOutcome;

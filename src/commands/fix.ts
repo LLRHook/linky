@@ -330,13 +330,11 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     if (await stopChangedPreferences()) return;
     if (context.signal?.aborted || eromeSource && (!erome || !eromeAllowed() || !fitsAttachmentBudget(erome.file, eromeBudget))) {
       attempt.finish(context.signal?.aborted ? 'timeout' : eromeSource && !eromeAllowed() ? 'disabled' : 'unavailable');
-      const notice = await interaction.editReply({ content: context.signal?.aborted
+      await interaction.editReply({ content: context.signal?.aborted
         ? 'This preview reached its time limit. The original post is unchanged; try again later.'
         : !eromeAllowed() ? 'Erome previews are no longer allowed here. The album is unchanged.'
           : 'The Erome preview could not be prepared within its limits. The album is unchanged. Retry later if the source is busy or unavailable.',
         components: buttonRows(), allowedMentions: { parse: [] } });
-      const details = await attempt.controls(notice.id);
-      if (details.length) await interaction.editReply({ components: [...buttonRows(), ...details] });
       return;
     }
     let rendered = links.map(link => link.fixed).join('\n');
@@ -523,13 +521,13 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     // Discord draws previews below the message text, so only a card, which holds the comment inside, gets one here.
     const topComment = preview.ok && articles.length === 1 && embeds.length === 1 ? await topCommentInTime(pendingComment, context.signal) : null;
     const commentCard = topComment ? cardWithTopComment(embeds[0], topComment) : null;
-    const details = await attempt.controls(message.id);
     if (await stopChangedPreferences()) return;
     if (await stopChangedSource()) return;
-    if (details.length || commentCard) await respond({ components: [...buttonRows(), ...details],
-      ...(commentCard ? { embeds: [commentCard], allowedMentions: { parse: [] } } : {}) });
-    if (await stopChangedPreferences()) return;
-    if (await stopChangedSource()) return;
+    if (commentCard) {
+      await respond({ components: buttonRows(), embeds: [commentCard], allowedMentions: { parse: [] } });
+      if (await stopChangedPreferences()) return;
+      if (await stopChangedSource()) return;
+    }
     attempt.finish(context.signal?.aborted ? 'timeout' : preview.ok ? articles.some(post => post.partial) ? 'partial' : 'confirmed' : 'metadata-unconfirmed');
   } catch (error) {
     attempt.finish(context.signal?.aborted ? 'timeout' : 'discord-failure');

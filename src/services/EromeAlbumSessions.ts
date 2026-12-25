@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ButtonStyle, ComponentType, MessageFlags, type APIActionRowComponent, type APIButtonComponent,
   type APIMessageTopLevelComponent, type ButtonInteraction, type Message } from 'discord.js';
 import type { DeliveryContext } from './DeliveryContext';
+import { DELIVERY_DETAILS_PREFIX } from './DeliveryDetails';
 import { createDeliveryProgress } from './DeliveryProgress';
 import { parseEromeUrl } from './EromeAlbum';
 import { DISCORD_ID } from './LinkConfiguration';
@@ -46,7 +47,6 @@ export class EromeAlbumSessions {
     cancelReservation: (reservation: string) => Promise<void>;
     allowed: (owner: AlbumOwner, interaction: ButtonInteraction) => Promise<boolean>;
     context?: (owner: AlbumOwner, actorId: string) => DeliveryContext;
-    details?: (traceId: string | undefined, messageId: string) => Promise<APIMessageTopLevelComponent[]>;
     verify?: (message: Message, media: EromeMedia) => Promise<boolean>;
     clock?: () => number;
   }) {}
@@ -188,15 +188,14 @@ export class EromeAlbumSessions {
         if (!verified || !await valid()) throw Error('Album preview unavailable');
         const loaded = [...session.loaded, { fingerprint, url: media.url, size: media.size }];
         const control = this.control({ ...session, loaded });
-        const details = await this.options.details?.(context.trace?.id, session.messageId).catch(() => []) ?? [];
         const controls = next.map(component => component.type === ComponentType.TextDisplay
           ? { ...component, content: component.content.replace(/\n-# \d+ of \d+\+? items · Original media\. Full album: Original post\.$/,
             `\n-# ${loaded.length} of ${session.fingerprints.length}${session.truncated ? '+' : ''} items · Original media. Full album: Original post.`) }
           : component).filter(component => component.type !== ComponentType.ActionRow ||
           !component.components.some(button => 'custom_id' in button && (button.custom_id === `${PREFIX}${session.id}` ||
-            details.length && button.custom_id.startsWith('linky:details:'))));
+            button.custom_id.startsWith(DELIVERY_DETAILS_PREFIX))));
         if (!await valid()) throw Error('Album policy changed');
-        try { await updated.edit({ components: [...controls, ...details, ...control ? [control] : []], allowedMentions }); }
+        try { await updated.edit({ components: [...controls, ...control ? [control] : []], allowedMentions }); }
         catch (error) { uncertain = true; throw error; }
         if (!await valid()) throw Error('Album policy changed');
         session.loaded = loaded;
