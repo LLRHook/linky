@@ -1,6 +1,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, MessageFlags,
   type APIMessageTopLevelComponent, type AttachmentBuilder, type ChatInputCommandInteraction, type Message,
   type MessageContextMenuCommandInteraction } from 'discord.js';
+import { copyLinkButton, originalPostButton } from '../services/CopyLink';
 import type { createDeliveryAttempt } from '../services/DeliveryAttempt';
 import type { createDeliveryProgress } from '../services/DeliveryProgress';
 import type { EromeAlbumSessions } from '../services/EromeAlbumSessions';
@@ -78,13 +79,12 @@ export async function publishManualMediaBlock({ interaction, attempt, verifyMedi
   return undefined;
 }
 
-/** Original-post link buttons (two rows of five at most) followed by the requester's Remove button. */
+/** Original-post link buttons, their copy button and the requester's Remove button, last; two rows of five at most. */
 export function manualButtons(links: readonly { source: string }[]): {
   buttons: ButtonBuilder[]; rows: () => ActionRowBuilder<ButtonBuilder>[];
 } {
-  const buttons = links.map((link, index) => new ButtonBuilder().setStyle(ButtonStyle.Link)
-    .setLabel(index ? `Original post ${index + 1}` : 'Original post').setURL(link.source));
-  buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Secondary).setLabel('Remove').setCustomId('linky:remove-manual'));
+  const buttons = links.map((link, index) => originalPostButton(link.source, index));
+  buttons.push(copyLinkButton(), new ButtonBuilder().setStyle(ButtonStyle.Secondary).setLabel('Remove').setCustomId('linky:remove-manual'));
   const rows = () => [0, 5].filter(start => buttons.length > start)
     .map(start => new ActionRowBuilder<ButtonBuilder>().addComponents(buttons.slice(start, start + 5)));
   return { buttons, rows };

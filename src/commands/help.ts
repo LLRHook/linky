@@ -37,7 +37,7 @@ export async function execute(interaction: ChatInputCommandInteraction, settings
       'Retry preview needs channel access, send permission and no timeout. Only the original sharer or manual requester can use Remove.',
       preferences.translateTweets ? 'Non-English tweets show in English with a small source-language label when available.' : 'X translation is currently disabled.',
       `Top comment: ${preferences.replies ? 'On for single X, Bluesky, LinkedIn and YouTube posts.' : 'Off. Admins: /settings replies:true.'}`,
-      'Instagram posts show their media without the caption. A lone X, Bluesky or Instagram media post uses one block (author, media, X/Bluesky text). Original post opens the source.',
+      'Instagram posts show their media without the caption. A lone X, Bluesky or Instagram media post uses one block (author, media, X/Bluesky text). Original post opens the source; 🔗 privately sends its link to copy.',
       'I join silently.',
       'Use !nolinky anywhere to skip a message. Links in <angle brackets>, code or spoilers are left alone.',
       '/autofix enabled:false privately skips your messages in this server; enabled:true restores it. Manual commands still work.',

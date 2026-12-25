@@ -74,7 +74,8 @@ test('explicit setup test fetches current access, arms before sending and keeps 
   assert.equal(Boolean(payload.flags & MessageFlags.Ephemeral), false);
   const buttons = payload.components[0].toJSON().components;
   assert.equal(buttons[0].url, 'https://x.com/jack/status/20');
-  assert.equal(buttons[1].custom_id, 'linky:remove-manual');
+  assert.equal(buttons[1].custom_id, 'linky:copy-link');
+  assert.equal(buttons[2].custom_id, 'linky:remove-manual');
   assert.deepEqual(f.servers.getPreferences(GUILD), {});
   assert.equal(f.servers.get(GUILD), undefined);
 });

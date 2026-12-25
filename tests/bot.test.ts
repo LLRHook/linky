@@ -1,3 +1,4 @@
+import { repostControls } from '../src/services/RepostPresentation';
 import { YouTubeStats } from '../src/services/YouTubeStats';
 import { formatYouTubeStatistics } from '../src/services/YouTube';
 import { REPLY_PAGE_MARKER, ReplyThreads } from '../src/services/ReplyThreads';
@@ -275,6 +276,11 @@ test('configured media startup failure retains cleanup until a successful bot re
 
   const failed = await startBot(async () => { throw Error('Storage unavailable'); });
   const replies: string[] = [];
+  const copied: string[] = [];
+  await dispatch(failed.client, { isButton: () => true, customId: 'linky:copy-link', guildId, channelId, user: { id: 'someone-else' },
+    message: { id: replacement.id, components: repostControls('https://x.com/jack/status/20') },
+    reply: async (payload: { content: string }) => { copied.push(payload.content); } });
+  assert.deepEqual(copied, ['https://x.com/jack/status/20'], 'any viewer can copy the link');
   await dispatch(failed.client, { isButton: () => true, customId: 'linky:remove', guildId, channelId,
     user: { id: authorId }, message: replacement, deferred: true,
     editReply: async (payload: { content: string }) => { replies.push(payload.content); },

@@ -40,6 +40,7 @@ import { createEromeMediaRuntime } from './services/EromeMediaRuntime';
 import { createEromeWorkScheduler } from './services/EromeWorkScheduler';
 import { DeliveryDiagnostics } from './services/DeliveryDiagnostics';
 import { DeliveryArchive } from './services/DeliveryArchive';
+import { handleCopyLink } from './services/CopyLink';
 import { handleDeliveryDetails } from './services/DeliveryDetails';
 import { PreviewWatcher } from './services/PreviewWatcher';
 import { createSetupPreviewTest } from './services/SetupPreviewTest';
@@ -315,7 +316,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
         if (interaction.commandName === 'Fix with Linky') await fix(interaction, settings, { prepareErome, ...mediaOptions, ...deliveryOptions,
           serverPreferences: id => servers.getPreferences(id), observePreview: (expected, result) => health.record(expected, result) });
       } else if (interaction.isButton() || interaction.isStringSelectMenu() || interaction.isChannelSelectMenu() || interaction.isRoleSelectMenu()) {
-        if (interaction.isButton() && await handleDeliveryDetails(interaction)) return;
+        if (interaction.isButton() && (await handleCopyLink(interaction) || await handleDeliveryDetails(interaction))) return;
         if (interaction.isButton() && await replyThreads.handle(interaction)) return;
         if (interaction.isButton() && await albums?.handle(interaction)) return;
         if (interaction.isButton() && await promptStatus(interaction, prompts)) return;
