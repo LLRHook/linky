@@ -340,7 +340,7 @@ function fixture(translateTweet?: (statusId: string) => Promise<TweetTranslation
   const source = repostSource({
     id: '123456789012345679', channelId: CHANNEL_ID, guildId: '987654321098765432',
     content: 'Look https://x.com/user/status/1?q=%2F+ok#part @everyone <@&999> <@888>',
-    author: { id: '777777777777777777', bot: false },
+    author: { id: '777777777777777777', bot: false, username: 'sharer' },
     client: { user: { id: LINKY_ID } },
     guild: { members: { me: { id: 'bot-1' } } },
     fetchReference: async () => { referenceLookup.calls++; return referenceLookup.fetch(); },
@@ -788,15 +788,16 @@ test('embed descriptions pass through the same spoiler and URL protection as mes
 });
 
 test('a reply to a Linky block quotes the sharer or the post, and names the sharer', async () => {
-  const words = '**Ada** @ada [Post](<https://x.com/ada/status/20>)\n-# Replying to @bob\nHello *there*';
+  const words = '**Ada** @ada\n-# Replying to @bob\nHello *there*\n-# ♥ 5 · 👁 12';
+  const oldWords = '**Ada** @ada [Post](<https://x.com/ada/status/20>)\nHello *there*';
   const text = (content: string) => ({ type: ComponentType.TextDisplay, content });
-  const quote = async (lead: string, first: object, authorId = LINKY_ID) => {
+  const quote = async (lead: string, first: object, authorId = LINKY_ID, accent_color = 0x637dff, row?: object) => {
     const f = fixture();
     f.source.type = MessageType.Reply;
     f.source.reference = { messageId: PARENT_MESSAGE_ID };
     f.referenceLookup.fetch = async () => ({ id: PARENT_MESSAGE_ID, channelId: CHANNEL_ID, guildId: f.source.guildId,
       author: { id: authorId }, content: '', flags: new MessageFlagsBitField(MessageFlags.IsComponentsV2),
-      components: [text(lead), { type: ComponentType.Container, components: [first] }].map(component => ({ toJSON: () => component })) });
+      components: [...(lead ? [text(lead)] : []), { type: ComponentType.Container, accent_color, components: [first] }, ...(row ? [row] : [])].map(component => ({ toJSON: () => component })) });
     await f.run();
     return f.sent[0].content!.split('\n').slice(0, 2);
   };
@@ -804,7 +805,15 @@ test('a reply to a Linky block quotes the sharer or the post, and names the shar
   assert.deepEqual(await quote(credit, text(words)), [by, '-# *Hello \\*there\\**']);
   assert.deepEqual(await quote(credit, { type: ComponentType.Section, components: [text(words)] }), [by, '-# *Hello \\*there\\**']);
   assert.deepEqual(await quote(`${credit}\nLook here`, text(words)), [by, '-# *Look here*'], 'the sharer\'s words come first');
-  assert.deepEqual(await quote(credit, text('Some other panel')), [by, '-# *Original message unavailable.*']);
+  assert.deepEqual(await quote(credit, text(oldWords)), [by, '-# *Hello \\*there\\**'], 'a block from an earlier version');
+  assert.deepEqual(await quote(credit, text(words), LINKY_ID, 0x1185fe), [by, '-# *Hello \\*there\\**'], 'a Bluesky block');
+  assert.deepEqual(await quote(credit, text('**Some other**\npanel'), LINKY_ID, 0xff0069), [by, '-# *Original message unavailable.*']);
+  const button = (id: string) => ({ type: ComponentType.ActionRow, components: [{ type: ComponentType.Button, style: 2, label: 'Shared by Ada', custom_id: `linky:shared-by:${id}`, disabled: true }] });
+  assert.deepEqual(await quote('', text(words), LINKY_ID, 0x637dff, button(PARENT_AUTHOR_ID)), [by, '-# *Hello \\*there\\**'], 'the credit button names the sharer');
+  assert.deepEqual(await quote('Look here', text(words), LINKY_ID, 0x637dff, button(PARENT_AUTHOR_ID)), [by, '-# *Look here*']);
+  const [named] = await quote(`> **Shared by <@${OTHER_MENTION_ID}>**\nhi`, text(words), LINKY_ID, 0x637dff, button(PARENT_AUTHOR_ID));
+  assert.equal(named, by, 'words that imitate a credit line do not name someone else');
+  assert.deepEqual(await quote('', text(words), '666666666666666666', 0x637dff, button(PARENT_AUTHOR_ID)), [`${QUOTED_CREDIT} (reply to <@666666666666666666>)`, '-# *Original message unavailable.*'], 'only this bot\'s buttons count');
   assert.deepEqual(await quote(credit, text(words), '666666666666666666'), [`${QUOTED_CREDIT} (reply to <@666666666666666666>)`, '-# *Original message unavailable.*'],
     'another bot\'s copy of the credit is not trusted');
 });

@@ -71,7 +71,7 @@ export function sendableChannel<O extends object>(overrides: O) {
 export function repostSource<O extends { channel: object }>(overrides: O) {
   const defaults = {
     id: TEST_SOURCE_ID, channelId: TEST_CHANNEL_ID, guildId: TEST_GUILD_ID, content: '',
-    author: { id: TEST_USER_ID, bot: false },
+    author: { id: TEST_USER_ID, bot: false, username: 'sharer' },
     guild: { members: { me: { id: TEST_BOT_ID } } },
     partial: false, webhookId: null as string | null, type: MessageType.Default,
     poll: null as unknown, pinned: false, hasThread: false, editedTimestamp: null as number | null,

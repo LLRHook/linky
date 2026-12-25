@@ -457,7 +457,10 @@ export function createLinkRepostHandler(
       const inlineBlock = inlineVideo ?? inlineErome ?? inlineScore;
       // A lone post is one block: author, text and any media together, with no card beside it.
       const instagramPanel = translated.instagramPanel;
-      const panelLeadLine = formatLinkRepost(panelLead(inputContent), message.author.id, replyContext).trimEnd();
+      // An X or Bluesky block names the sharer on a quiet button, except in a reply, whose line also says who is answered.
+      const sharer = !instagramPanel && !replyContext
+        ? { id: message.author.id, name: message.member?.displayName ?? message.author.displayName ?? message.author.username } : undefined;
+      const panelLeadLine = sharer ? panelLead(inputContent) : formatLinkRepost(panelLead(inputContent), message.author.id, replyContext).trimEnd();
       const hlsPosterFallback = !tweetPanel && loneTweet ? tweetPanelPosterFallback(loneTweet, panelLeadLine) : null;
       const panelMedia = tweetPanel?.media ?? hlsPosterFallback?.media ?? blueskyPanel?.media ?? instagramPanel?.media ?? [];
       let posterFallbackUsed = Boolean(hlsPosterFallback && !tweetPanel);
@@ -505,7 +508,7 @@ export function createLinkRepostHandler(
           components: [...inlineBlock, ...repostControls(controlSource, { remove: false }).map(row => row.toJSON())],
         } : inlinePost ? {
           flags: MessageFlags.IsComponentsV2 as const,
-          components: [...inlinePost, ...repostControls(inputContent, { remove: false }).map(row => row.toJSON())],
+          components: [...inlinePost, ...repostControls(inputContent, { remove: false, sharer }).map(row => row.toJSON())],
         } : { content, ...(embeds ? { embeds } : {}), files,
           components: repostControls(inputContent, { remove: false }) }),
         allowedMentions,
@@ -594,7 +597,7 @@ export function createLinkRepostHandler(
           });
           const fallbackPublishStage = delivery.context.trace?.startStage('publish');
           replacement = await replacement.edit({
-            components: [...posterFallback.components, ...repostControls(inputContent, { remove: false }).map(row => row.toJSON())],
+            components: [...posterFallback.components, ...repostControls(inputContent, { remove: false, sharer }).map(row => row.toJSON())],
             allowedMentions,
           });
           fallbackPublishStage?.finish();
@@ -789,7 +792,7 @@ export function createLinkRepostHandler(
       // preview goes without one. A YouTube player cannot be moved into a card.
       const commentCard = topComment && !video && articles.length === 1 && embeds?.length === 1 && expected.every(item => item.explicitEmbeds)
         ? cardWithTopComment(embeds[0], topComment) : null;
-      const finalControls = () => repostControls(controlSource);
+      const finalControls = () => repostControls(controlSource, { sharer: inlinePost ? sharer : undefined });
       if (rememberRepost) await replacement.edit({
         ...(originalMedia || inlineBlock || inlinePost ? {} : video && topComment ? { content: contentWithTopComment(content, topComment) }
           : commentCard ? { embeds: [commentCard] } : {}),
