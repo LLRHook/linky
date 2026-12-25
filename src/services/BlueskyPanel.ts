@@ -4,7 +4,7 @@ import type { RewritePlatform } from './LinkConfiguration';
 import { escapeAuthorText } from './MaskedLink';
 import { mapLinks, visibleLink } from './LinkTokens';
 import { parseSocialUrl, rewriteSocialLinks } from './SocialProviders';
-import { MAX_COMPONENT_TEXT, MAX_GALLERY_ITEMS } from './TweetPanel';
+import { itemsByPart, MAX_COMPONENT_TEXT, MAX_GALLERY_ITEMS } from './TweetPanel';
 
 /** A lone Bluesky post that can be shown as one block, with its images (none for a text-only post) and fixer link. */
 export interface BlueskyPanel { post: BlueskyPost; media: BlueskyImage[]; source: string }
@@ -62,25 +62,26 @@ function partText(part: BlueskyPart, quoted: boolean): string {
 
 /**
  * One post as a single Components V2 block: an optional lead line (the sharer credit), then a container with the
- * author, the post text, the quoted post's text and a gallery of any images. Null when the images or text do not fit.
+ * author, the post text and the quoted post's text. Each part's images follow its own text, so
+ * the poster's come before the quote and the quoted person's after it. Null when the images or text do not fit.
  */
 export function blueskyPanelComponents(panel: BlueskyPanel, lead: string,
   controls: APIMessageTopLevelComponent[] = []): APIMessageTopLevelComponent[] | null {
-  const media = blueskyPanelMedia(panel.post);
-  if (!media) return null;
-  const body = partText(panel.post, false);
-  const quoted = panel.post.quote ? [partText(panel.post.quote, true)] : [];
-  if (lead.length + body.length + quoted.reduce((total, text) => total + text.length, 0) > MAX_COMPONENT_TEXT) return null;
-  const text = { type: ComponentType.TextDisplay as const, content: body };
+  if (!blueskyPanelMedia(panel.post)) return null;
+  const all = parts(panel.post), shown = itemsByPart(all.map(part => part.images));
+  const bodies = all.map((part, index) => partText(part, index > 0));
+  if (lead.length + bodies.reduce((total, text) => total + text.length, 0) > MAX_COMPONENT_TEXT) return null;
+  const display = (content: string) => ({ type: ComponentType.TextDisplay as const, content });
   const icon = panel.post.author.avatar;
   return [
-    ...(lead ? [{ type: ComponentType.TextDisplay as const, content: lead }] : []),
+    ...(lead ? [display(lead)] : []),
     { type: ComponentType.Container, accent_color: ACCENT, components: [
-      icon ? { type: ComponentType.Section, components: [text],
-        accessory: { type: ComponentType.Thumbnail, media: { url: icon } } } : text,
-      ...quoted.map(content => ({ type: ComponentType.TextDisplay as const, content })),
-      ...(media.length ? [{ type: ComponentType.MediaGallery as const, items: media.map(item => ({ media: { url: item.url },
-        description: item.alt || 'Photo from the post.' })) }] : []),
+      ...bodies.flatMap((content, index) => [
+        index === 0 && icon ? { type: ComponentType.Section as const, components: [display(content)],
+          accessory: { type: ComponentType.Thumbnail as const, media: { url: icon } } } : display(content),
+        ...(shown[index].length ? [{ type: ComponentType.MediaGallery as const,
+          items: shown[index].map(item => ({ media: { url: item.url }, description: item.alt || 'Photo from the post.' })) }] : []),
+      ]),
     ] },
     ...controls,
   ];
