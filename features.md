@@ -250,5 +250,25 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Bump:** minor
 - **Assignee:** Victor Ivanov
 - **Status:** shipped-pending-migration
-- **Implementation:** TweetPanel.ts and BlueskyPanel.ts build one divided section per person with that person's picture; blockStats shows likes and views under the poster's text; TopComment.ts divides the comment and drops its label and handle for replies; BlueskyPost.ts reads likeCount; RepostPresentation.ts credits the sharer on a disabled button; ReplyContext.ts recognises blocks by accent colour and the sharer by that button.
+- **Implementation:** RepostPresentation.ts credits the sharer on a disabled button; ReplyContext.ts recognises blocks by accent colour and the sharer by that button. The divided layout (criteria 1-5 and 8) was replaced by FEAT-1798160396 before release.
 - **Docs:** README.md, docs/media-blocks.md, docs/instagram-media.md, docs/delivery-reliability.md, docs/srs/social.md, docs/srs/replies.md, docs/DATA_CONTRACTS.md
+
+### [FEAT-1798160396] Restore the labelled post card and keep the credit button
+- [x] **Priority:** high
+- **Area:** social
+- **File(s):** src/services/TweetPanel.ts, src/services/BlueskyPanel.ts, src/services/BlueskyPost.ts, src/services/TopComment.ts, src/services/InstagramPresentation.ts
+- **Req:** SOC-FR-010, SOC-FR-015, SOC-FR-017, RPL-FR-024
+- **Depends on:** FEAT-1798159062
+- **UI:** Discord — X, Bluesky and Instagram post panels
+- **Why:** After seeing both in Discord, the owner prefers the labelled layout that FEAT-1798159062 replaced, with the sharer credit still right of Remove.
+- **Approach:** Restore the previous panel, comment and Instagram heading layouts. Keep the disabled Shared by button and the reply excerpt code that reads it.
+- **Library / dependency notes:** none
+- **Acceptance criteria:** (1) An X or Bluesky block labels a quoted post with Quoting and a quote bar, without separators; (2) an X block ends with likes, reposts, replies, views and date, and the comment keeps its Top reply label; (3) the author's Post or Profile link is back on X, Bluesky and Instagram; (4) outside a reply, a disabled Shared by button is right of Remove on X, Bluesky and Instagram blocks; (5) a reply to a block of either layout still quotes the post's words and names its sharer.
+- **Test plan:** Unit tests of the panels, the comment formatter and the reply excerpt.
+- **Out of scope:** Cards and native previews.
+- **Class:** improvement
+- **Bump:** patch
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** The panels, comment formatter and Instagram heading return to their layout before FEAT-1798159062; the credit button, block accents and reply excerpt code stay.
+- **Docs:** README.md, docs/media-blocks.md, docs/instagram-media.md, docs/srs/social.md, docs/srs/replies.md, docs/DATA_CONTRACTS.md

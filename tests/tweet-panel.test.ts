@@ -13,7 +13,7 @@ import { execute } from '../src/commands/fix';
 import type { Config } from '../src/config';
 import { createLinkRepostHandler } from '../src/services/SocialLinkService';
 import { repostControls } from '../src/services/RepostPresentation';
-import { blockStats, formatTweetStatCounts, formatVideoDuration, panelLead, tweetPanelComponents, tweetPanelMedia, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed, MEDIA_PROBE_TIMEOUT } from '../src/services/TweetPanel';
+import { formatTweetStatCounts, formatTweetStats, formatVideoDuration, panelLead, tweetPanelComponents, tweetPanelMedia, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed, MEDIA_PROBE_TIMEOUT } from '../src/services/TweetPanel';
 import type { ExpectedPreview, PreviewResult } from '../src/services/PreviewRecovery';
 import { translationEmbeds, tweetPostPanel } from '../src/services/TweetPresentation';
 import type { TweetLookup, TweetMedia, TweetTranslation } from '../src/services/TweetTranslation';
@@ -87,40 +87,31 @@ test('a quoted video post becomes one block with its author, translated text and
   const container = block[1];
   assert.equal(container.type, ComponentType.Container);
   assert.equal(container.accent_color, 0x637dff);
-  const [section, divider, quote, gallery] = container.components!;
+  const [section, quote, gallery] = container.components!;
   assert.equal(section.type, ComponentType.Section);
-  assert.deepEqual(divider, { type: ComponentType.Separator });
   assert.equal(section.accessory!.media.url, AVATAR);
-  assert.equal(section.components![0].content, '**Arco** @ArcoCunnivoro\nThe outer post.');
-  assert.equal(quote.content, '**Pokgai** @pokgaii [Post](<https://x.com/pokgaii/status/2124369266476790267>)\n' +
-    'The translated quote.\n-# Translated from Chinese');
+  assert.equal(section.components![0].content, '**Arco** @ArcoCunnivoro [Post](<https://x.com/ArcoCunnivoro/status/2124451245704261749>)\nThe outer post.');
+  assert.equal(quote.content, '> Quoting **Pokgai** @pokgaii [Post](<https://x.com/pokgaii/status/2124369266476790267>)\n' +
+    '> The translated quote.\n> -# Translated from Chinese');
   assert.deepEqual(gallery, { type: ComponentType.MediaGallery, items: [
     { media: { url: VIDEO }, description: 'Video from the post.' }, { media: { url: PHOTO }, description: 'Photo from the post.' }] });
   // The block is the whole post: no rewritten link may unfurl a second card beside it.
   assert.doesNotMatch(JSON.stringify(block), /fixupx|vxtwitter|fxtwitter/);
 });
 
-test('everyone in a block has their own section beside their own picture', () => {
-  const quote = { ...QUOTED, author: { ...QUOTED.author, icon_url: `${AVATAR}2` } };
-  const [first, divider, second] = (tweetPanelComponents({ ...TWEET, quote }, '') as unknown as Component[])[0].components!;
-  assert.deepEqual([first, second].map(part => part.accessory?.media.url), [AVATAR, `${AVATAR}2`]);
-  assert.equal(divider.type, ComponentType.Separator);
-  assert.doesNotMatch(JSON.stringify([first, second]), /Quoting|> /, 'no label or quote bar');
-});
-
 test('with a quote, each person\'s media follows their own words', () => {
   const GIF = 'https://video.twimg.com/tweet_video/clip.mp4';
   const shown = (tweet: TweetTranslation) => (tweetPanelComponents(tweet, '') as unknown as Component[])[0].components!.map(component =>
-    component.type === ComponentType.Separator ? '---' : component.type === ComponentType.MediaGallery ? component.items!.map(item => item.media.url) : texts([component])[0].split('\n').at(-1));
+    component.type === ComponentType.MediaGallery ? component.items!.map(item => item.media.url) : texts([component])[0].split('\n').at(-1));
   const gif: TweetMedia[] = [{ type: 'gif', url: GIF }], photo: TweetMedia[] = [{ type: 'photo', url: PHOTO }];
   const post = (own: TweetMedia[], quoted: TweetMedia[]) => ({ ...TWEET, media: own, hasMedia: own.length > 0, quote: { ...QUOTED, language: null, media: quoted, hasMedia: quoted.length > 0 } });
-  assert.deepEqual(shown(post(gif, [])), ['The outer post.', [GIF], '---', 'The translated quote.'], 'the poster\'s media comes before the quote');
-  assert.deepEqual(shown(post([], gif)), ['The outer post.', '---', 'The translated quote.', [GIF]], 'the quoted media comes after it');
-  assert.deepEqual(shown(post(gif, photo)), ['The outer post.', [GIF], '---', 'The translated quote.', [PHOTO]]);
-  assert.deepEqual(shown(post(photo, photo)), ['The outer post.', [PHOTO], '---', 'The translated quote.'], 'a repeated photo is shown once');
+  assert.deepEqual(shown(post(gif, [])), ['The outer post.', [GIF], '> The translated quote.'], 'the poster\'s media comes before the quote');
+  assert.deepEqual(shown(post([], gif)), ['The outer post.', '> The translated quote.', [GIF]], 'the quoted media comes after it');
+  assert.deepEqual(shown(post(gif, photo)), ['The outer post.', [GIF], '> The translated quote.', [PHOTO]]);
+  assert.deepEqual(shown(post(photo, photo)), ['The outer post.', [PHOTO], '> The translated quote.'], 'a repeated photo is shown once');
   const long = tweetPanelPosterFallback(post(photo, [{ type: 'video', url: VIDEO, duration: 300, thumbnailUrl: `${PHOTO}3` }]), '')!;
-  const [, , , quoteText, note] = (long.components as unknown as Component[])[0].components!;
-  assert.match(quoteText.content!, /\nThe translated quote\.$/);
+  const [, , quoteText, note] = (long.components as unknown as Component[])[0].components!;
+  assert.match(quoteText.content!, /\n> The translated quote\.$/);
   assert.match(note.content!, /^-# Video \(5:00\) could not play/, 'the note stays with the video it is about');
   assert.deepEqual(long.media.map(item => item.url), [PHOTO, `${PHOTO}3`]);
 });
@@ -131,7 +122,7 @@ test('the block escapes author Markdown, omits off-host avatars and has no lead 
   assert.equal(block.length, 1);
   const [first] = block[0].components!;
   assert.equal(first.type, ComponentType.TextDisplay, 'an avatar outside pbs.twimg.com is not shown');
-  assert.equal(first.content!.split('\n')[0], '**A \\*bold\\* \\[name\\]** @a\\_b');
+  assert.equal(first.content!.split('\n')[0], `**A \\*bold\\* \\[name\\]** @a\\_b [Post](<${SOURCE}>)`);
 });
 
 test('the block abstains when its text exceeds the 4000-character component limit', () => {
@@ -415,8 +406,8 @@ test('a text-only post is one block without a gallery, a raw link or a media wai
   assert.equal(f.sends[0].flags, MessageFlags.IsComponentsV2); assert.equal(f.sends[0].content, undefined);
   const shown = texts(published(f.sends[0]));
   assert.equal(shown[0], 'Look');
-  assert.match(shown[1], /^\*\*[^\n]+\n-# Replying to @some\\_one\nAn English text post\.\n-# ♥ 5$/);
-  assert.equal(shown.length, 2, 'the likes sit under the post, not at the end');
+  assert.match(shown[1], /\)\n-# Replying to @some\\_one\nAn English text post\.$/);
+  assert.equal(shown[2], '-# 5 likes');
   assert.doesNotMatch(JSON.stringify(published(f.sends[0])), /"type":12|fixupx/, 'no gallery and no fixer link');
   assert(!f.events.includes('delete block') && !f.events.includes('refetch block'), 'nothing waits for media');
   assert(f.events.includes('delete original')); assert.match(JSON.stringify(f.edits.at(-1)), /linky:remove/);
@@ -438,7 +429,7 @@ test('articles, community notes and failed lookups keep the native card, without
     assert.deepEqual(f.events.slice(0, 1), ['send card']);
     assert.equal(f.sends[0].flags, undefined);
     assert.match(String(f.sends[0].content), /https:\/\/fixupx\.com\/ArcoCunnivoro\/status\/2124451245704261749/);
-    assert.doesNotMatch(JSON.stringify(f.edits), /💬/, 'Discord would draw it above the preview');
+    assert.doesNotMatch(JSON.stringify(f.edits), /Top reply/, 'Discord would draw it above the preview');
   }
 });
 
@@ -658,14 +649,14 @@ test('/fix keeps the block notice when the block is unconfirmed and settings cha
 
 
 const REPLY = { name: 'Ada', handle: 'ada', text: 'Lovely @everyone', likes: 7 };
-const SHOWN_REPLY = '-# 💬 **Ada** · ♥ 7\nLovely @\u200beveryone';
+const SHOWN_REPLY = '-# 💬 Top reply · **Ada** @\u200bada · 7 likes\n> Lovely @\u200beveryone';
 
 for (const post of [PHOTO_POST, TEXT_POST]) test(`an automatic block of ${post.text} shows the top reply last, in its final edit only`, async () => {
   const asked: string[] = [];
   const f = automatic({ replies: true, translate: false, lookup: async () => ({ ...post, replies: 47 }),
     wiring: { lookupXReply: async id => { asked.push(id); return REPLY; } } });
   await f.run();
-  assert.deepEqual(asked, ['2124451245704261749']); assert.doesNotMatch(JSON.stringify(f.sends), /💬/);
+  assert.deepEqual(asked, ['2124451245704261749']); assert.doesNotMatch(JSON.stringify(f.sends), /Top reply/);
   const last = f.edits.at(-1) as { content?: string; components: unknown[]; allowedMentions: { parse: unknown[] } };
   assert.equal(last.content, undefined); assert.equal(texts(last.components).at(-1), SHOWN_REPLY);
   assert.deepEqual(last.allowedMentions.parse, []); assert.match(JSON.stringify(last), /linky:remove/); assert.doesNotMatch(JSON.stringify(last), /linky:replies/);
@@ -692,10 +683,10 @@ for (const post of [PHOTO_POST, TEXT_POST]) for (const replies of [true, false])
   await execute(f.interaction, config, { serverPreferences: () => ({ replies }), lookupTweet: async () => ({ ...post, replies: 47 }),
     lookupXReply: async () => { asked++; return REPLY; } });
   const edits = f.events.filter(event => event.name === 'edit').map(event => event.payload!), last = edits.at(-1)!;
-  assert.equal(asked, replies ? 1 : 0); assert.equal(JSON.stringify(edits).includes('💬'), replies);
+  assert.equal(asked, replies ? 1 : 0); assert.equal(JSON.stringify(edits).includes('Top reply'), replies);
   assert.match(JSON.stringify(edits), /linky:remove-manual/); assert.doesNotMatch(JSON.stringify(edits), /linky:replies/);
   if (!replies) return;
-  assert.doesNotMatch(JSON.stringify(edits.slice(0, -1)), /💬/); assert.match(JSON.stringify(last), /linky:remove-manual/);
+  assert.doesNotMatch(JSON.stringify(edits.slice(0, -1)), /Top reply/); assert.match(JSON.stringify(last), /linky:remove-manual/);
   assert.equal(texts(last.components!).at(-1), SHOWN_REPLY);
 });
 
@@ -704,7 +695,7 @@ test('/fix keeps its confirmed block when Discord refuses the comment, and withd
     const f = manual(); let enabled = true;
     const edit = f.interaction.editReply.bind(f.interaction);
     t.mock.method(f.interaction, 'editReply', async (...args: Parameters<typeof edit>) => {
-      if (JSON.stringify(args).includes('💬')) throw new Error('refused'); return edit(...args);
+      if (JSON.stringify(args).includes('Top reply')) throw new Error('refused'); return edit(...args);
     });
     await execute(f.interaction, config, { serverPreferences: () => ({ replies: enabled }), lookupTweet: async () => ({ ...PHOTO_POST, replies: 47 }),
       lookupXReply: () => new Promise(resolve => setTimeout(() => { if (change) enabled = false; resolve(REPLY); }, 100)) });
@@ -975,33 +966,37 @@ test('tweet blocks, poster fallbacks and translated embeds display compact engag
     likes: 166_404, reposts: 9_015, replies: 315, views: 3_206_720, createdAt: 1_795_343_622,
   };
   assert.equal(formatTweetStatCounts(withStats), '166.4K likes · 9K reposts · 315 replies · 3.2M views');
-  assert.equal(formatTweetStatCounts({ ...PHOTO_POST, likes: 1, reposts: 1, replies: 1, views: 1 }), '1 like · 1 repost · 1 reply · 1 view');
-  assert.equal(formatTweetStatCounts({ ...PHOTO_POST, likes: 0, reposts: 0, replies: 0 }), '0 likes · 0 reposts · 0 replies');
-  assert.equal(blockStats(withStats), '-# ♥ 166.4K · 👁 3.2M', 'a block shows likes and views only');
-  assert.equal(blockStats({ likes: 5, views: 0 }), '-# ♥ 5');
-  assert.equal(blockStats({ views: 12 }), '-# 👁 12');
-  assert.equal(blockStats({ likes: 0 }), null);
-  assert.equal(blockStats(PHOTO_POST), null);
+  assert.equal(formatTweetStats(withStats), '-# 166.4K likes · 9K reposts · 315 replies · 3.2M views · <t:1795343622:d>');
+  assert.equal(formatTweetStats({ ...PHOTO_POST, likes: 1, reposts: 1, replies: 1, views: 1 }),
+    '-# 1 like · 1 repost · 1 reply · 1 view');
+  assert.equal(formatTweetStats({ ...PHOTO_POST, likes: 0, reposts: 0, replies: 0 }),
+    '-# 0 likes · 0 reposts · 0 replies');
+  assert.equal(formatTweetStats(PHOTO_POST), null);
 
-  // The stats sit right under the poster's text, before the gallery.
+  // Normal V2 block includes the stats footer after the gallery.
   const block = tweetPanelComponents(withStats, '') as unknown as Component[];
   assert(block);
-  assert.match(texts(block)[0], /\n-# ♥ 166\.4K · 👁 3\.2M$/);
-  assert.equal(block[0].components!.at(-1)!.type, ComponentType.MediaGallery);
+  assert.deepEqual(block[0].components!.at(-1), {
+    type: ComponentType.TextDisplay,
+    content: '-# 166.4K likes · 9K reposts · 315 replies · 3.2M views · <t:1795343622:d>',
+  });
 
-  // Poster fallback block includes the stats too.
+  // Poster fallback block includes the stats footer too.
   const longWithStats: TweetTranslation = {
     ...LONG_TWEET, likes: 4_200, reposts: 120, replies: 18, createdAt: 1_795_343_622,
   };
   const poster = tweetPanelPosterFallback(longWithStats, '');
   assert(poster);
-  assert.match(texts(poster.components)[0], /\n-# ♥ 4\.2K$/);
+  assert.deepEqual((poster.components[0] as unknown as Component).components!.at(-1), {
+    type: ComponentType.TextDisplay,
+    content: '-# 4.2K likes · 120 reposts · 18 replies · <t:1795343622:d>',
+  });
 
   // Near the 4,000-character Components V2 ceiling, optional stats are dropped instead of rejecting the block.
-  const size = (text: string) => texts(tweetPanelComponents({ ...withStats, text }, '')!).join('').length;
-  const room = 4_000 - size('a') + 1;
-  assert.equal(size('a'.repeat(room)), 4_000, 'the stats fit exactly');
-  assert.doesNotMatch(JSON.stringify(tweetPanelComponents({ ...withStats, text: 'a'.repeat(room + 1) }, '')), /166\.4K/);
+  const tightText = 'a'.repeat(3_900);
+  const tightBlock = tweetPanelComponents({ ...withStats, text: tightText }, '');
+  assert(tightBlock);
+  assert.doesNotMatch(JSON.stringify(tightBlock), /166\.4K likes/);
 
   // Translated text-only embed puts engagement counts in footer and createdAt in timestamp.
   const translatedWithStats: TweetTranslation = {
@@ -1021,5 +1016,5 @@ test('tweet blocks, poster fallbacks and translated embeds display compact engag
   // End-to-end automatic delivery retains the stats footer through the final controls edit.
   const f = automatic({ translate: false, lookup: async () => withStats });
   await f.run();
-  assert.match(JSON.stringify(f.edits.at(-1)), /♥ 166\.4K · 👁 3\.2M/);
+  assert.match(JSON.stringify(f.edits.at(-1)), /166\.4K likes · 9K reposts · 315 replies · 3\.2M views · <t:1795343622:d>/);
 });

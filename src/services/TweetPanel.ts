@@ -61,11 +61,13 @@ export function panelLead(content: string): string {
     .split('\n').map(line => line.trimEnd()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-/** Who wrote a part. Only a quoted post needs its link here: the Original post button opens the poster's. */
 function heading(part: TweetTranslation, quoted: boolean): string {
   const name = `**${escapeAuthorText(Array.from(part.author.name).slice(0, 100).join(''))}**`;
-  const handle = part.author.handle ? ` @${escapeAuthorText(part.author.handle)}` : '';
-  return `${name}${handle}${quoted && part.url ? ` [Post](<${part.url}>)` : ''}`;
+  const target = part.url ? `(<${part.url}>)` : '';
+  const handle = part.author.handle ? `@${escapeAuthorText(part.author.handle)}` : '';
+  const author = `${name}${handle ? ` ${handle}` : ''}`;
+  const linked = target ? `${author} [Post]${target}` : author;
+  return quoted ? `Quoting ${linked}` : linked;
 }
 
 /** One list per part, without the items an earlier part already shows. */
@@ -78,7 +80,7 @@ function partText(part: TweetTranslation, quoted: boolean): string {
   const parent = !quoted && part.replyingTo ? [`-# Replying to @${escapeAuthorText(part.replyingTo)}`] : [];
   const lines = [heading(part, quoted), ...parent, ...(part.text ? part.text.split('\n') : [])];
   if (part.language && part.language !== 'English') lines.push(`-# Translated from ${part.language}`);
-  return lines.join('\n');
+  return quoted ? lines.map(line => `> ${line}`).join('\n') : lines.join('\n');
 }
 
 const compactCount = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
@@ -96,27 +98,12 @@ export function formatTweetStatCounts(tweet: TweetTranslation): string | null {
   return counts.length ? counts.join(' · ') : null;
 }
 
-/** The small line under the poster's text in a block: likes and views, without those that are zero or unknown. */
-export function blockStats({ likes, views }: { likes?: number; views?: number }): string | null {
-  const counts = [likes ? `♥ ${compactCount.format(likes)}` : '', views ? `👁 ${compactCount.format(views)}` : ''].filter(Boolean);
-  return counts.length ? `-# ${counts.join(' · ')}` : null;
-}
-
-/** Each part's text, with the stats under the first when the whole message still fits; null when the text itself does not. */
-export function blockBodies(texts: readonly string[], stats: string | null, otherLength: number): string[] | null {
-  const length = texts.reduce((total, text) => total + text.length, otherLength);
-  if (length > MAX_COMPONENT_TEXT) return null;
-  return stats && length + stats.length + 1 <= MAX_COMPONENT_TEXT ? [`${texts[0]}\n${stats}`, ...texts.slice(1)] : [...texts];
-}
-
-/** The line between two people in a block. */
-export const DIVIDER = { type: ComponentType.Separator as const };
-
-/** One person's words, beside their picture when there is one. */
-export function personText(content: string, icon?: string) {
-  const text = { type: ComponentType.TextDisplay as const, content };
-  return icon ? { type: ComponentType.Section as const, components: [text],
-    accessory: { type: ComponentType.Thumbnail as const, media: { url: icon } } } : text;
+/** Subtext footer line with engagement counts and post date for a Components V2 X post block. */
+export function formatTweetStats(tweet: TweetTranslation): string | null {
+  const counts = formatTweetStatCounts(tweet);
+  const date = tweet.createdAt !== undefined ? `<t:${tweet.createdAt}:d>` : '';
+  const parts = [counts ?? '', date].filter(Boolean);
+  return parts.length ? `-# ${parts.join(' · ')}` : null;
 }
 
 /** One gallery item as shown; `type` is what the post holds, even when `url` is only its thumbnail. */
@@ -126,29 +113,33 @@ interface ShownItem { type: TweetMedia['type']; url: string; description: string
 function postBlock(tweet: TweetTranslation, shown: readonly ShownItem[][], lead: string,
   controls: APIMessageTopLevelComponent[], note = ''): APIMessageTopLevelComponent[] | null {
   const all = parts(tweet), [post] = all;
-  const bodies = blockBodies(all.map((part, index) => partText(part, index > 0)), blockStats(post), lead.length + note.length);
-  if (!bodies) return null;
-  const icons = all.map(({ author }) => author.icon_url && onHost(author.icon_url, 'pbs.twimg.com') ? author.icon_url : undefined);
+  const bodies = all.map((part, index) => partText(part, index > 0));
+  const coreLength = lead.length + note.length + bodies.reduce((total, text) => total + text.length, 0);
+  if (coreLength > MAX_COMPONENT_TEXT) return null;
+  const rawStats = formatTweetStats(post);
+  const stats = rawStats && coreLength + rawStats.length <= MAX_COMPONENT_TEXT ? rawStats : null;
+  const icon = post.author.icon_url && onHost(post.author.icon_url, 'pbs.twimg.com') ? post.author.icon_url : undefined;
   const noted = note ? shown.findIndex(items => items.some(item => item.type !== 'photo')) : -1;
   const display = (content: string) => ({ type: ComponentType.TextDisplay as const, content });
   return [
     ...(lead ? [display(lead)] : []),
     { type: ComponentType.Container, accent_color: X_ACCENT, components: [
       ...bodies.flatMap((content, index) => [
-        ...(index > 0 ? [DIVIDER] : []),
-        personText(content, icons[index]),
+        index === 0 && icon ? { type: ComponentType.Section as const, components: [display(content)],
+          accessory: { type: ComponentType.Thumbnail as const, media: { url: icon } } } : display(content),
         ...(index === noted ? [display(note)] : []),
         ...(shown[index].length ? [{ type: ComponentType.MediaGallery as const,
           items: shown[index].map(item => ({ media: { url: item.url }, description: item.description })) }] : []),
       ]),
+      ...(stats ? [display(stats)] : []),
     ] },
     ...controls,
   ];
 }
 
 /**
- * One post as a single Components V2 block: an optional lead line (the sharer credit), then a container holding the
- * author, post text and stats, then each quoted post (translated parts labelled) under a divider, everyone beside their picture. Each part's photos and
+ * One post as a single Components V2 block: an optional lead (the sharer's words or, in a reply, the credit), then a container holding the
+ * author and post text, each quoted post's text (translated parts labelled), and engagement stats. Each part's photos and
  * videos follow its own text, so the poster's come before the quote and the quoted person's after it.
  * Null when the media cannot be shown from X's hosts or the text does not fit.
  */
