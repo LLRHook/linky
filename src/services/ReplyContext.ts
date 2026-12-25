@@ -1,7 +1,9 @@
 import { ComponentType, MessageFlags, type APIMessageTopLevelComponent, type Message } from 'discord.js';
+import { BLUESKY_ACCENT } from './BlueskyPanel';
 import { DISCORD_ID } from './LinkConfiguration';
 import { mapLinks } from './LinkTokens';
 import { contentWithoutTopComment } from './TopComment';
+import { X_ACCENT } from './TweetPanel';
 import type { RepostRecord } from './RepostRegistry';
 
 const LOOKUP_TIMEOUT_MS = 1_500;
@@ -9,8 +11,11 @@ const MAX_EXCERPT_LENGTH = 160;
 const UNAVAILABLE = 'Original message unavailable.';
 const REPOST_CREDIT = /^> \*\*Shared by <@([1-9]\d{16,19})>\*\*( \(reply(?: to [^\r\n]+)?\))?\r?\n/;
 
-/** The author line of an X or Bluesky block. */
-const BLOCK_HEADING = /^\*\*.*\[(?:Post|Profile)\]\(<https:\/\/[^\s<>]+>\)$/;
+/** The greyed-out credit button of a block without a credit line: this prefix, then the sharer's user id. */
+export const SHARER_CUSTOM_ID = 'linky:shared-by:';
+
+/** Only X and Bluesky blocks use these colours; their first text is the author's line, then the post. */
+const POST_ACCENTS: readonly unknown[] = [X_ACCENT, BLUESKY_ACCENT];
 
 export interface ReplyContext {
   authorId?: string;
@@ -44,18 +49,23 @@ export function formatReplyExcerpt(excerpt: string): string {
   return `-# *${short.replace(/[\\`*_~|]/g, '\\$&')}*`;
 }
 
-/** A Linky block has no message content: its credit line and the X or Bluesky post's own words are in its components. */
-function blockText(parent: Message): { lead: string; post: string } {
+interface BlockText { lead: string; post: string; sharerId?: string }
+
+/** A Linky block has no message content: its credit, the sharer's words and the X or Bluesky post's own are in its components. */
+function blockText(parent: Message): BlockText {
   const components = (parent.components ?? []).map(component => component.toJSON() as APIMessageTopLevelComponent);
   const lead = components[0]?.type === ComponentType.TextDisplay ? `${components[0].content}\n` : '';
   const container = components.find(component => component.type === ComponentType.Container);
   const first = container?.components[0];
   const text = first?.type === ComponentType.Section ? first.components[0] : first;
-  const [heading, ...lines] = text?.type === ComponentType.TextDisplay ? text.content.split('\n') : [''];
-  return { lead, post: BLOCK_HEADING.test(heading) ? lines.filter(line => !line.startsWith('-# ')).join('\n') : '' };
+  const lines = text?.type === ComponentType.TextDisplay ? text.content.split('\n').slice(1) : [];
+  const sharerId = components.flatMap(component => component.type === ComponentType.ActionRow ? component.components : [])
+    .map(button => 'custom_id' in button && button.custom_id.startsWith(SHARER_CUSTOM_ID) ? button.custom_id.slice(SHARER_CUSTOM_ID.length) : '')
+    .find(id => DISCORD_ID.test(id));
+  return { lead, sharerId, post: POST_ACCENTS.includes(container?.accent_color) ? lines.filter(line => !line.startsWith('-# ')).join('\n') : '' };
 }
 
-function parentExcerpt(parent: Message, credit: RegExpExecArray | null, block: { lead: string; post: string } | null): string {
+function parentExcerpt(parent: Message, credit: RegExpExecArray | null, block: BlockText | null): string {
   let content = block?.lead ?? parent.content ?? '';
   if (credit) {
     content = contentWithoutTopComment(content.slice(credit[0].length));
@@ -106,7 +116,8 @@ export async function findReplyContext(message: Message,
     const own = authorId === botId && !parent.webhookId;
     const block = own && parent.flags?.has(MessageFlags.IsComponentsV2) ? blockText(parent) : null;
     const credit = own ? REPOST_CREDIT.exec(block?.lead ?? parent.content) : null;
-    const credited = credit?.[1];
+    // With a credit button, the first text is the sharer's own words, which may imitate a credit line.
+    const credited = block?.sharerId ?? credit?.[1];
     return {
       authorId: knownAuthor ?? (authorId !== botId ? authorId : credited !== botId ? credited : undefined),
       excerpt: parentExcerpt(parent, credit, block),

@@ -11,13 +11,16 @@ import { botMessage, repostSource, sendableChannel, TEST_CHANNEL_ID } from './su
 import golden from './fixtures/linkedin-comments-golden.json';
 
 const COMMENT: TopComment = { name: 'Ada', handle: 'ada', text: 'Nice post', likes: 1234 };
-const SHOWN = '-# 💬 Top reply · **Ada** @\u200bada · 1.2K likes\n> Nice post';
+const SHOWN = '-# 💬 **Ada** · ♥ 1.2K\nNice post';
+const YOUTUBE = '-# 💬 Top YouTube comment · **Ada** · 1.2K likes\n> Nice post';
 const tweet = (extra = {}) => ({ url: 'https://x.com/a/status/20', replies: 4, text: 'Post', language: null, author: { name: 'A' }, photos: [], ...extra }) as unknown as TweetTranslation;
 const bluesky = (extra = {}) => ({ url: 'https://bsky.app/profile/a.example/post/abc', replyCount: 4, author: { did: 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa' }, ...extra }) as unknown as BlueskyPost;
 const never = async () => assert.fail('No lookup may be sent');
 
 test('the comment is two lines: its writer, then its words', () => {
   assert.equal(formatTopComment(COMMENT, 'reply'), SHOWN);
+  assert.equal(formatTopComment({ name: 'Ada', text: 'None', likes: 0 }, 'reply'), '-# 💬 **Ada**\nNone');
+  assert.equal(formatTopComment(COMMENT, 'YouTube comment'), YOUTUBE);
   assert.equal(formatTopComment({ name: 'Ada', text: 'One', likes: 1 }, 'comment'), '-# 💬 Top comment · **Ada** · 1 like\n> One');
   assert.equal(formatTopComment({ name: 'Ada', text: 'None', likes: 0 }, 'YouTube comment'), '-# 💬 Top YouTube comment · **Ada**\n> None');
   for (const comment of [{ name: '', text: 'x' }, { name: 'Ada', text: ' \n ' }, { name: 'Ada', text: 'https://example.test/only-a-link' }]) {
@@ -30,22 +33,24 @@ test('hostile comment text cannot mention, link, format or leave its two lines',
   const shown = formatTopComment({ name: `**@here**\n${'n'.repeat(100)}`, handle: 'a_b_c', text, likes: 3 }, 'reply')!;
   assert.equal(shown.split('\n').length, 2);
   assert.doesNotMatch(shown, /@(?!\u200b)/); assert.doesNotMatch(shown, /https?:|discord\.gg|\u202e/);
-  assert.doesNotMatch(shown.split('\n')[1].slice(2), /(?<!\\)[*_`|[\]()<>#]/);
+  assert.doesNotMatch(shown.split('\n')[1], /(?<!\\)[*_`|[\]()<>#]/);
   for (const value of ['*@'.repeat(500), '🚀'.repeat(300), 'a'.repeat(500)]) {
     const line = formatTopComment({ name: value, text: value }, 'reply')!.split('\n');
-    assert.ok(line[1].length <= 202, String(line[1].length)); assert.ok(line[0].length <= 90); assert.ok(!line[1].endsWith('\\'));
+    assert.ok(line[1].length <= 200, String(line[1].length)); assert.ok(line[0].length <= 90); assert.ok(!line[1].endsWith('\\'));
   }
 });
 
 test('a card post gains the comment under its text and loses exactly that again', () => {
   const content = 'Look https://x.com/a/status/20\n> quoted';
-  assert.equal(contentWithTopComment(content, SHOWN), `${content}\n${SHOWN}`);
-  assert.equal(contentWithoutTopComment(`${content}\n${SHOWN}`), content);
+  assert.equal(contentWithTopComment(content, YOUTUBE), `${content}\n${YOUTUBE}`);
+  assert.equal(contentWithoutTopComment(`${content}\n${YOUTUBE}`), content);
   assert.equal(contentWithoutTopComment(content), content);
-  assert.equal(contentWithoutTopComment(`a\n${SHOWN}\nmore`), `a\n${SHOWN}\nmore`, 'only at the end');
-  const full = 'a'.repeat(1_999 - SHOWN.length);
-  assert.equal(contentWithTopComment(full, SHOWN).length, 2_000);
-  assert.equal(contentWithTopComment(`${full}a`, SHOWN), `${full}a`, 'a full message is left alone');
+  const old = '-# 💬 Top reply · **Ada** @\u200bada · 7 likes\n> Nice';
+  assert.equal(contentWithoutTopComment(`${content}\n${old}`), content, 'a comment written by an earlier version');
+  assert.equal(contentWithoutTopComment(`a\n${YOUTUBE}\nmore`), `a\n${YOUTUBE}\nmore`, 'only at the end');
+  const full = 'a'.repeat(1_999 - YOUTUBE.length);
+  assert.equal(contentWithTopComment(full, YOUTUBE).length, 2_000);
+  assert.equal(contentWithTopComment(`${full}a`, YOUTUBE), `${full}a`, 'a full message is left alone');
 });
 
 test('a card gains the comment at the end of its text only when it fits Discord\'s embed limits', () => {
@@ -64,7 +69,7 @@ test('a post block gains the comment as its last line only when it fits', () => 
     { type: ComponentType.Container, components: [{ type: ComponentType.TextDisplay, content: text }] }];
   const before = block('post'), next = blockWithTopComment(before, SHOWN);
   assert.deepEqual(before, block('post'), 'the published block is not changed in place');
-  assert.deepEqual(next[1], { type: ComponentType.Container, components: [{ type: ComponentType.TextDisplay, content: 'post' }, { type: ComponentType.TextDisplay, content: SHOWN }] });
+  assert.deepEqual(next[1], { type: ComponentType.Container, components: [{ type: ComponentType.TextDisplay, content: 'post' }, { type: ComponentType.Separator }, { type: ComponentType.TextDisplay, content: SHOWN }] });
   const room = 4_000 - 'lead'.length - SHOWN.length;
   assert.notDeepEqual(blockWithTopComment(block('a'.repeat(room)), SHOWN), block('a'.repeat(room)));
   assert.deepEqual(blockWithTopComment(block('a'.repeat(room + 1)), SHOWN), block('a'.repeat(room + 1)));
