@@ -693,8 +693,8 @@ test('explicit slash and context-menu fixes dispatch without changing automatic 
       deferReply: async (payload: unknown) => { events.push(['defer', payload]); },
       editReply: async (payload: any) => { events.push(['edit', payload]); if (typeof payload.content === 'string') response.content = payload.content; return response; },
     });
-    assert.equal(events.length, 3);
-    assert(JSON.stringify(events[2]).includes('linky:details:'));
+    assert.equal(events.length, 2);
+    assert(!JSON.stringify(events).includes('linky:details:'));
     assert.equal(events[1][1].content, 'https://fixupx.com/jack/status/20');
     assert.equal(response.content, events[1][1].content);
     assert.equal(servers.get('444444444444444444'), undefined);

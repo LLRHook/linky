@@ -135,14 +135,12 @@ export function buttonInteraction<P = any, O extends object = object>(events: In
 // ---------------------------------------------------------------------------------------------
 
 /** A diagnostics recorder that captures finished outcomes and chosen paths without persisting. */
-export function diagnosticsStub({ id = 'attempt', outcomes, paths, bind = async () => false }: {
+export function diagnosticsStub({ id = 'attempt', outcomes, paths }: {
   id?: string; outcomes?: DeliveryOutcome[]; paths?: string[];
-  bind?: (id: string, messageId: string) => Promise<boolean>;
 } = {}): DeliveryDiagnostics {
   return {
     begin: () => ({ id, setPath: (path: string) => { paths?.push(path); }, startStage: () => ({ finish() {} }),
       finish: (outcome: DeliveryOutcome) => { outcomes?.push(outcome); } }),
-    bind,
     discard() {},
   } as unknown as DeliveryDiagnostics;
 }

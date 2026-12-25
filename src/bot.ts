@@ -49,7 +49,6 @@ import { createEromeAlbumPolicy } from './services/EromeAlbumPolicy';
 import { EROME_UNAVAILABLE, isEromeAvailable } from './services/EromeAvailability';
 import { findEromeLinks } from './services/EromeDelivery';
 import type { EromeMediaPreparer } from './services/EromeMedia';
-import { bindDeliveryDetails } from './services/DeliveryAttempt';
 import { InFlightWork } from './services/InFlightWork';
 import { catchUp, ServiceCheckpoint } from './services/ServiceCheckpoint';
 
@@ -138,7 +137,6 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     unbind: async (id, messageId) => { await (await mediaReady)?.unbind?.(id, messageId); },
     context: (owner, actorId) => ({ trace: diagnostics.begin({ requesterId: actorId, channelId: owner.channelId,
       guildId: owner.guildId, mode: owner.mode, platform: 'erome' }) }),
-    details: async (id, messageId) => (await bindDeliveryDetails(diagnostics, id, messageId)).map(row => row.toJSON()),
     allowed: createEromeAlbumPolicy({ settings, servers, fetchMessage, signal: shutdown.signal }),
   });
   const replyThreads = new ReplyThreads({
@@ -317,7 +315,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
         if (interaction.commandName === 'Fix with Linky') await fix(interaction, settings, { prepareErome, ...mediaOptions, ...deliveryOptions,
           serverPreferences: id => servers.getPreferences(id), observePreview: (expected, result) => health.record(expected, result) });
       } else if (interaction.isButton() || interaction.isStringSelectMenu() || interaction.isChannelSelectMenu() || interaction.isRoleSelectMenu()) {
-        if (interaction.isButton() && await handleDeliveryDetails(interaction, diagnostics)) return;
+        if (interaction.isButton() && await handleDeliveryDetails(interaction)) return;
         if (interaction.isButton() && await replyThreads.handle(interaction)) return;
         if (interaction.isButton() && await albums?.handle(interaction)) return;
         if (interaction.isButton() && await promptStatus(interaction, prompts)) return;

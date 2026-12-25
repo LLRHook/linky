@@ -46,11 +46,10 @@ export async function publishManualMediaBlock({ interaction, attempt, verifyMedi
   const rollback = async () => {
     rollbackAttempted = true;
     attempt.finish(context.signal?.aborted ? 'timeout' : preferencesCurrent() ? 'metadata-unconfirmed' : 'disabled');
-    const details = published ? await attempt.controls(published.id) : [];
     await interaction.editReply({ flags: MessageFlags.IsComponentsV2, content: null, embeds: [], attachments: [],
       components: [{ type: ComponentType.TextDisplay,
         content: failureText?.() ?? 'The media preview could not be confirmed or its source or settings changed. The original post is unchanged and available below.' },
-      ...buttonRows().map(row => row.toJSON()), ...details.map(row => row.toJSON())], allowedMentions: { parse: [] } });
+      ...buttonRows().map(row => row.toJSON())], allowedMentions: { parse: [] } });
     observePreview?.(expected, { ok: false, missing: [...expected], videoMetadata: false });
   };
   try {
@@ -63,17 +62,12 @@ export async function publishManualMediaBlock({ interaction, attempt, verifyMedi
     const verified = await verifyMedia(published);
     if (!verified && fallback && await current()) return 'unconfirmed';
     if (!verified || !await current()) { await rollback(); return undefined; }
-    const details = await attempt.controls(published.id);
-    if (!await current()) { await rollback(); return undefined; }
-    published = await interaction.editReply({ components: [...block, ...buttonRows().map(row => row.toJSON()),
-      ...details.map(row => row.toJSON())], allowedMentions: { parse: [] } });
-    if (!await current() || !await verifyMedia(published) || !await current()) { await rollback(); return undefined; }
     const topComment = await topCommentInTime(pendingComment, context.signal);
     if (topComment) {
       if (!await current()) { await rollback(); return undefined; }
       // The confirmed preview stays as it is when Discord refuses this optional edit.
-      await interaction.editReply({ components: [...blockWithTopComment(block, topComment), ...buttonRows().map(row => row.toJSON()),
-        ...details.map(row => row.toJSON())], allowedMentions: { parse: [] } }).catch(() => {});
+      await interaction.editReply({ components: [...blockWithTopComment(block, topComment), ...buttonRows().map(row => row.toJSON())],
+        allowedMentions: { parse: [] } }).catch(() => {});
     }
     observePreview?.(expected, { ok: true, missing: [], videoMetadata });
     attempt.finish('confirmed');
@@ -139,11 +133,10 @@ export async function publishHostedErome({ interaction, attempt, progress, media
   const rollback = async () => {
     rollbackAttempted = true;
     attempt.finish(context.signal?.aborted ? 'timeout' : eromeAllowed() && preferencesCurrent() ? 'metadata-unconfirmed' : 'disabled');
-    const details = published ? await attempt.controls(published.id) : [];
     // V2 is sticky. Release media only once Discord confirms the gallery was removed.
     await interaction.editReply({ flags: MessageFlags.IsComponentsV2, content: null, components: [
       { type: ComponentType.TextDisplay, content: `<${eromeSource}>\n-# The media preview could not be confirmed or is no longer allowed here. The album is unchanged.` },
-      ...initialControls, ...details.map(row => row.toJSON()),
+      ...initialControls,
     ], allowedMentions: { parse: [] } });
     if (published) await releaseEromeMedia(published.id);
   };
@@ -176,10 +169,9 @@ export async function publishHostedErome({ interaction, attempt, progress, media
       requesterId: interaction.user.id, channelId: interaction.channelId, guildId: interaction.guildId,
       messageId: published.id, mode: 'manual',
       ...!interaction.isChatInputCommand() ? { sourceMessageId: interaction.targetMessage.id } : {} }) : undefined;
-    const details = await attempt.controls(published.id);
     if (context.signal?.aborted || !eromeAllowed() || !preferencesCurrent()) { await rollback(); return; }
     await interaction.editReply({ components: eromeMediaComponents(preparedMedia, fixed,
-      [...buttonRows().map(row => row.toJSON()), ...details.map(row => row.toJSON()),
+      [...buttonRows().map(row => row.toJSON()),
         ...albumControl ? [albumControl] : []]), allowedMentions: { parse: [] } });
     if (context.signal?.aborted || !eromeAllowed() || !preferencesCurrent()) { await rollback(); return; }
     observePreview?.([], { ok: true, missing: [], videoMetadata: preparedMedia.kind !== 'image' });
