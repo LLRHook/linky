@@ -246,7 +246,7 @@ test('failed binding or revoked scope removes the V2 gallery and then releases i
     assert.equal(rollback.flags, MessageFlags.IsComponentsV2);
     assert.equal(rollback.content, null);
     assert.equal(gallery(rollback), false);
-    assert.equal(controls(rollback).some(button => button.custom_id), false);
+    assert.deepEqual(controls(rollback).flatMap(button => button.custom_id ?? []), ['linky:copy-link'], 'no Remove');
     assert.equal(f.client.listenerCount(Events.Raw), 0);
   }
 });

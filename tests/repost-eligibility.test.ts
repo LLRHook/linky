@@ -89,12 +89,12 @@ test('repostExpectations drops translated text posts and marks caption-free and 
   assert.ok(plain.every(item => item.captionFree === undefined && item.requireVideo === undefined));
 });
 
-test('manualButtons adds Remove after up to two rows of original-post links', () => {
+test('manualButtons adds the copy button and Remove after up to two rows of original-post links', () => {
   const links = Array.from({ length: 6 }, (_, index) => ({ source: `https://x.com/a/status/${index + 1}` }));
   const { buttons, rows } = manualButtons(links);
-  assert.equal(buttons.length, 7);
-  assert.deepEqual(rows().map(row => row.components.length), [5, 2]);
-  assert.deepEqual(buttons.map(button => button.toJSON()).map(button => 'label' in button ? button.label : ''),
-    ['Original post', 'Original post 2', 'Original post 3', 'Original post 4', 'Original post 5', 'Original post 6', 'Remove']);
-  assert.deepEqual(manualButtons([{ source: 'https://x.com/a/status/1' }]).rows().map(row => row.components.length), [2]);
+  assert.equal(buttons.length, 8);
+  assert.deepEqual(rows().map(row => row.components.length), [5, 3]);
+  assert.deepEqual(buttons.map(button => button.toJSON()).map(button => 'label' in button && button.label || 'custom_id' in button && button.custom_id),
+    ['Original post', 'Original post 2', 'Original post 3', 'Original post 4', 'Original post 5', 'Original post 6', 'linky:copy-link', 'Remove']);
+  assert.deepEqual(manualButtons([{ source: 'https://x.com/a/status/1' }]).rows().map(row => row.components.length), [3]);
 });
