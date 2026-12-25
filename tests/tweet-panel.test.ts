@@ -381,10 +381,10 @@ const buttonRow = (payload: { components?: readonly unknown[] }) => (JSON.parse(
 test('the sharer is named on a greyed-out button right of Remove, not above the post', async () => {
   const f = automatic();
   await f.run();
-  assert.deepEqual(buttonRow(f.sends[0]).map(button => button.label), ['Original post', 'Shared by sharer'], 'credited from the first send');
+  assert.deepEqual(buttonRow(f.sends[0]).map(button => button.label ?? button.custom_id), ['Original post', 'linky:copy-link', 'Shared by sharer'], 'credited from the first send');
   const last = buttonRow(f.edits.at(-1)!);
-  assert.deepEqual(last.map(button => button.label), ['Original post', 'Remove', 'Shared by sharer']);
-  assert.equal(last[2].disabled, true); assert.equal(last[2].custom_id, `linky:shared-by:${SHARER}`);
+  assert.deepEqual(last.map(button => button.label ?? button.custom_id), ['Original post', 'linky:copy-link', 'Remove', 'Shared by sharer']);
+  assert.equal(last[3].disabled, true); assert.equal(last[3].custom_id, `linky:shared-by:${SHARER}`);
   assert.doesNotMatch(JSON.stringify([f.sends, f.edits]), /\*\*Shared by/);
   const label = (name: string) => (repostControls(SOURCE, { sharer: { id: SHARER, name } })[0].toJSON() as unknown as Row).components.at(-1)!.label;
   assert.equal(label('A\u202e\n b'), 'Shared by A b'); assert.equal(label('\u202e'), 'Shared'); assert.equal(label('x'.repeat(90)).length, 42);

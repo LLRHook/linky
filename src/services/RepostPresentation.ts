@@ -6,6 +6,7 @@ import { parseYouTubeUrl } from './YouTube';
 import { parseYouTubeCommunityUrl } from './YouTubeCommunity';
 import { parseEromeUrl } from './Erome';
 import { parseArticleUrl } from './ArticlePreview';
+import { copyLinkButton, originalPostButton } from './CopyLink';
 import { formatReplyExcerpt, SHARER_CUSTOM_ID, type ReplyContext } from './ReplyContext';
 
 export function originalPostUrl(source: string): string {
@@ -32,8 +33,9 @@ export function repostControls(original: string, { retry = false, remove = true,
     }
     return url;
   });
-  const buttons = [...urls].slice(0, retry ? 3 : 4).map((url, index) => new ButtonBuilder()
-    .setStyle(ButtonStyle.Link).setLabel(index ? `Original post ${index + 1}` : 'Original post').setURL(url));
+  const buttons = [...urls].slice(0, retry ? 3 : 4).map(originalPostButton);
+  // Room for Remove is kept even before it shows, so the row never loses a button when delivery completes.
+  if (buttons.length && buttons.length < (retry ? 3 : 4)) buttons.push(copyLinkButton());
   if (retry) buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Secondary).setLabel('Retry preview').setCustomId('linky:retry'));
   if (remove) buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Secondary).setLabel('Remove').setCustomId('linky:remove'));
   if (sharer && buttons.length < 5) buttons.push(sharerButton(sharer));

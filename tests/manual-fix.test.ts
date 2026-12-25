@@ -454,7 +454,7 @@ test('manual tweet translation renders English cards in server and private conte
     const published = f.events.find(event => event.name === 'edit')!.payload;
     assert.deepEqual(published.allowedMentions, { parse: [] });
     assert.equal(published.components[0].toJSON().components[0].url, JAPANESE_TWEET.url);
-    assert.equal(published.components[0].toJSON().components[1].custom_id, 'linky:remove-manual');
+    assert.equal(published.components[0].toJSON().components.at(-1).custom_id, 'linky:remove-manual');
   }
 });
 

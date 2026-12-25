@@ -189,18 +189,19 @@ The system shall restrict Remove to the automatic original sharer or manual requ
 - Traces: ENT-004, API-011, API-012, CMP-063, CMP-087
 
 ### CORE-FR-014 — Original source controls
-The system shall offer Original post links to visible recognized source permalinks for preview viewers.
+The system shall offer Original post links to visible recognized source permalinks for preview viewers, and a copy control that answers the clicker privately with only those permalinks.
 
 - Priority: Must
 - Rationale: Preserve the documented original source controls behavior and failure boundary.
-- Source: README.md §Server preferences: “Anyone who can see a preview can open its Original post link”; src/services/RepostPresentation.ts; src/commands/fixMedia.ts
+- Source: README.md §Server preferences: “Anyone who can see a preview can open its Original post link”; src/services/CopyLink.ts; src/services/RepostPresentation.ts; src/commands/fixMedia.ts
 - Verification: Inspection
 - Status: Approved
-- Delivery: Implemented (source: `src/services/RepostPresentation.ts`, `src/commands/fixMedia.ts`)
+- Delivery: Implemented (source: `src/services/CopyLink.ts`, `src/services/RepostPresentation.ts`, `src/commands/fixMedia.ts`)
 - UI: Discord — preview, progress and private controls
 - Acceptance:
   - Given a visible source control, when opened, then the original permalink opens without changing Remove ownership. (derived, confirm)
-- Traces: API-011, API-012, CMP-062, CMP-088
+  - Given a row with room for it, when any viewer clicks the copy control, then only that viewer receives a message holding only the original permalinks, without a preview or mention.
+- Traces: API-011, API-012, API-064, CMP-062, CMP-088, CMP-111
 
 ### CORE-FR-015 — Bound private Details
 The system shall return delivery Details privately only after matching the saved attempt to its exact bot message, channel and server.
@@ -641,7 +642,7 @@ Platform eligibility and media selection are in docs/srs/social.md; public retri
 | `CORE-FR-011` | Must | Implemented | — | — | CMP-046, CMP-060, CMP-068, CMP-087 | Inspection |
 | `CORE-FR-012` | Must | Implemented | ENT-004 | API-011 | CMP-002, CMP-063 | Inspection |
 | `CORE-FR-013` | Must | Implemented | ENT-004 | API-011, API-012 | CMP-063, CMP-087 | Inspection |
-| `CORE-FR-014` | Must | Implemented | — | API-011, API-012 | CMP-062, CMP-088 | Inspection |
+| `CORE-FR-014` | Must | Implemented | — | API-011, API-012, API-064 | CMP-062, CMP-088, CMP-111 | Inspection |
 | `CORE-FR-015` | Must | Deprecated | ENT-009 | API-013 | CMP-015, CMP-017, CMP-018 | Inspection |
 | `CORE-FR-016` | Must | Deprecated | ENT-009 | API-013 | CMP-016, CMP-017 | Inspection |
 | `CORE-FR-017` | Must | Implemented | — | — | CMP-019, CMP-068, CMP-087 | Inspection |
@@ -678,3 +679,4 @@ Platform eligibility and media selection are in docs/srs/social.md; public retri
 |---|---|---|---|---|
 | 1 | 2026-11-26T15:33:08-05:00 | 0329a493616f | ADOPT | Initial CORE-FR-001–030, CORE-NFR-001–007, CORE-IR-001, CORE-CON-001–005 |
 | 2 | 2026-12-24 | FEAT-1798161475 | REVISION | CORE-FR-015 and CORE-FR-016 Deprecated with the Details button; CORE-NFR-005 covers the local history only |
+| 3 | 2026-12-25 | FEAT-1798241015 | REVISION | CORE-FR-014 adds the copy control |
