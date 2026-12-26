@@ -1401,3 +1401,26 @@ test('/report asks what is wrong, opens a form and saves it beside the settings'
   assert.equal(readdirSync(join(home, 'reports', 'open')).length, 1);
   assert.deepEqual(errors, []);
 });
+
+test('message commands answer on a poll in a channel Linky has not joined', async t => {
+  const { client, errors } = fixture(), sent: string[] = [];
+  Object.assign(client, { user: { id: '50' } });
+  for (const method of ['post', 'patch'] as const) t.mock.method(client.rest, method, async (_route: string, request?: { body?: unknown }) => {
+    sent.push(JSON.stringify(request?.body));
+    return {};
+  });
+  const user = { id: '10', username: 'member', discriminator: '0', avatar: null };
+  const poll = { question: { text: 'Lunch?' }, answers: [{ answer_id: 1, poll_media: { text: 'Yes' } }], expiry: null, allow_multiselect: false, layout_type: 1 };
+  const message = { id: '20', channel_id: '30', author: user, content: '', type: 0, attachments: [], embeds: [], mentions: [], mention_roles: [],
+    timestamp: '2026-01-01T00:00:00Z', edited_timestamp: null, components: [], flags: 0, poll };
+  // discord.js builds the message itself, so the packet goes through its own handler.
+  const { InteractionCreate } = (client as unknown as { actions: { InteractionCreate: { handle(packet: unknown): void } } }).actions;
+  for (const [name, reply] of [['Report to Linky', 'What went wrong?'], ['Fix with Linky', 'link']] as const) {
+    sent.length = 0;
+    InteractionCreate.handle({ id: '40', application_id: '50', type: 2, token: 'token', version: 1, channel_id: '30', channel: { id: '30', type: 0 },
+      guild_id: '60', user, entitlements: [], authorizing_integration_owners: { 1: user.id }, context: 0, attachment_size_limit: 1,
+      data: { id: '70', name, type: 3, target_id: message.id, resolved: { messages: { [message.id]: message } } } });
+    await t.waitFor(() => assert(sent.some(body => body.includes(reply)), `${name} did not answer: ${sent}`));
+  }
+  assert.deepEqual(errors, []);
+});

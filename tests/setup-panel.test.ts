@@ -99,7 +99,7 @@ test('panel status distinguishes current-channel activity from enablement and ex
       { ...config, channelIds: entry.operator ? [CHANNEL] : [] }, servers);
     const view = panelView(panel);
     assert(view.text.split('\n').includes(`**${entry.expected}**`), entry.name);
-    const buttons = view.rows[4].components;
+    const buttons = view.rows[4].components.filter(component => component.type === ComponentType.Button);
     assert.equal(buttons.find(button => 'custom_id' in button && button.custom_id === SETUP_ACTIONS.enable)?.disabled, entry.enabled === true);
     assert.equal(buttons.find(button => 'custom_id' in button && button.custom_id === SETUP_ACTIONS.disable)?.disabled, entry.enabled === false);
     assert.equal(servers.get(SERVER), entry.enabled, `${entry.name}: rendering cannot change enablement`);
