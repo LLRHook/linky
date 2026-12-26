@@ -14,6 +14,8 @@ export interface Config {
   translateTweets: boolean;
   settingsPath: string;
   youtubeApiKey?: string;
+  /** Leetify public API key; absent leaves match links unchanged. */
+  leetifyApiKey?: string;
   prompt?: { token: string; guildIds: readonly string[] };
   eromeMedia?: EromeMediaSettings;
   eromeGuildIds?: readonly string[];
@@ -51,6 +53,7 @@ export const config: Config = {
   deliveryLogRetentionDays: Number(retentionDays),
   catchUp: process.env['CATCH_UP_ENABLED']?.toLowerCase() === 'true',
   youtubeApiKey,
+  leetifyApiKey: process.env['LEETIFY_API_KEY']?.trim() || undefined,
   truthSocialRelay: parseTruthSocialRelay(process.env['TRUTH_SOCIAL_RELAY_URL'], process.env['TRUTH_SOCIAL_RELAY_TOKEN']),
   prompt: process.env['PROMPT_ENABLED']?.toLowerCase() === 'true' && promptToken ? {
     token: promptToken, guildIds: parseDiscordIds(process.env['PROMPT_GUILD_IDS'], 'Coding server IDs'),

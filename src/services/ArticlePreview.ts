@@ -1,5 +1,6 @@
 import { formatPixivPost, parsePixivUrl, type PixivPost } from './Pixiv';
 import { formatMastodonPost, isMastodonHost, parseMastodonStatus, parseMastodonUrl, type MastodonPost } from './Mastodon';
+import { formatLeetifyMatch, LEETIFY_API_HOST, parseLeetifyMatch, parseLeetifyUrl, type LeetifyMatch } from './Leetify';
 import { boundedEscapedText, boundedPlainText } from './BoundedText';
 import { parseLinkedInComments } from './LinkedInComments';
 import type { TopComment } from './TopComment';
@@ -35,6 +36,8 @@ export interface ArticlePreview {
   truthSocial?: TruthSocialPost;
   /** Only verified public, local statuses on the fixed Mastodon instance list. */
   mastodon?: MastodonPost;
+  /** Leetify serves every match page with the same generic metadata; its public API supplies the scoreboard. */
+  leetify?: LeetifyMatch;
   /** LinkedIn's page metadata names a generic logo; the post's JSON-LD supplies an authored card and its video. */
   linkedIn?: LinkedInPost;
   /** LinkedIn only: the most liked comment on the post's own page. */
@@ -49,6 +52,8 @@ export interface ArticleLookupOptions {
   pageRetryMs?: number;
   /** Operator relay for Truth Social's status API when its bot protection blocks this host (see docs/truth-social-relay.md). */
   truthSocialRelay?: TruthSocialRelay;
+  /** Operator key for Leetify's public API; without it, match links are left alone. */
+  leetifyApiKey?: string;
   /** How long a post's video download may run after its metadata arrives (at most 15 seconds). */
   videoTimeoutMs?: number;
 }
@@ -637,6 +642,13 @@ export function createArticleLookup(options: ArticleLookupOptions = {}) {
         if (signal.aborted || !post.text && !post.image) return null;
         return { source, url: post.url, title: 'Mastodon post', publisher: `Mastodon · ${link.host}`, mastodon: post };
       }
+      const leetify = parseLeetifyUrl(source);
+      if (leetify) {
+        if (!options.leetifyApiKey) return null;
+        const match = parseLeetifyMatch(await statusJson(LEETIFY_API_HOST, `/v2/matches/${leetify.id}`, signal,
+          `Bearer ${options.leetifyApiKey}`), leetify);
+        return match && !signal.aborted ? { source, url: match.url, title: 'Leetify match', publisher: 'Leetify', leetify: match } : null;
+      }
       const truthSocial = parseTruthSocialUrl(source);
       if (truthSocial) return await requestTruthSocial(source, truthSocial, signal, deadline, extend);
       for (let hop = 0; hop <= 3; hop++) {
@@ -767,6 +779,9 @@ export function formatArticlePreview(article: ArticlePreview): APIEmbed[] {
     return requested && canonical && requested.host === canonical.host && requested.id === canonical.id &&
       requested.handle === canonical.handle && article.mastodon?.url === canonical.url ? formatMastodonPost(article.mastodon) : [];
   }
+  // A match page renders only from the API's scoreboard for that match.
+  const leetify = parseLeetifyUrl(source);
+  if (leetify) return leetify.url === url && article.leetify?.url === url ? formatLeetifyMatch(article.leetify) : [];
   // A Truth Social permalink renders only from its verified status; its placeholder page metadata never does.
   if (parseTruthSocialUrl(source)) return article.truthSocial?.url === url ? formatTruthSocialPost(article.truthSocial) : [];
   if (article.linkedIn) return article.linkedIn.url === url ? formatLinkedInPost(article.linkedIn) : [];

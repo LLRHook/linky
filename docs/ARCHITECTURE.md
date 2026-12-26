@@ -160,6 +160,7 @@ Logical source modules below are not separate processes. The nine `api/` wrapper
 | CMP-109 | [TopComment](../src/services/TopComment.ts) | Choose, format and place the one optional top comment within its wait and size limits | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-057, CMP-011, CMP-077, CMP-038 |
 | CMP-110 | [QbDimes](../src/services/QbDimes.ts) | Read shared QB Dimes results from a message, look up the public daily numbers and lay out one card per result | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | API-063 |
 | CMP-111 | [CopyLink](../src/services/CopyLink.ts) | Original post and copy buttons; a click answers privately with only the message's original links. | §4.1 bot | none (stateless or memory-only) | API-064 | none |
+| CMP-112 | [Leetify](../src/services/Leetify.ts) | Recognize Leetify match links, validate the public API's match and lay out one scoreboard card | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | API-065 |
 
 ### 4.1 Stack decision
 Source: stack-detection Stack Profile refreshed at `1a69229`, 2026-11-26 from manifests/lockfile, tsconfigs, Dockerfile, Compose, workflows and source. The cached earlier profile contained stale TypeScript/version/instruction/health facts; the detected source values below take precedence. ADR-001 records the existing choice. Layout: root application plus `api/` regional entries and `workers/truth-social-relay/`. Root runner: npm, no workspaces. Lockfile owns exact package versions; manifest major.minor values follow.
@@ -440,3 +441,4 @@ Consequences: Only one comment is visible, chosen from the provider's first page
 | 4 | 2026-12-24 | FEAT-1798140947 | REVISION | CMP-110 added |
 | 5 | 2026-12-24 | FEAT-1798161475 | REVISION | CMP-017 only answers old Details buttons; ADR-007 keeps the local history and the archive |
 | 6 | 2026-12-25 | FEAT-1798241015 | REVISION | CMP-111 added |
+| 7 | 2026-12-26 | FEAT-1798267048 | REVISION | CMP-112 added |

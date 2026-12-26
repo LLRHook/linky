@@ -12,6 +12,7 @@ import { parseYouTubeCommunityUrl } from '../services/YouTubeCommunity';
 import { parseArticleUrl } from '../services/ArticlePreview';
 import { parseTruthSocialUrl } from '../services/TruthSocial';
 import { isMastodonHost, parseMastodonUrl } from '../services/Mastodon';
+import { parseLeetifyUrl } from '../services/Leetify';
 import { isPixivUrl, parsePixivUrl } from '../services/Pixiv';
 import { isQbDimesUrl } from '../services/QbDimes';
 import { isLinkedInPostUrl } from '../services/LinkedIn';
@@ -107,6 +108,7 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
         : isMastodonHost(new URL(link).hostname) ? parseMastodonUrl(link)
           ? 'Link format: recognized Mastodon status on a supported instance; eligibility has not been fetched.'
           : 'Link format: supported Mastodon instance, but not a supported status URL; no article fallback is allowed.'
+        : parseLeetifyUrl(link) ? 'Link format: recognized Leetify match; the match has not been fetched.'
         : isLinkedInPostUrl(link) ? 'Link format: recognized LinkedIn post; the post has not been fetched.'
         : 'Link format: public article candidate; metadata has not been fetched.' : `Link format: recognized ${PLATFORM_NAMES[platform]} URL.`);
       if (hasMobileShareLinks(link, [platform])) lines.push('This mobile/share URL shape is recognized. Redirect shares require a public destination before previewing; direct Reddit aliases already contain the post ID. No link was resolved or fetched by this check.');
@@ -130,6 +132,10 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
         lines.push('Mastodon supports only mastodon.social and hachyderm.io under the Articles setting. A local public status with sensitive:false and no content warning can show author, text, first approved static image, counts and time. Unlisted, private, direct, sensitive, warned, boosted, remote, deleted or unverified statuses and non-status pages keep the source, without an article fallback. Audio and video are excluded. No post was fetched by this check.');
       } else if (platform === 'articles' && parseTruthSocialUrl(link)) {
         lines.push('Public Truth Social posts use a Linky card with the author, text and, when available, the first image or video poster, counts and post time. Videos get a Play video link when the operator’s Truth Social relay or the @realDonaldTrump archive supplies one; otherwise they play on Truth Social. Private, sensitive or content-warning posts keep the original. The Articles setting controls these cards. No post was fetched by this check.');
+      } else if (platform === 'articles' && parseLeetifyUrl(link)) {
+        lines.push(config.leetifyApiKey
+          ? 'Leetify match links use a Linky card with the map, score, match type and each player’s kills, deaths, assists, ADR and Leetify Rating. A match Leetify has not finished processing keeps the original. The Articles setting controls these cards. No match was fetched by this check.'
+          : 'Leetify match cards are unavailable because the bot operator has not set a Leetify API key. The original link stays unchanged.');
       } else if (platform === 'articles' && isLinkedInPostUrl(link)) {
         lines.push('Public LinkedIn posts use a Linky card with the author, post text, first image, reactions, comments and post time. A video post uploads its MP4 (up to 15 MiB) so Discord plays it; without Attach Files, or when the video is larger or slow, the card shows the poster and a Play video link. lnkd.in share links resolve to the post first. The Articles setting controls these cards. No post was fetched by this check.');
       } else if (platform === 'articles') {
