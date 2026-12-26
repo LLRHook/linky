@@ -1,6 +1,6 @@
 # Social requirements — Linky
 
-Related: [SRS index](../SRS.md) · [Data Contracts](../DATA_CONTRACTS.md) · [Architecture](../ARCHITECTURE.md). ADOPT baseline `1a69229`, 2026-11-26.
+Related: [SRS index](../SRS.md) · [Data Contracts](../DATA_CONTRACTS.md) · [Architecture](../ARCHITECTURE.md). ADOPT baseline `7a2c0ff`, 2026-11-26.
 
 This file owns per-platform behavior. Eligibility, source preservation, confirmation, attribution, controls, mentions and product-wide outbound/privacy constraints: see docs/srs/core.md. Settings and manual command surfaces: see docs/srs/commands.md. Public reply/comment threads: see docs/srs/replies.md. General article retrieval and shared upload allowances: see docs/srs/articles.md. Operator tools and relay worker deployment: see docs/srs/ops.md.
 
@@ -242,7 +242,7 @@ Open corpus-stage, latency/measurement and mutation-coverage tickets span operat
 
 | Rev | Date | Commit | Mode | Summary |
 |---|---|---|---|---|
-| 1 | 2026-11-26T15:31:28-05:00 | b7bd5580c7db | ADOPT | SOC-FR-001 through SOC-FR-040; SOC-NFR-001 through SOC-NFR-004; SOC-IR-001 through SOC-IR-007; SOC-CON-001 |
+| 1 | 2026-11-26T15:31:28-05:00 | 63523e5ac861 | ADOPT | SOC-FR-001 through SOC-FR-040; SOC-NFR-001 through SOC-NFR-004; SOC-IR-001 through SOC-IR-007; SOC-CON-001 |
 | 2 | 2026-12-24 | FEAT-1798140947 | REVISION | SOC-FR-041 added |
 | 3 | 2026-12-24 | BUG-1798145277 | REVISION | SOC-FR-010 covers text-only posts |
 | 4 | 2026-12-24 | BUG-1798157754 | REVISION | SOC-FR-010 and SOC-FR-017 place each person's media after their own text |

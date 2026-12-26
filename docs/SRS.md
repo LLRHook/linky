@@ -2,7 +2,7 @@
 
 Conforms to the ISO/IEC/IEEE 29148:2018 §9.6 content outline using the large-product index layout. Related: [Data Contracts](DATA_CONTRACTS.md) · [Architecture](ARCHITECTURE.md).
 
-Status: Draft — foundation ADOPT pass, code baseline `1a69229`, 2026-11-26. Area files are assigned for subsequent passes and may not yet exist; their requirements are not claimed baselined/verified by this index.
+Status: Draft — foundation ADOPT pass, code baseline `7a2c0ff`, 2026-11-26. Area files are assigned for subsequent passes and may not yet exist; their requirements are not claimed baselined/verified by this index.
 
 ## 1. Introduction
 ### 1.1 Purpose
@@ -73,7 +73,7 @@ Approved priorities: shipped/on by default=Must; off by default, self-host-only 
 | Later | Roadmap/open features, including target language and reliability/latency evidence gaps | Approved scoped requirements/tickets, implemented and verified acceptance; no invented date |
 
 ## 2. References
-Baseline code:`1a69229`. Existing documents retain their dates and historical limits. Using the 29148 outline is not an external standards certification.
+Baseline code:`7a2c0ff`. Existing documents retain their dates and historical limits. Using the 29148 outline is not an external standards certification.
 
 | Reference | Role / evidence status |
 |---|---|
@@ -178,5 +178,5 @@ Foundation questions (TBD-S0-) and the questions each area pass raised are liste
 
 | Rev | Date | Commit | Mode | Summary |
 |---|---|---|---|---|
-| 1 | 2026-11-26T15:19:42-05:00 | 041cc00854e8 | ADOPT | Initial index: seven area homes; foundation TBD-S0-001 through TBD-S0-004; no requirement definitions in this pass |
-| 2 | 2026-11-26T15:47:22-05:00 | 14cea1ed40b9 | ADOPT | Integrated seven area files (234 requirements: CORE 43, SOC 52, ART 20, RPL 28, CMD 26, ERO 30, OPS 35); area TBDs in 5.2; Truth Social and LinkedIn posts moved to Social in 1.4; prose spacing restored |
+| 1 | 2026-11-26T15:19:42-05:00 | d308d831cd9d | ADOPT | Initial index: seven area homes; foundation TBD-S0-001 through TBD-S0-004; no requirement definitions in this pass |
+| 2 | 2026-11-26T15:47:22-05:00 | 4a439b50c191 | ADOPT | Integrated seven area files (234 requirements: CORE 43, SOC 52, ART 20, RPL 28, CMD 26, ERO 30, OPS 35); area TBDs in 5.2; Truth Social and LinkedIn posts moved to Social in 1.4; prose spacing restored |

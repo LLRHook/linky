@@ -194,7 +194,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Bump:** minor
 - **Status:** open
 - **Log:**
-  - 2026-11-24 protocol: move to CI: 1.4, 1.5 (release run on b5f281f).
+  - 2026-11-24 protocol: move to CI: 1.4, 1.5 (release run on aa2eb96).
 
 ### [FEAT-1795575314] Killing tests for reply-thread guards that survive mutation
 - [ ] **Priority:** low

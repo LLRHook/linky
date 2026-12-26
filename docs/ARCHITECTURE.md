@@ -2,7 +2,7 @@
 
 Related: [SRS](SRS.md) · [Data Contracts](DATA_CONTRACTS.md)
 
-Descriptive ADOPT baseline: code at `1a69229`, inspected 2026-11-26. Area requirements and all product-wide CON/NFR definitions are assigned by [SRS §3](SRS.md#3-requirements); this foundation allocates no requirement ids and does not certify current production health.
+Descriptive ADOPT baseline: code at `7a2c0ff`, inspected 2026-11-26. Area requirements and all product-wide CON/NFR definitions are assigned by [SRS §3](SRS.md#3-requirements); this foundation allocates no requirement ids and does not certify current production health.
 
 ## 1. Goals and quality drivers
 | Driver | Source | Architectural response |
@@ -163,7 +163,7 @@ Logical source modules below are not separate processes. The nine `api/` wrapper
 | CMP-112 | [Leetify](../src/services/Leetify.ts) | Recognize Leetify match links, validate the public API's match and lay out one scoreboard card | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | API-065 |
 
 ### 4.1 Stack decision
-Source: stack-detection Stack Profile refreshed at `1a69229`, 2026-11-26 from manifests/lockfile, tsconfigs, Dockerfile, Compose, workflows and source. The cached earlier profile contained stale TypeScript/version/instruction/health facts; the detected source values below take precedence. ADR-001 records the existing choice. Layout: root application plus `api/` regional entries and `workers/truth-social-relay/`. Root runner: npm, no workspaces. Lockfile owns exact package versions; manifest major.minor values follow.
+Source: stack-detection Stack Profile refreshed at `7a2c0ff`, 2026-11-26 from manifests/lockfile, tsconfigs, Dockerfile, Compose, workflows and source. The cached earlier profile contained stale TypeScript/version/instruction/health facts; the detected source values below take precedence. ADR-001 records the existing choice. Layout: root application plus `api/` regional entries and `workers/truth-social-relay/`. Root runner: npm, no workspaces. Lockfile owns exact package versions; manifest major.minor values follow.
 
 | Tier | Path | CMP | Kind | Language | Framework | Build / package manager | Test layers (runner) | Lint / format / type | Data stores | Run shape |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -333,7 +333,7 @@ Consequences: Upstream schema/outage risks remain external.
 ### ADR-005 — Gateway-first confirmation windows
 Status: Accepted (existing implementation, adopted).
 
-Source: docs/delivery-reliability.md; docs/product-roadmap.md; commit a5312b0.
+Source: docs/delivery-reliability.md; docs/product-roadmap.md; commit 9f2a9b0.
 
 Context: Cold media exceeds former four-second waits.
 
@@ -435,8 +435,8 @@ Consequences: Only one comment is visible, chosen from the provider's first page
 
 | Rev | Date | Commit | Mode | Summary |
 |---|---|---|---|---|
-| 1 | 2026-11-26T15:19:42-05:00 | 041cc00854e8 | ADOPT | CMP-001–CMP-108; ADR-001–ADR-010; detected stack, C4/runtime/deployment views |
-| 2 | 2026-11-26T15:47:22-05:00 | 14cea1ed40b9 | ADOPT | Prose spacing restored in three lines; no component or decision change |
+| 1 | 2026-11-26T15:19:42-05:00 | d308d831cd9d | ADOPT | CMP-001–CMP-108; ADR-001–ADR-010; detected stack, C4/runtime/deployment views |
+| 2 | 2026-11-26T15:47:22-05:00 | 4a439b50c191 | ADOPT | Prose spacing restored in three lines; no component or decision change |
 | 3 | 2026-12-22 | FEAT-1797985544 | REVISION | CMP-109 and ADR-011 added; CMP-079 and CMP-083 removed; ADR-009 superseded |
 | 4 | 2026-12-24 | FEAT-1798140947 | REVISION | CMP-110 added |
 | 5 | 2026-12-24 | FEAT-1798161475 | REVISION | CMP-017 only answers old Details buttons; ADR-007 keeps the local history and the archive |

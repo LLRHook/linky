@@ -145,7 +145,7 @@ The current error serializer keeps a bounded set of error names, numeric API/sta
 
 ### Top comment setting and rollback
 
-`/settings replies:true|false` shows or hides the [top comment](../README.md#top-comment) per server; the default is false. The saved key is still `replies`, so servers that had reply threads on now show the top comment. It needs no thread permission. Images older than PR #123 (merge b0fa652) cannot load saved `replies` preferences; restoring one requires a compatible settings backup. Rolling back to an image that still opens reply threads needs Create Public Threads again.
+`/settings replies:true|false` shows or hides the [top comment](../README.md#top-comment) per server; the default is false. The saved key is still `replies`, so servers that had reply threads on now show the top comment. It needs no thread permission. Images older than PR #123 (merge e44058f) cannot load saved `replies` preferences; restoring one requires a compatible settings backup. Rolling back to an image that still opens reply threads needs Create Public Threads again.
 
 ### Cleanup of old reply threads
 

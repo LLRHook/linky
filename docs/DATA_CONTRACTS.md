@@ -2,7 +2,7 @@
 
 Related: [SRS](SRS.md) · [Architecture](ARCHITECTURE.md)
 
-ADOPT baseline `1a69229`, 2026-11-26. v1.0.0 versions this documentation, not an invented on-disk version marker. Native versions are specified separately. No live state/environment values or real resource identities were read.
+ADOPT baseline `7a2c0ff`, 2026-11-26. v1.0.0 versions this documentation, not an invented on-disk version marker. Native versions are specified separately. No live state/environment values or real resource identities were read.
 
 ## 1. Conventions
 Application fields use camelCase; Discord retains native snake_case. Snowflakes are validated decimal strings, never floating-point numbers. Time is integer epoch milliseconds unless a provider explicitly uses ISO8601; report days use UTC. Duration is milliseconds; MiB=1,048,576 bytes. Optional means absent allowed; absent and empty channel scope differ. No money storage exists; localized UI counts do not change stored types. Public source posts do not make operational identity bindings public.
@@ -813,8 +813,8 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 
 | Rev | Date | Commit | Mode | Summary |
 |---|---|---|---|---|
-| 1 | 2026-11-26T15:19:42-05:00 | 041cc00854e8 | ADOPT | ENT-001–ENT-014; API-001–API-034 exposed; API-035–API-060 consumed; EVT-001–EVT-008 |
-| 2 | 2026-11-26T15:47:22-05:00 | 14cea1ed40b9 | ADOPT | Prose spacing restored after commas, semicolons and colons; no contract change |
+| 1 | 2026-11-26T15:19:42-05:00 | d308d831cd9d | ADOPT | ENT-001–ENT-014; API-001–API-034 exposed; API-035–API-060 consumed; EVT-001–EVT-008 |
+| 2 | 2026-11-26T15:47:22-05:00 | 4a439b50c191 | ADOPT | Prose spacing restored after commas, semicolons and colons; no contract change |
 | 3 | 2026-12-22 | FEAT-1797985544 | REVISION | ENT-006 read-only; API-016–019 deprecated; one comment kept from API-037, API-040 and API-048 |
 | 4 | 2026-12-24 | FEAT-1798140947 | REVISION | API-063 added; ENT-001 v1.4.0 (`platforms.qbdimes`) |
 | 5 | 2026-12-24 | FEAT-1798161475 | REVISION | API-013 deprecated; ENT-009 v1.1.0 no longer writes messageId |

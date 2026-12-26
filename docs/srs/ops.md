@@ -1,6 +1,6 @@
 # Operations requirements — Linky
 
-Related: [SRS index](../SRS.md). ADOPT baseline `1a69229`, 2026-11-26.
+Related: [SRS index](../SRS.md). ADOPT baseline `7a2c0ff`, 2026-11-26.
 
 Delivery records source inspection, not fresh execution of CI or production deployment. All shipped requirements are Approved and conservatively Implemented; open tickets are Proposed. Operator-only functions are Should; required shared CI/deploy gates are Must.
 
@@ -596,4 +596,4 @@ Daily review first checks coverage, then the previous daily window and seven-day
 
 | Rev | Date | Commit | Mode | Summary |
 |---|---|---|---|---|
-| 1 | 2026-11-26T15:44:02-05:00 | 63dff025bffe | ADOPT | Initial OPS-FR-001 through OPS-FR-031; OPS-NFR-001 through OPS-NFR-002; OPS-IR-001; OPS-CON-001 |
+| 1 | 2026-11-26T15:44:02-05:00 | f1b9689364a5 | ADOPT | Initial OPS-FR-001 through OPS-FR-031; OPS-NFR-001 through OPS-NFR-002; OPS-IR-001; OPS-CON-001 |

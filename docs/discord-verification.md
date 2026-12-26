@@ -52,7 +52,7 @@ As of 30 November 2026, the public policy matched the stored-data contracts in `
 - The optional `/prompt` coding-request integration (ENT-014, [Discord coding requests](discord-prompt.md)) was not mentioned. It is off by default and limited to operator-approved servers. The missing disclosure was that, if any server is approved on the hosted bot, the request text becomes public GitHub input processed by OpenAI, and `prompt-jobs.json` keeps server and requester IDs for 14 days after completion.
 - The saved-settings list omitted the Erome channel preference (`eromeChannels`).
 
-**Resolution (2026-12-03):** All three omissions were fixed in [linky-web PR 70](https://github.com/LLRHook/linky-web/pull/70) (`0b30af1`) and verified live on 2026-12-01. BUG-1796076300 was migrated to `CHANGELOG.md` under `v1.1.1` during the 2026-12-03 V&V (`04bad45`). The audit above is historical; none of these three omissions remains open. This policy resolution does not indicate that Discord verification has been submitted; FEAT-1796076300 remains open.
+**Resolution (2026-12-03):** All three omissions were fixed in [linky-web PR 70](https://github.com/LLRHook/linky-web/pull/70) (`0b30af1`) and verified live on 2026-12-01. BUG-1796076300 was migrated to `CHANGELOG.md` under `v1.1.1` during the 2026-12-03 V&V (`7be293e`). The audit above is historical; none of these three omissions remains open. This policy resolution does not indicate that Discord verification has been submitted; FEAT-1796076300 remains open.
 
 ## After verification
 

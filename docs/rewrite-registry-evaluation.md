@@ -73,7 +73,7 @@ Reply-only experiment; keep source retention unconditional for custom routes.
 ## Reproduce
 
 The harness, `tests/rewrite-registry-evaluation.test.ts`, was removed from the suite on
-December 22, 2026 because it covers no shipped code. To rerun it, check out `c5232f5`.
+December 22, 2026 because it covers no shipped code. To rerun it, check out `3ed48a4`.
 
 The test-local harness covers both exact pairs, built-in conflict attempts,
 malformed/unsafe authorities, path injection, query/data leakage, output identity

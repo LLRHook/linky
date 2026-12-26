@@ -1,6 +1,6 @@
 # Erome requirements — Linky
 
-Related: [SRS index](../SRS.md). ADOPT baseline `1a69229`, 2026-11-26.
+Related: [SRS index](../SRS.md). ADOPT baseline `7a2c0ff`, 2026-11-26.
 
 Erome is self-host only; public hosted-bot enablement is outside this area. See docs/srs/commands.md for settings and command UI; see docs/srs/core.md for automatic/manual eligibility, Replace/Reply, ownership, shared confirmation/reconciliation, Retry, source preservation, deletion failure, media-job fairness, progress and product-wide security/privacy constraints. This file defines only Erome-specific admission, preparation, album controls and media hosting. Hosted below means an original served by the optional media store, not activation on the public bot.
 
@@ -546,4 +546,4 @@ Verification targets: tests/erome-album.test.ts, tests/erome-availability.test.t
 
 | Rev | Date | Commit | Mode | Summary |
 |---|---|---|---|---|
-| 1 | 2026-11-26T15:39:30-05:00 | 0b6589df05d0 | ADOPT | ERO-FR-001 through ERO-FR-022; ERO-NFR-001 through ERO-NFR-003; ERO-IR-001 through ERO-IR-004; ERO-CON-001 |
+| 1 | 2026-11-26T15:39:30-05:00 | e71490c1697d | ADOPT | ERO-FR-001 through ERO-FR-022; ERO-NFR-001 through ERO-NFR-003; ERO-IR-001 through ERO-IR-004; ERO-CON-001 |

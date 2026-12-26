@@ -57,7 +57,7 @@ cleanup as successful while inaccessible.
 
 The December 7, 2026 evaluation used a self-contained deterministic in-memory
 model (`tests/approved-bot-feeds-evaluation.test.ts`, removed from the suite on
-December 22 because it covers no shipped code; the last copy is at `c5232f5`) using the existing strict HTTPS parser, social URL recognition
+December 22 because it covers no shipped code; the last copy is at `3ed48a4`) using the existing strict HTTPS parser, social URL recognition
 and built-in rewriter. It generates no Discord calls or network traffic. Two
 positive fixtures cover the exact external bot and exact webhook; negatives
 cover sender/channel spoofing, own-app webhooks, anonymous feeds, duplicates,

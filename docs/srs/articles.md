@@ -1,6 +1,6 @@
 # Articles requirements — Linky
 
-Related: [SRS index](../SRS.md). ADOPT baseline `1a69229`, 2026-11-26.
+Related: [SRS index](../SRS.md). ADOPT baseline `7a2c0ff`, 2026-11-26.
 
 This area owns public articles, PDF documents, MyAnimeList catalogue entries and the Telegraph fallbacks. See docs/srs/social.md for Truth Social, LinkedIn posts and their uploaded-media panels; see docs/srs/replies.md for comments. See docs/srs/commands.md for settings/manual command surfaces and docs/srs/core.md for eligibility, source ownership, confirmation, mention policy and shared privacy/security constraints. The public-page transport below is the scoped fixed-host exception discussed in TBD-S0-001. No API key is required for this area; an explicit operator platform list must include articles, while its setting gates articles/PDF/MyAnimeList together. The article addition to FEAT-1790270880 is part of the cross-platform operator evidence workflow: see docs/srs/ops.md. The hot-path benchmark and command refactoring backlog likewise belong to core/ops/commands, without duplicate requirements here.
 
@@ -380,5 +380,5 @@ The Telegraph fallback is a labelled news-index or URL-derived card, not evidenc
 
 | Rev | Date | Commit | Mode | Summary |
 |---|---|---|---|---|
-| 1 | 2026-11-26T15:36:20-05:00 | 59a2e7d6f4ec | ADOPT | ART-FR-001 through ART-FR-015; ART-NFR-001 through ART-NFR-002; ART-IR-001 through ART-IR-002; ART-CON-001 |
-| 2 | 2026-11-26T15:40:08-05:00 | f445e07fdd9b | ADOPT | Unicode separators lost in the rev 1 content commit restored, and trailing whitespace trimmed; no requirement change |
+| 1 | 2026-11-26T15:36:20-05:00 | 1e31f3615c9c | ADOPT | ART-FR-001 through ART-FR-015; ART-NFR-001 through ART-NFR-002; ART-IR-001 through ART-IR-002; ART-CON-001 |
+| 2 | 2026-11-26T15:40:08-05:00 | a71774b33b88 | ADOPT | Unicode separators lost in the rev 1 content commit restored, and trailing whitespace trimmed; no requirement change |

@@ -36,7 +36,7 @@ Copied source attachments, mixed previews and the other explicit fallbacks above
 
 ## Image cards already contain their images
 
-These paths were already correct on baseline `b803f79`. Their image presentation remains unchanged; no new layout was needed. Images are embed images (or, for Erome above, gallery items), rather than loose uploads beside card text. A Truth Social image/avatar upload is referenced from its embed and omitted when it cannot be used.
+These paths were already correct on baseline `c1a91d5`. Their image presentation remains unchanged; no new layout was needed. Images are embed images (or, for Erome above, gallery items), rather than loose uploads beside card text. A Truth Social image/avatar upload is referenced from its embed and omitted when it cannot be used.
 
 | Card family | File and line evidence | Named passing test |
 | --- | --- | --- |

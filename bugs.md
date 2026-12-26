@@ -12,7 +12,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Expected:** Every fixture names a post that is still up, so a nonzero exit means a provider problem.
 - **Req:** none (verification fixture)
 - **Depends on:** none
-- **Repro / Notes:** Run VERIFICATION.md step 3.13. Failed the same way in the v1.2.1 run on 2026-12-21 and again on 2026-12-24 at 47eb9bb. Replace the URL with a stable Reddit image post and re-run the check from the bot network.
+- **Repro / Notes:** Run VERIFICATION.md step 3.13. Failed the same way in the v1.2.1 run on 2026-12-21 and again on 2026-12-24 at a4b6e06. Replace the URL with a stable Reddit image post and re-run the check from the bot network.
 - **Found by:** protocol
 - **Bump:** patch
 - **Status:** fixed-pending-migration

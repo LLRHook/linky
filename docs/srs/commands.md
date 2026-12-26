@@ -2,7 +2,7 @@
 
 Related: [SRS index](../SRS.md) · [Data Contracts](../DATA_CONTRACTS.md) · [Architecture](../ARCHITECTURE.md).
 
-ADOPT baseline `1a69229`, 2026-11-26. Implemented means inspected code, not a new test execution or playback guarantee. Acceptance scenarios below are derived from cited behavior and await owner confirmation through the grouped area TBD returned to the index owner. Existing sources remain unchanged.
+ADOPT baseline `7a2c0ff`, 2026-11-26. Implemented means inspected code, not a new test execution or playback guarantee. Acceptance scenarios below are derived from cited behavior and await owner confirmation through the grouped area TBD returned to the index owner. Existing sources remain unchanged.
 
 ## 3.1 Functions
 
@@ -430,5 +430,5 @@ Preview execution and control behavior are in docs/srs/core.md, docs/srs/social.
 
 | Rev | Date | Commit | Mode | Summary |
 |---|---|---|---|---|
-| 1 | 2026-11-26T15:33:20-05:00 | f57d7502cac5 | ADOPT | Initial CMD-FR-001–024, CMD-IR-001–002 |
+| 1 | 2026-11-26T15:33:20-05:00 | 366030e9b0cd | ADOPT | Initial CMD-FR-001–024, CMD-IR-001–002 |
 | 2 | 2026-12-24 | FEAT-1798140947 | REVISION | CMD-FR-009 names the pixiv and qbdimes switches |

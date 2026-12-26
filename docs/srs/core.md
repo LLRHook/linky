@@ -2,7 +2,7 @@
 
 Related: [SRS index](../SRS.md) · [Data Contracts](../DATA_CONTRACTS.md) · [Architecture](../ARCHITECTURE.md).
 
-ADOPT baseline `1a69229`, 2026-11-26. Implemented means inspected code, not a new test execution or playback guarantee. Acceptance scenarios below are derived from cited behavior and await owner confirmation through the grouped area TBD returned to the index owner. Existing sources remain unchanged.
+ADOPT baseline `7a2c0ff`, 2026-11-26. Implemented means inspected code, not a new test execution or playback guarantee. Acceptance scenarios below are derived from cited behavior and await owner confirmation through the grouped area TBD returned to the index owner. Existing sources remain unchanged.
 
 ## 3.1 Functions
 
@@ -677,6 +677,6 @@ Platform eligibility and media selection are in docs/srs/social.md; public retri
 
 | Rev | Date | Commit | Mode | Summary |
 |---|---|---|---|---|
-| 1 | 2026-11-26T15:33:08-05:00 | 0329a493616f | ADOPT | Initial CORE-FR-001–030, CORE-NFR-001–007, CORE-IR-001, CORE-CON-001–005 |
+| 1 | 2026-11-26T15:33:08-05:00 | 4399dc435858 | ADOPT | Initial CORE-FR-001–030, CORE-NFR-001–007, CORE-IR-001, CORE-CON-001–005 |
 | 2 | 2026-12-24 | FEAT-1798161475 | REVISION | CORE-FR-015 and CORE-FR-016 Deprecated with the Details button; CORE-NFR-005 covers the local history only |
 | 3 | 2026-12-25 | FEAT-1798241015 | REVISION | CORE-FR-014 adds the copy control |

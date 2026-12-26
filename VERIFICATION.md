@@ -1,6 +1,6 @@
 # Linky — End-to-End Verification & Validation Protocol
 
-Last verified: 2026-12-24 — SHA 47eb9bb — see `CHANGELOG.md / Verified`
+Last verified: 2026-12-24 — SHA a4b6e06 — see `CHANGELOG.md / Verified`
 
 This document is the canonical checklist for taking Linky from "compiles" to
 "ship-ready". Run it before any release, after any large refactor, and any
@@ -99,7 +99,7 @@ A failure in 1.0–1.3 is a hard block.
 ## Stage 2 — Automated builds & tests
 
 Run `local-gate` as the run kind says (`/protocol-v-and-v` §3.0a). Each suite runs once;
-counts come from that run. Baseline (2026-12-24, SHA 47eb9bb, Node 24.15.0 on the host;
+counts come from that run. Baseline (2026-12-24, SHA a4b6e06, Node 24.15.0 on the host;
 rows overwritten by each run with fresh counts):
 
 | Layer | Tier | Runner | Count | Command | CI job | Needs stack | Mem (low-mem) |

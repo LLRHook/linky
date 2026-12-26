@@ -1,6 +1,6 @@
 # Replies requirements — Linky
 
-Related: [SRS index](../SRS.md). ADOPT baseline `1a69229`, 2026-11-26.
+Related: [SRS index](../SRS.md). ADOPT baseline `7a2c0ff`, 2026-11-26.
 
 Reply threads were replaced by one top comment inside the post (FEAT-1797985544); requirements about creating threads are Deprecated and keep their text for history.
 
@@ -598,7 +598,7 @@ Setup/settings, permission diagnostics and invite changes are owned by docs/srs/
 
 | Rev | Date | Commit | Mode | Summary |
 |---|---|---|---|---|
-| 1 | 2026-11-26T15:42:58-05:00 | 6d2131b09cd6 | ADOPT | Initial RPL-FR-001 through RPL-FR-023; RPL-NFR-001 through RPL-NFR-004; RPL-IR-001 |
+| 1 | 2026-11-26T15:42:58-05:00 | c2f0686a2c66 | ADOPT | Initial RPL-FR-001 through RPL-FR-023; RPL-NFR-001 through RPL-NFR-004; RPL-IR-001 |
 | 2 | 2026-12-22 | FEAT-1797985544 | REVISION | Top comment replaces reply threads: RPL-FR-024 through RPL-FR-028 added; thread-creation requirements Deprecated |
 | 3 | 2026-12-24 | BUG-1798145277 | REVISION | RPL-FR-024 places the comment after the post |
 | 4 | 2026-12-24 | FEAT-1798159062 | REVISION | RPL-FR-024 divides the comment from an X or Bluesky post |
