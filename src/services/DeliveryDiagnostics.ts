@@ -18,18 +18,20 @@ export interface DeliveryRequest {
   guildId?: string;
   mode: 'automatic' | 'manual';
   platform: DeliveryPlatform;
+  /** The message whose links are delivered; absent for commands. */
+  messageId?: string;
 }
 export interface DeliveryStageRecord { stage: DeliveryStage; durationMs: number; outcome: StageOutcome; itemIndex?: number }
 export interface DeliveryRecord extends DeliveryRequest {
   id: string;
   startedAt: number;
-  messageId?: string;
   path?: DeliveryPath;
   cache?: 'hit' | 'miss';
   outcome?: DeliveryOutcome;
   durationMs?: number;
   stages: DeliveryStageRecord[];
 }
+export type ReportedAttempt = Omit<ArchivedDelivery, 'outcome'> & { outcome: DeliveryOutcome | 'unfinished' };
 export interface DeliveryDiagnosticsOptions {
   path: string;
   archive?: { record(value: unknown): boolean };
@@ -111,6 +113,7 @@ export class DeliveryDiagnostics {
     const record: DeliveryRecord | undefined = validRequest(request) ? {
       id, requesterId: request.requesterId, channelId: request.channelId, guildId: request.guildId,
       mode: request.mode, platform: request.platform, startedAt: this.wallNow(), stages: [],
+      ...(request.messageId && LEGACY_SNOWFLAKE.test(request.messageId) ? { messageId: request.messageId } : {}),
     } : undefined;
     const changed = (scheduleFlush = true) => {
       if (!this.records.has(id)) return;
@@ -168,11 +171,19 @@ export class DeliveryDiagnostics {
     this.changed();
   }
 
-  /** Finished attempts one person's message caused, without identities. An attempt starts within moments of its message. */
-  attemptsFor(requesterId: string, channelId: string, sentAt: number): ArchivedDelivery[] {
-    return [...this.records.values()].filter(record => record.requesterId === requesterId && record.channelId === channelId &&
-      record.startedAt >= sentAt - 10_000 && record.startedAt <= sentAt + 120_000)
-      .map(archiveDelivery).filter(attempt => attempt !== undefined).slice(-5);
+  /**
+   * What happened to one message, without identities: its latest attempts, or for a command, which names no message,
+   * that person's attempt in the channel closest to when Linky's answer appeared.
+   */
+  attemptsFor(messageId: string, requesterId: string, channelId: string, sentAt: number): ReportedAttempt[] {
+    const records = [...this.records.values()], own = records.filter(record => record.messageId === messageId).slice(-5);
+    const away = (record: DeliveryRecord) => Math.abs(record.startedAt - sentAt);
+    const found = own.length ? own : records.filter(record => !record.messageId && record.requesterId === requesterId &&
+      record.channelId === channelId && away(record) <= 60_000).sort((a, b) => away(a) - away(b)).slice(0, 1);
+    return found.flatMap(record => {
+      const attempt = archiveDelivery({ ...record, outcome: record.outcome ?? 'interrupted' });
+      return attempt ? [{ ...attempt, outcome: record.outcome ?? 'unfinished' }] : [];
+    });
   }
 
   async flush(): Promise<boolean> {

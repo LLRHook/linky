@@ -121,8 +121,8 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   // A preview's attempt belongs to the person who shared the link, found through its saved source or its /fix command.
   const reportForms = new ReportForms(reports, { attempts: message => {
     const record = registry?.findByReplacement(message.id);
-    return diagnostics.attemptsFor(record?.authorId ?? message.interactionMetadata?.user.id ?? message.author.id, message.channelId,
-      SnowflakeUtil.timestampFrom(record?.sourceId ?? message.id));
+    return diagnostics.attemptsFor(record?.sourceId ?? message.id, record?.authorId ?? message.interactionMetadata?.user.id ?? message.author.id,
+      message.channelId, SnowflakeUtil.timestampFrom(record?.sourceId ?? message.id));
   } });
   const scheduler = createEromeWorkScheduler({ observe: event => {
     if (event.kind === 'finished' || event.kind === 'rejected' || event.kind === 'quarantined')

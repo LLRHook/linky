@@ -354,7 +354,7 @@ The system shall let any user report a message or a general problem and keep a b
 - Delivery: Implemented (source: `src/commands/report.ts`, `src/services/ReportStore.ts`)
 - UI: Discord — Apps → Report to Linky, /report, private message with two choices, optional details form
 - Acceptance:
-  - Given any server or DM, when a message or problem is reported, then only the reporter sees two choices, didn't work or looks wrong, and what is sent. Given a choice on a message, then a report is saved at once with a copy of the message, without its author, and the delivery attempts that message caused. Given a saved report or /report, then a form takes a description, link, device and up to three PNG, JPEG or WebP screenshots of 8 MiB. Given a post with an open report, then the new note joins it. Given five reports in a day by one person or 200 open reports, then no new report is saved. Given a report or screenshot older than 30 days, then it is deleted.
+  - Given any server or DM, when a message or problem is reported, then only the reporter sees two choices, didn't work or looks wrong, and what is sent. Given a choice on a message, then a report is saved at once with a copy of the message and the delivery attempts it caused; the copy leaves out the author, except the credit on Linky's own cards. Given a saved report or /report, then a form takes a description, link, device and up to three PNG, JPEG or WebP screenshots of 8 MiB. Given a post with an open report, then the new note joins it. Given five reports in a day by one person or 200 open reports, then no new report is saved. Given a report or screenshot older than 30 days, then it is deleted.
 - Traces: ENT-016, API-068, API-069, CMP-114, CMP-116
 
 ### CMD-FR-026 — Server Leetify key

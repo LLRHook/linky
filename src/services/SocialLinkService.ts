@@ -198,7 +198,7 @@ export function createLinkRepostHandler(
         if (!enabled()) return;
       }
       const platform = deliveryPlatform(inputContent);
-      const beginDelivery = () => cleanupDelivery = createDeliveryAttempt({ requesterId: message.author.id, channelId, guildId: message.guildId,
+      const beginDelivery = () => cleanupDelivery = createDeliveryAttempt({ requesterId: message.author.id, channelId, guildId: message.guildId, messageId: message.id,
         mode: 'automatic', platform }, diagnostics, event => progress?.update(event), signal);
       // A share token alone is not yet a delivery: resolution may leave it unsupported.
       const pendingDelivery = immediateWork ? beginDelivery() : undefined;

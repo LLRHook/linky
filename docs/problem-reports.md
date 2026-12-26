@@ -13,9 +13,9 @@ For a problem without a message, use `/report`. It asks the same question, then 
 | Field | Kept |
 | --- | --- |
 | Kind | Didn't work, or looks wrong |
-| The reported message | A copy of its text, cards and attachment names, without its author |
+| The reported message | A copy of its text, cards, forwarded content and attachment names. Its author is left out, but Linky's own cards name who shared the link |
 | Links | Up to five from the message |
-| What Linky did | The delivery attempts that message caused: platform, stages, outcome and timing. Empty when Linky never tried |
+| What Linky did | The delivery attempts that message caused: platform, stages, outcome and timing. `unfinished` means it was still running. The delivery log keeps seven days, so an empty list means Linky never tried or the message is older |
 | Details | Only what the reporter adds in the form |
 | Server, channel, message and reporter IDs, time and Linky version | Yes |
 

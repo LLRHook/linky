@@ -6,7 +6,7 @@ import { after, test } from 'node:test';
 import { crc32 } from 'node:zlib';
 import { ComponentType, type ButtonInteraction, type ChatInputCommandInteraction, type MessageContextMenuCommandInteraction, type ModalSubmitInteraction } from 'discord.js';
 import { ReportForms, type ReportOptions } from '../src/commands/report';
-import type { ArchivedDelivery } from '../src/services/DeliveryArchive';
+import type { ReportedAttempt } from '../src/services/DeliveryDiagnostics';
 import { ReportStore, type Report, type ReportDetails } from '../src/services/ReportStore';
 import { buttonInteraction, commandInteraction, TEST_BOT_ID, TEST_USER_ID, type InteractionEvent } from './support/discord';
 
@@ -23,7 +23,7 @@ const handle = (directory: string) => { const [name] = readdirSync(join(director
 test('a second report of an open post joins it; a handled post can be reported again', async () => {
   const { directory, store } = setup();
   assert.equal((await store.add(details('10'), 'a', 'broken')).outcome, 'saved');
-  assert.deepEqual(await store.add(details('10'), 'b', 'looks-wrong'), { outcome: 'saved', reference: { reportId: files(directory)[0].id, note: 1 } });
+  assert.deepEqual(await store.add(details('10'), 'b', 'looks-wrong'), { outcome: 'saved', reference: { reportId: files(directory)[0].id, note: 1 }, images: 0 });
   assert.deepEqual(files(directory)[0].notes.map(note => [note.reporterId, note.kind]), [['a', 'broken'], ['b', 'looks-wrong']]);
   handle(directory);
   assert.equal((await store.add(details('10'), 'c', 'broken')).outcome, 'saved');
@@ -63,12 +63,12 @@ test('two hundred open reports and ten notes are the limits; reports and screens
 });
 
 function message(fromLinky: boolean, text = 'look at https://example.com/a?b=1 ') {
-  return { id: '555555555555555555', author: { id: fromLinky ? TEST_BOT_ID : TEST_USER_ID }, content: fromLinky ? '' : text,
+  return { id: '555555555555555555', type: 0, author: { id: fromLinky ? TEST_BOT_ID : TEST_USER_ID }, content: fromLinky ? '' : text,
     attachments: new Map([['1', { name: 'clip.mp4', contentType: 'video/mp4', size: 5 }]]),
     embeds: fromLinky ? [{ toJSON: () => ({ title: 'Card title', url: 'https://example.com/card' }) }] : [],
     components: fromLinky ? [{ toJSON: () => ({ type: ComponentType.ActionRow, components: [{ type: ComponentType.Button, label: 'Original post', url: 'https://example.com/original' }] }) }] : [] };
 }
-const attempt = { id: 'x', startedAt: START, platform: 'x', mode: 'automatic', outcome: 'unavailable', stages: [] } satisfies ArchivedDelivery;
+const attempt = { id: 'x', startedAt: START, platform: 'x', mode: 'automatic', outcome: 'unavailable', stages: [] } satisfies ReportedAttempt;
 
 /** Drives the private message, its buttons and the form the way Discord does. */
 function reporter(target?: ReturnType<typeof message>, options: ReportOptions = {}) {
@@ -107,6 +107,23 @@ test('one tap saves a copy of the message and what the delivery log holds', asyn
   }
 });
 
+test('a forwarded message keeps its words and links', async () => {
+  const report = reporter({ ...message(false, ''), messageSnapshots: new Map([['1', message(false)]]) } as ReturnType<typeof message>);
+  await report.start(); await report.press(report.buttons()[0]);
+  const [saved] = files(report.directory);
+  assert.deepEqual(saved.links, ['https://example.com/a?b=1']);
+  assert.equal(saved.message!.forwarded![0].content, 'look at https://example.com/a?b=1 ');
+});
+
+test('the delivery log is read when the report is sent, and a later report refreshes it', async () => {
+  const outcomes: ReportedAttempt['outcome'][] = ['unfinished', 'timeout'];
+  const report = reporter(message(true), { attempts: () => [{ ...attempt, outcome: outcomes.shift()! }] });
+  for (const expected of ['unfinished', 'timeout']) {
+    await report.start(); await report.press(report.buttons()[0]);
+    assert.equal(files(report.directory)[0].attempts![0].outcome, expected);
+  }
+});
+
 test('an oversized message is kept as bounded text', async () => {
   const report = reporter(message(false, 'x'.repeat(25_000)));
   await report.start(); await report.press(report.buttons()[0]);
@@ -114,7 +131,7 @@ test('an oversized message is kept as bounded text', async () => {
   assert.equal(copy.cut, true); assert.equal(copy.content.length, 8_000);
 });
 
-const upload = (overrides = {}) => ({ url: 'https://cdn.discordapp.com/ephemeral-attachments/1/2/a.png', contentType: 'image/png', size: PNG.length, ...overrides });
+const upload = (overrides = {}) => ({ url: 'https://cdn.discordapp.com/ephemeral-attachments/1/2/a.png', size: PNG.length, ...overrides });
 
 test('details join the report already sent; only real images from Discord are kept', async () => {
   const asked: string[] = [];
@@ -147,16 +164,27 @@ test('screenshots stop at the storage limit, and the report is still saved', asy
   const old = join(images, `${START.toString(36)}-aaaaaa-0-0.png`);
   writeFileSync(old, ''); truncateSync(old, 200 * 1024 * 1024 - PNG.length);
   const extra = { images: [{ bytes: PNG, extension: 'png' as const }, { bytes: PNG, extension: 'png' as const }] };
-  await store.add(details('1'), 'a', 'broken', extra);
+  const result = await store.add(details('1'), 'a', 'broken', extra);
+  assert.equal(result.outcome === 'saved' && result.images, 1);
   assert.equal(files(directory)[0].notes[0].images!.length, 1);
 });
 
 test('an image larger than its declared size, or of another type, is not kept', async () => {
-  const report = reporter(message(true), { fetch: (async () => new Response(new Uint8Array(paddedPng(8 * 1024 * 1024)))) as typeof fetch });
+  const report = reporter(message(true), { fetch: (async (url: string) => new Response(url.endsWith('.gif') ? 'GIF89a' : new Uint8Array(paddedPng(8 * 1024 * 1024)))) as typeof fetch });
   await report.start(); await report.press(report.buttons()[0]); await report.press(report.buttons()[0]);
-  await report.submit({ images: [upload(), upload({ contentType: 'image/gif' }), upload({ size: 9 * 1024 * 1024 })] });
+  await report.submit({ images: [upload(), upload({ url: 'https://cdn.discordapp.com/a.gif' }), upload({ size: 9 * 1024 * 1024 })] });
   assert.match(report.text(), /could not be saved/);
   assert.equal(existsSync(join(report.directory, 'images')), false);
+});
+
+test('opening the form gives a fresh 15 minutes', async () => {
+  const report = reporter(message(true));
+  await report.start(); await report.press(report.buttons()[0]);
+  report.clock.now += 14 * 60_000;
+  await report.press(report.buttons()[0]);
+  report.clock.now += 14 * 60_000;
+  await report.submit({ text: 'slow typist' });
+  assert.equal(files(report.directory)[0].notes[0].text, 'slow typist');
 });
 
 test('details for a report handled meanwhile are refused plainly', async () => {

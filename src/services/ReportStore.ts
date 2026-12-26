@@ -2,15 +2,16 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readdir, readFile, stat, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { atomicWrite } from './AtomicWrite';
-import type { ArchivedDelivery } from './DeliveryArchive';
+import type { ReportedAttempt } from './DeliveryDiagnostics';
 
 export const REPORT_RETENTION_DAYS = 30;
 const DAY = 86_400_000, MAX_OPEN = 200, PER_PERSON_A_DAY = 5, MAX_NOTES = 10, MAX_IMAGE_BYTES = 200 * 1024 * 1024;
 const FILE = /^[a-z0-9]+-[a-f0-9]{6}\.json$/, IMAGE = /^[a-z0-9]+-[a-f0-9]{6}-\d+-\d+\.(?:png|jpg|webp)$/;
 
 export type ReportKind = 'broken' | 'looks-wrong';
-/** A copy of the reported message as Discord sent it, without its author. */
-export interface MessageCopy { content: string; embeds: unknown[]; components: unknown[]; attachments: { name: string; type: string | null; size: number }[]; cut?: true }
+interface MessageParts { content: string; embeds: unknown[]; components: unknown[]; attachments: { name: string; type: string | null; size: number }[] }
+/** A copy of the reported message as Discord sent it. Its author is left out; Linky's own cards still name who shared the link. */
+export interface MessageCopy extends MessageParts { type: number; forwarded?: MessageParts[]; cut?: true }
 /** What is known about the reported message, before the store adds an ID and time. */
 export interface ReportDetails {
   guildId: string | null; channelId: string | null;
@@ -20,7 +21,7 @@ export interface ReportDetails {
   links: string[];
   message?: MessageCopy;
   /** What Linky's delivery log holds for this message; empty when it never tried. */
-  attempts?: ArchivedDelivery[];
+  attempts?: ReportedAttempt[];
   version: string;
 }
 /** The optional form. */
@@ -30,7 +31,7 @@ export interface ReportNote { at: string; reporterId: string; kind: ReportKind; 
 export interface Report extends ReportDetails { id: string; createdAt: string; notes: ReportNote[] }
 /** Names one person's note, so the form can add to it. */
 export interface NoteReference { reportId: string; note: number }
-export type ReportResult = { outcome: 'saved'; reference: NoteReference } | { outcome: 'person-limit' | 'full' };
+export type ReportResult = { outcome: 'saved'; reference: NoteReference; images: number } | { outcome: 'person-limit' | 'full' };
 
 /**
  * One file per report: open ones in `open`, and the operator moves handled ones to `done`. Separate files let the
@@ -52,20 +53,24 @@ export class ReportStore {
       if (same ? same.notes.length >= MAX_NOTES : open.length >= MAX_OPEN) return { outcome: 'full' };
       const report: Report = same ?? { id: `${this.now().toString(36)}-${randomBytes(3).toString('hex')}`, createdAt: at, ...details, notes: [] };
       const reference = { reportId: report.id, note: report.notes.length };
-      report.notes.push({ at, reporterId, kind, ...await this.extra(reference, extra) });
+      const note: ReportNote = { at, reporterId, kind, ...await this.extra(reference, extra) };
+      report.notes.push(note);
+      if (details.attempts) report.attempts = details.attempts;
       await this.save(report);
-      return { outcome: 'saved', reference };
+      return { outcome: 'saved', reference, images: note.images?.length ?? 0 };
     });
   }
 
-  /** Add the form's answers to a note already sent. False when the operator has handled the report meanwhile. */
-  describe(reference: NoteReference, extra: ReportExtra): Promise<boolean> {
+  /** Add the form's answers to a note already sent. Undefined when the operator has handled the report meanwhile. */
+  describe(reference: NoteReference, extra: ReportExtra): Promise<{ images: number } | undefined> {
     return this.queue(async () => {
+      // Screenshots are slow to write, so the report is read after them.
+      const answers = await this.extra(reference, extra);
       const report = (await this.read('open')).find(({ id }) => id === reference.reportId), note = report?.notes[reference.note];
-      if (!report || !note) return false;
-      Object.assign(note, await this.extra(reference, extra));
+      if (!report || !note) return;
+      Object.assign(note, answers);
       await this.save(report);
-      return true;
+      return { images: answers.images?.length ?? 0 };
     });
   }
 

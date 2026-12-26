@@ -158,7 +158,7 @@ Relationships: Shares validated parent/message identity with ENT-004 and indepen
 
 Invariants: File presence does not grant current Discord access; only the owner validates/serializes this state.
 
-### ENT-009 — Private diagnostics (v1.1.0)
+### ENT-009 — Private diagnostics (v1.2.0)
 System of record: CMP-018 ([source](../src/services/DeliveryDiagnostics.ts)). File: `delivery-diagnostics.json`. Retention: 7 days; periodic/on-access prune; oldest capacity eviction.
 
 | Field | Type | Required | Constraints | Classification | Description |
@@ -167,7 +167,7 @@ System of record: CMP-018 ([source](../src/services/DeliveryDiagnostics.ts)). Fi
 | attempts | object[] | yes | Bounded attempt array | PII / internal | Owner parser field |
 | attempts[].id | UUIDv4 | yes | Attempt correlation | PII / internal | Owner parser field |
 | requesterId, channelId | snowflake | yes | Request context | PII / internal | Owner parser field |
-| guildId, messageId | snowflake | no | Optional context; messageId only in records of earlier versions | PII / internal | Owner parser field |
+| guildId, messageId | snowflake | no | Optional context; messageId is the source of an automatic delivery | PII / internal | Owner parser field |
 | mode, platform | enum | yes | Finite catalogs | PII / internal | Owner parser field |
 | startedAt | integer | yes | Epoch ms | PII / internal | Owner parser field |
 | path, cache, outcome, durationMs | enum/number | no | Finite catalogs and0..one-day duration | PII / internal | Owner parser field |
@@ -303,8 +303,8 @@ System of record: CMP-114 ([source](../src/services/ReportStore.ts)). Files: `re
 | id, createdAt, version | string | yes | Generated ID, ISO time, Linky version | internal | Report identity |
 | guildId, channelId, messageId | snowflake | no | Discord interaction | PII / internal | Where the problem was |
 | links | string[] | yes | 5 links of 512 characters | User content | Links in the message |
-| message | object | no | content, embeds, components and attachment names; no author; over 20,000 characters only text of 8,000 and `cut` | User content | Copy of the reported message |
-| attempts | object[] | no | Up to 5 archive records, without identities | internal | What the delivery log holds for the message |
+| message | object | no | type, content, embeds, components, attachment names and forwarded parts; no author, except the credit on Linky's own cards; over 20,000 characters only text of 8,000 and `cut` | User content | Copy of the reported message |
+| attempts | object[] | no | Up to 5 archive records without identities; outcome can be `unfinished` | internal | What the delivery log holds for the message |
 | notes | object[] | yes | Up to 10: at, reporterId, kind (`broken`, `looks-wrong`); optional text of 1,000, link of 512, device, 3 image names | PII / user content | Untrusted descriptions |
 
 Serialized shape: One object per file; at most 200 open.
@@ -895,4 +895,4 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | 7 | 2026-12-26 | FEAT-1798267048 | REVISION | API-065 added |
 | 8 | 2026-12-26 | BUG-1798319941 | REVISION | API-066 added |
 | 9 | 2026-12-26 | FEAT-1798320753, FEAT-1798320754 | REVISION | ENT-015–ENT-016 and API-067–API-070 added |
-| 10 | 2026-12-26 | FEAT-1798323120 | REVISION | ENT-016, API-068 and API-069 v2: message copy, attempts, kinds, screenshots |
+| 10 | 2026-12-26 | FEAT-1798323120 | REVISION | ENT-016, API-068 and API-069 v2: message copy, attempts, kinds, screenshots; ENT-009 v1.2.0 writes messageId for automatic deliveries |

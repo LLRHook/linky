@@ -290,16 +290,27 @@ test('intermediate stage updates coalesce without extra disk writes while finish
   assert.equal(attempts[1].outcome, 'confirmed');
 });
 
-test('a message finds only its own finished attempts, without identities', async t => {
+test('a message finds its own attempts however late, unfinished ones included, and never another message', async t => {
   let now = 1_000_000;
-  const diagnostics = createDiagnostics({ path: await fixture(t), wallNow: () => now }), sentAt = now;
-  const run = (at: number, overrides: Partial<DeliveryRequest> = {}) => { now = sentAt + at; const trace = diagnostics.begin({ ...request, ...overrides }); trace.finish('unavailable'); return trace.id; };
-  run(-10_001);
-  const first = run(-10_000);
-  run(0, { requesterId: '100000000000000009' }); run(0, { channelId: '100000000000000009' }); diagnostics.begin(request);
-  const last = run(120_000);
-  run(120_001);
-  const found = diagnostics.attemptsFor(request.requesterId, request.channelId, sentAt);
-  assert.deepEqual(found.map(attempt => [attempt.id, attempt.outcome]), [[first, 'unavailable'], [last, 'unavailable']]);
-  assert(!JSON.stringify(found).includes(request.requesterId));
+  const path = await fixture(t), diagnostics = createDiagnostics({ path, wallNow: () => now });
+  const MESSAGE = '100000000000000005', find = (id = MESSAGE) => diagnostics.attemptsFor(id, request.requesterId, request.channelId, 1_000_000);
+  for (let index = 0; index < 6; index++) diagnostics.begin({ ...request, messageId: `10000000000000001${index}` }).finish('confirmed');
+  assert.deepEqual(find(), [], 'an automatic attempt for another message is not a guess');
+  diagnostics.begin({ ...request, messageId: MESSAGE }).finish('confirmed');
+  now += 3_600_000;
+  diagnostics.begin({ ...request, messageId: MESSAGE });
+  assert.deepEqual(find().map(attempt => attempt.outcome), ['confirmed', 'unfinished']);
+  assert(!/1000000000000000/.test(JSON.stringify(find())), 'no identity is copied');
+});
+
+test('a command answer finds that person\'s closest attempt in the channel within a minute', async t => {
+  let now = 0;
+  const diagnostics = createDiagnostics({ path: await fixture(t), wallNow: () => now }), sentAt = 1_000_000;
+  const run = (at: number, overrides: Partial<DeliveryRequest> = {}) => { now = sentAt + at; const trace = diagnostics.begin({ ...request, mode: 'manual', ...overrides }); trace.finish('unavailable'); return trace.id; };
+  const find = () => diagnostics.attemptsFor('100000000000000005', request.requesterId, request.channelId, sentAt).map(attempt => attempt.id);
+  run(-60_001); assert.deepEqual(find(), []);
+  const early = run(-60_000); assert.deepEqual(find(), [early]);
+  const nearest = run(-2_000);
+  run(0, { requesterId: '100000000000000009' }); run(0, { channelId: '100000000000000009' }); run(5_000);
+  assert.deepEqual(find(), [nearest]);
 });
