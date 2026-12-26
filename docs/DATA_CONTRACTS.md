@@ -774,6 +774,13 @@ Auth: Operator Bearer key (`LEETIFY_API_KEY`), sent only to this host. Request: 
 
 Response: JSON `id` (must match), `map_name`, `data_source`, `finished_at`, two `team_scores` and per-player `stats`. Timeout / redirects / byte caps / failure behavior: 5-second deadline; pinned public IPv4 DNS; zero redirects; 512 KiB cap; a missing key, refusal, mismatch or incomplete scoreboard keeps the source. Idempotency/pagination/rate limits: GET reads do not mutate origin; shares article concurrency/rate/cache limits (30/min, 5-minute memory cache), below Leetify's 60/min.
 
+### API-066 — Reddit post title (v1.0.0)
+Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://www.reddit.com/oembed?url=<post URL>`. Consumer: `src/services/RedditPost.ts`.
+
+Auth: Signed-out; no cookies or credentials. Request: Only the community and post ID, and only when Discord's embed cut the title off.
+
+Response: JSON `title`, used when it starts with the shortened title. Timeout / redirects / byte caps / failure behavior: 3-second deadline; redirects refused; 32 KiB cap; any failure or mismatch keeps the shortened title. Idempotency/pagination/rate limits: GET reads do not mutate origin; no cache, at most one request per shared post.
+
 ## 8. Data classification, retention, and residency
 Local residency is the operator data volume (hosted: the Hostinger VPS); no geographic country/backup residency is guaranteed. Discord/provider/CDN/GitHub/Cloudflare/Vercel retain data independently. Local deletion does not promise third-party/backup deletion.
 
@@ -820,3 +827,4 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | 5 | 2026-12-24 | FEAT-1798161475 | REVISION | API-013 deprecated; ENT-009 v1.1.0 no longer writes messageId |
 | 6 | 2026-12-25 | FEAT-1798241015 | REVISION | API-064 added |
 | 7 | 2026-12-26 | FEAT-1798267048 | REVISION | API-065 added |
+| 8 | 2026-12-26 | BUG-1798319941 | REVISION | API-066 added |

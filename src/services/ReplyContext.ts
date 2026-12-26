@@ -4,6 +4,7 @@ import { DISCORD_ID } from './LinkConfiguration';
 import { mapLinks } from './LinkTokens';
 import { contentWithoutTopComment } from './TopComment';
 import { X_ACCENT } from './TweetPanel';
+import { REDDIT_ACCENT } from './RedditPost';
 import type { RepostRecord } from './RepostRegistry';
 
 const LOOKUP_TIMEOUT_MS = 1_500;
@@ -14,8 +15,8 @@ const REPOST_CREDIT = /^> \*\*Shared by <@([1-9]\d{16,19})>\*\*( \(reply(?: to [
 /** The greyed-out credit button of a block without a credit line: this prefix, then the sharer's user id. */
 export const SHARER_CUSTOM_ID = 'linky:shared-by:';
 
-/** Only X and Bluesky blocks use these colours; their first text is the author's line, then the post. */
-const POST_ACCENTS: readonly unknown[] = [X_ACCENT, BLUESKY_ACCENT];
+/** Only X, Bluesky and Reddit blocks use these colours; their first text is the author's line, then the post. */
+const POST_ACCENTS: readonly unknown[] = [X_ACCENT, BLUESKY_ACCENT, REDDIT_ACCENT];
 
 export interface ReplyContext {
   authorId?: string;
@@ -67,7 +68,7 @@ function blockText(parent: Message): BlockText {
   const first = container?.components[0];
   const text = first?.type === ComponentType.Section ? first.components[0] : first;
   const lines = text?.type === ComponentType.TextDisplay ? text.content.split('\n').slice(1) : [];
-  return { lead, post: POST_ACCENTS.includes(container?.accent_color) ? lines.filter(line => !line.startsWith('-# ')).join('\n') : '' };
+  return { lead, post: POST_ACCENTS.includes(container?.accent_color) ? lines.filter(line => !line.startsWith('-# ')).map(line => line.replace(/^### /, '')).join('\n') : '' };
 }
 
 function parentExcerpt(parent: Message, credit: RegExpExecArray | null, block: BlockText | null): string {

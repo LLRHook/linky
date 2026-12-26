@@ -21,6 +21,7 @@ import { createMobileShareLinkNormalizer } from './services/MobileShareLinks';
 import { createLinkRepostHandler } from './services/SocialLinkService';
 import { createTweetLookup } from './services/TweetTranslation';
 import { createInstagramLookup } from './services/InstagramPost';
+import { createRedditTitleLookup } from './services/RedditPost';
 import { createBlueskyLookup } from './services/BlueskyPost';
 import { createBlueskyReplies } from './services/BlueskyReplies';
 import { createYouTubeLookup } from './services/YouTube';
@@ -177,7 +178,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     lookupTweet: async (id: string, options: { translate: boolean }) => (await tweets(id, options)).post,
     lookupTweetStatus: tweets,
     lookupXReply: createXReplies(), lookupBlueskyReply: createBlueskyReplies(),
-    lookupInstagram, lookupBluesky, lookupYouTubeCommunity, lookupArticle, probeMedia: fetch, signal: shutdown.signal };
+    lookupInstagram, lookupBluesky, lookupRedditTitle: createRedditTitleLookup(), lookupYouTubeCommunity, lookupArticle, probeMedia: fetch, signal: shutdown.signal };
   const destroy = client.destroy.bind(client);
   client.destroy = () => {
     if (closing) return closing;
