@@ -343,6 +343,34 @@ The system shall organize manual execution into named resolve, prepare, publish 
 - Traces: CMP-087, CMP-088
 - Tickets: FEAT-1791986813
 
+### CMD-FR-025 — Problem reports
+The system shall let any user report a message or a general problem and keep a bounded private record for the operator.
+
+- Priority: Must
+- Rationale: A member who sees a broken preview needs a way to tell the operator.
+- Source: features.md FEAT-1798320753; src/commands/report.ts; src/services/ReportStore.ts
+- Verification: Test
+- Status: Approved
+- Delivery: Implemented (source: `src/commands/report.ts`, `src/services/ReportStore.ts`)
+- UI: Discord — Apps → Report to Linky, /report, report form and private answer
+- Acceptance:
+  - Given any server or DM, when a message or problem is reported, then a form states what is sent and only the reporter sees the answer. Given a message Linky did not send, then only its links are kept. Given a post with an open report, then the new note joins it. Given five reports in a day by one person or 200 open reports, then no new report is saved. Given a report older than 30 days, then it is deleted.
+- Traces: ENT-016, API-068, API-069, CMP-114, CMP-116
+
+### CMD-FR-026 — Server Leetify key
+The system shall let members with Manage Server add, replace and remove their server's Leetify key without ever showing it.
+
+- Priority: Must
+- Rationale: One operator key cannot serve every server.
+- Source: features.md FEAT-1798320754; src/commands/leetify.ts; src/services/LeetifyKeys.ts
+- Verification: Test
+- Status: Approved
+- Delivery: Implemented (source: `src/commands/leetify.ts`, `src/services/LeetifyKeys.ts`)
+- UI: Discord — private /leetify panel and key form
+- Acceptance:
+  - Given Manage Server, when /leetify runs, then a private panel links the free key page and guide and says whose key is used. Given a submitted key, then it is saved only when Leetify accepts it. Given Remove key or Linky leaving the server, then the key is deleted. Given no Manage Server, then nothing changes.
+- Traces: ENT-015, API-067, API-070, CMP-115, CMP-117
+
 ## 3.2 Performance requirements
 
 All product-wide performance requirements are homed in docs/srs/core.md.
@@ -354,7 +382,7 @@ Discord supplies native controls and accessibility. Functional requirements spec
 ## 3.4 Interface requirements
 
 ### CMD-IR-001 — Global command registration
-The system shall replace global Discord commands with help, setup, settings, diagnose, fix, prompt, autofix and Fix with Linky.
+The system shall replace global Discord commands with help, setup, settings, diagnose, fix, prompt, autofix, leetify, report, Fix with Linky and Report to Linky.
 
 - Priority: Should
 - Rationale: Preserve the documented global command registration behavior and failure boundary.
@@ -423,6 +451,8 @@ Preview execution and control behavior are in docs/srs/core.md, docs/srs/social.
 | `CMD-FR-022` | Should | Implemented | ENT-014 | API-008 | CMP-090, CMP-048 | Inspection |
 | `CMD-FR-023` | Should | Implemented | ENT-014 | API-008, API-020 | CMP-090, CMP-048 | Inspection |
 | `CMD-FR-024` | Could | Not started | — | — | CMP-087, CMP-088 | Inspection |
+| `CMD-FR-025` | Must | Implemented | ENT-016 | API-068, API-069 | CMP-114, CMP-116 | Test |
+| `CMD-FR-026` | Must | Implemented | ENT-015 | API-067, API-070 | CMP-115, CMP-117 | Test |
 | `CMD-IR-001` | Should | Implemented | — | API-030, API-035 | CMP-091, CMP-002 | Inspection |
 | `CMD-IR-002` | Must | Implemented | — | API-035 | CMP-060, CMP-093 | Inspection |
 
@@ -432,3 +462,5 @@ Preview execution and control behavior are in docs/srs/core.md, docs/srs/social.
 |---|---|---|---|---|
 | 1 | 2026-11-26T15:33:20-05:00 | 366030e9b0cd | ADOPT | Initial CMD-FR-001–024, CMD-IR-001–002 |
 | 2 | 2026-12-24 | FEAT-1798140947 | REVISION | CMD-FR-009 names the pixiv and qbdimes switches |
+| 3 | 2026-12-26 | FEAT-1798320753 | REVISION | CMD-FR-025 added; CMD-IR-001 lists the new commands |
+| 4 | 2026-12-26 | FEAT-1798320754 | REVISION | CMD-FR-026 added |

@@ -262,7 +262,7 @@ The system shall load required credentials, scope and feature ceilings from vali
 - UI: none (deploy-config)
 - Acceptance:
   — Given startup, when DISCORD_TOKEN is absent or configured ID/platform lists are malformed, then startup fails; LINK_SETTINGS_PATH defaults to data/servers.json; LINK_CHANNEL_IDS, LINK_SERVER_IDS and REWRITE_PLATFORMS establish ceilings, and saved server/channel choices cannot expand them.
-  — Given optional configuration, when read, then TRANSLATE_TWEETS defaults false, YOUTUBE_API_KEY and LEETIFY_API_KEY are optional, EROME_GUILD_IDS unset preserves self-host availability and none disables it, relay URL/token must be valid together, and disabled operator platforms cannot be re-enabled by server settings.
+  — Given optional configuration, when read, then TRANSLATE_TWEETS defaults false, YOUTUBE_API_KEY, LEETIFY_API_KEY and REPORT_CHANNEL_ID are optional, LEETIFY_GUILD_IDS unset keeps the operator key for every server, EROME_GUILD_IDS unset preserves self-host availability and none disables it, relay URL/token must be valid together, and disabled operator platforms cannot be re-enabled by server settings.
   - Given environment changes, when applied, then restart is required, while runtime setup/settings choices apply immediately; Message Content Intent and Guild/User installation setup follow docs/self-hosting.md and command permissions remain in docs/srs/commands.md.
 - Traces: ENT-001, API-030, CMP-003, CMP-035
 
@@ -597,3 +597,4 @@ Daily review first checks coverage, then the previous daily window and seven-day
 | Rev | Date | Commit | Mode | Summary |
 |---|---|---|---|---|
 | 1 | 2026-11-26T15:44:02-05:00 | f1b9689364a5 | ADOPT | Initial OPS-FR-001 through OPS-FR-031; OPS-NFR-001 through OPS-NFR-002; OPS-IR-001; OPS-CON-001 |
+| 2 | 2026-12-26 | FEAT-1798320754 | REVISION | Configuration covers LEETIFY_GUILD_IDS and REPORT_CHANNEL_ID |

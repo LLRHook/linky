@@ -279,6 +279,40 @@ Relationships: Independent store; logical joins use validated attempt/asset/reso
 
 Invariants: File presence does not grant current Discord access; only the owner validates/serializes this state.
 
+### ENT-015 — Server Leetify keys (v1.0.0)
+System of record: CMP-115 ([source](../src/services/LeetifyKeys.ts)). File: `leetify-keys.json`. Retention: Until Remove key or the bot leaves; ready removes unjoined servers.
+
+| Field | Type | Required | Constraints | Classification | Description |
+|---|---|---|---|---|---|
+| guildId | snowflake | yes | Object key | PII / internal | Server |
+| key | string | yes | 16–128 URL-safe characters | Secret | Sent only to Leetify; never shown or logged |
+
+Serialized shape: Object: guildId to key.
+
+Recovery/quarantine: Invalid/unreadable stops startup without naming a key; no quarantine.
+
+Relationships: Independent store.
+
+Invariants: File presence does not grant current Discord access.
+
+### ENT-016 — Problem reports (v1.0.0)
+System of record: CMP-114 ([source](../src/services/ReportStore.ts)). File: `reports/{open,done}/<id>.json`. Retention: 30 days from creation, checked at startup, daily and on each new report.
+
+| Field | Type | Required | Constraints | Classification | Description |
+|---|---|---|---|---|---|
+| id, createdAt, version | string | yes | Generated ID, ISO time, Linky version | internal | Report identity |
+| guildId, channelId, messageId | snowflake | no | Discord interaction | PII / internal | Where the problem was |
+| links, card | string[], string | no | 5 links of 512; 3,000 characters, only from a Linky message | User content | What was reported |
+| notes | object[] | yes | Up to 10: at, reporterId, text of 1,000 characters | PII / user content | Untrusted descriptions |
+
+Serialized shape: One object per file; at most 200 open.
+
+Recovery/quarantine: A damaged file is skipped and still expires.
+
+Relationships: Independent store.
+
+Invariants: File presence does not grant current Discord access.
+
 ### 3.15 Entity relationship overview
 ```mermaid
 erDiagram
@@ -386,6 +420,27 @@ Direction: **exposed**. Style: Discord RPC. Endpoint: `linky:copy-link`. Owner/c
 Auth: Any viewer. Request: Discord context; the links come from the clicked message's Original post buttons.
 
 Response: Private message with only the links, at most 2,000 characters, whole links only. Errors / idempotency / pagination / rate limits: No link answers privately; nothing is stored. Source: owning module in Architecture §4.
+
+### API-067 — Leetify key (v1.0.0)
+Direction: **exposed**. Style: Discord RPC. Endpoint: `/leetify`, `linky:leetify:add`, `linky:leetify:remove`, `linky:leetify:form`. Owner/consumer: CMP-117.
+
+Auth: Manage Server, checked on every use. Request: Discord context; the form carries the key.
+
+Response: Private panel; the key is never returned. Errors / idempotency / pagination / rate limits: A refused key or unreachable Leetify saves nothing; a failed save keeps the previous key. Source: owning module in Architecture §4.
+
+### API-068 — Report a problem (v1.0.0)
+Direction: **exposed**. Style: Discord RPC. Endpoint: `/report`, `linky:report:<id>`. Owner/consumer: CMP-116.
+
+Auth: Any user, in servers and direct messages. Request: A description, required here.
+
+Response: Private answer. Errors / idempotency / pagination / rate limits: Five reports a person a day; 200 open; forms expire after 15 minutes. Source: owning module in Architecture §4.
+
+### API-069 — Report a message (v1.0.0)
+Direction: **exposed**. Style: Discord RPC. Endpoint: `Report to Linky`. Owner/consumer: CMP-116.
+
+Auth: Any user who can use the message action. Request: Discord-resolved target message; optional description.
+
+Response: As API-068; a post with an open report takes the note instead. Errors / idempotency / pagination / rate limits: As API-068. Source: owning module in Architecture §4.
 
 ### API-013 — Delivery details (v2.0.0, deprecated)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `linky:details:<uuid>`. Owner/consumer: CMP-017.
@@ -770,9 +825,16 @@ Response: JSON `day` and `finished` (`n` players, `mean` points, `hist` points �
 ### API-065 — Leetify match (v1.0.0)
 Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://api-public.cs-prod.leetify.com/v2/matches/<id>`. Consumer: `src/services/Leetify.ts` through CMP-006.
 
-Auth: Operator Bearer key (`LEETIFY_API_KEY`), sent only to this host. Request: Validated match UUID.
+Auth: The server's own Bearer key (ENT-015), or the operator's `LEETIFY_API_KEY` where allowed, sent only to this host. Request: Validated match UUID.
 
 Response: JSON `id` (must match), `map_name`, `data_source`, `finished_at`, two `team_scores` and per-player `stats`. Timeout / redirects / byte caps / failure behavior: 5-second deadline; pinned public IPv4 DNS; zero redirects; 512 KiB cap; a missing key, refusal, mismatch or incomplete scoreboard keeps the source. Idempotency/pagination/rate limits: GET reads do not mutate origin; shares article concurrency/rate/cache limits (30/min, 5-minute memory cache), below Leetify's 60/min.
+
+### API-070 — Leetify key check (v1.0.0)
+Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://api-public.cs-prod.leetify.com/api-key/validate`. Consumer: `src/services/LeetifyKeys.ts`.
+
+Auth: The submitted Bearer key. Request: Nothing else.
+
+Response: Status only: 200 accepts, 401 or 403 refuses, anything else is unknown. Timeout / redirects / byte caps / failure behavior: 5-second deadline; redirects refused; body discarded; unknown saves nothing. Idempotency/pagination/rate limits: GET reads do not mutate origin; one request per submitted form.
 
 ### API-066 — Reddit post title (v1.0.0)
 Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://www.reddit.com/oembed?url=<post URL>`. Consumer: `src/services/RedditPost.ts`.
@@ -800,6 +862,8 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | ENT-012 | confidential / PII | While references exist; unbound orphan15 minutes; durable deletion intent | Operator volume | Owner policy §3;backups separately managed |
 | ENT-013 | confidential / PII | 7 days since use; startup/activity/minute prune | Operator volume | Owner policy §3;backups separately managed |
 | ENT-014 | PII / internal | Completed14 days on next write; active/uncertain retained | Operator volume | Owner policy §3;backups separately managed |
+| ENT-015 | Secret | Until removed or the bot leaves; ready removes unjoined servers | Operator volume | Remove key or bot departure;backups separately managed |
+| ENT-016 | PII / user content | 30 days | Operator volume | Automatic expiry;backups separately managed |
 
 ## 9. Migrations and deprecations
 | Contract | From → To | Change | Migration | Deprecated until |
@@ -828,3 +892,4 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | 6 | 2026-12-25 | FEAT-1798241015 | REVISION | API-064 added |
 | 7 | 2026-12-26 | FEAT-1798267048 | REVISION | API-065 added |
 | 8 | 2026-12-26 | BUG-1798319941 | REVISION | API-066 added |
+| 9 | 2026-12-26 | FEAT-1798320753, FEAT-1798320754 | REVISION | ENT-015–ENT-016 and API-067–API-070 added |

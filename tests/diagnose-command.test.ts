@@ -80,14 +80,14 @@ test('Mastodon diagnostics name the two instances, public-only eligibility and A
   assert.match(unknown.events.at(-1)!.payload.content, /public article candidate/);
 });
 
-test('Leetify diagnostics recognize a match and say when the operator key is missing', async () => {
+test('Leetify diagnostics recognize a match and say when the server has no key', async () => {
   const servers = new ServerSettings(file()), link = 'https://leetify.com/app/match-details/0a1b2c3d-1111-4222-8333-444455556666/overview';
-  for (const leetifyApiKey of ['synthetic-leetify-key', undefined]) {
+  for (const hasKey of [true, false]) {
     const f = interaction(link);
-    await execute(f.command, { ...config, rewritePlatforms: ['articles'], leetifyApiKey }, servers, async () => assert.fail('No diagnostic lookup'));
+    await execute(f.command, { ...config, rewritePlatforms: ['articles'], leetifyApiKey: 'synthetic-leetify-key' }, servers, async () => assert.fail('No diagnostic lookup'), () => hasKey);
     const content = f.events.at(-1)!.payload.content;
     assert.match(content, /recognized Leetify match/);
-    assert.match(content, leetifyApiKey ? /No match was fetched/ : /has not set a Leetify API key/);
+    assert.match(content, hasKey ? /No match was fetched/ : /need this server’s own free Leetify key.*\/leetify/);
     assert.doesNotMatch(content, /synthetic-leetify-key/);
   }
 });

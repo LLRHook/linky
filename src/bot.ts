@@ -17,6 +17,10 @@ import { commandDefinitions } from './commands/register';
 import { ServerSettings } from './services/ServerSettings';
 import { PersonalPreferences } from './services/PersonalPreferences';
 import { execute as autofix } from './commands/autofix';
+import { execute as leetify, handleLeetify } from './commands/leetify';
+import { REPORT_COMMAND, ReportForms } from './commands/report';
+import { LeetifyKeys } from './services/LeetifyKeys';
+import { ReportStore } from './services/ReportStore';
 import { createMobileShareLinkNormalizer } from './services/MobileShareLinks';
 import { createLinkRepostHandler } from './services/SocialLinkService';
 import { createTweetLookup } from './services/TweetTranslation';
@@ -70,6 +74,13 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   });
   let youtubeStats: YouTubeStats | undefined;
   const personal = new PersonalPreferences(join(dirname(settings.settingsPath), 'personal-preferences.json'));
+  const leetifyKeys = new LeetifyKeys(join(dirname(settings.settingsPath), 'leetify-keys.json'));
+  const operatorLeetify = (guildId: string | null) => Boolean(settings.leetifyApiKey &&
+    (!settings.leetifyGuildIds || guildId && settings.leetifyGuildIds.includes(guildId)));
+  const reports = new ReportStore(join(dirname(settings.settingsPath), 'reports'));
+  const pruneReports = () => reports.prune().catch(() => log.warn('Old problem reports could not be checked'));
+  let reportPruning: NodeJS.Timeout | undefined;
+  const reportForms = new ReportForms(reports, settings.reportChannelId, () => log.warn('A report could not be posted to the report channel'));
   const normalizeMobileLinks = createMobileShareLinkNormalizer();
   let registry: RepostRegistry | undefined;
   let prompts: PromptService | undefined;
@@ -90,7 +101,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   const lookupYouTubeCommunity = createYouTubeCommunityLookup();
   const baseArticleLookup = createArticleLookup({
     ...(settings.truthSocialRelay ? { truthSocialRelay: settings.truthSocialRelay } : {}),
-    ...(settings.leetifyApiKey ? { leetifyApiKey: settings.leetifyApiKey } : {}),
+    leetifyKey: guildId => (guildId ? leetifyKeys.get(guildId) : undefined) ?? (operatorLeetify(guildId) ? settings.leetifyApiKey : undefined),
   });
   const lookupInstagram = createInstagramLookup();
   // Lone Bluesky image posts are read from the public AppView; only the post's actor and record key are sent.
@@ -184,7 +195,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     if (closing) return closing;
     accepting = false;
     const stoppedAt = Date.now();
-    registry?.stop(); youtubeStats?.stop(); replyCleanup.stop();
+    registry?.stop(); youtubeStats?.stop(); replyCleanup.stop(); clearInterval(reportPruning);
     closing = (async () => {
       try {
         const saved = checkpoint.stop(stoppedAt);
@@ -192,7 +203,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
           log.warn({ unfinished: work.size }, 'Shutdown cancelled deliveries that did not finish in time');
         shutdown.abort();
         albums?.close(); previews.close();
-        const results = await Promise.allSettled([scheduler.close(), mediaReady.then(media => media?.close()), personal.flush(), saved]);
+        const results = await Promise.allSettled([scheduler.close(), mediaReady.then(media => media?.close()), personal.flush(), leetifyKeys.flush(), reports.flush(), saved]);
         const historySaved = await diagnostics.close();
         const archiveSaved = await archive.close();
         if (!historySaved || !archiveSaved) log.warn('Delivery history shutdown could not be confirmed');
@@ -251,6 +262,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   });
   client.on(Events.GuildDelete, guild => {
     void personal.removeGuild(guild.id).catch(() => log.warn('Could not remove departed server personal preferences'));
+    void leetifyKeys.remove(guild.id).catch(() => log.warn('Could not remove a departed server\'s Leetify key'));
   });
   const cachedReplyThread = (message: Message | PartialMessage) =>
     message.channel && 'threads' in message.channel ? message.channel.threads?.cache.get(message.id) : undefined;
@@ -312,15 +324,23 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
         else if (interaction.commandName === 'setup') await setup(interaction, servers, settings);
         else if (interaction.commandName === 'settings') await preferences(interaction, settings, servers);
         else if (interaction.commandName === 'autofix') await autofix(interaction, personal, guildId => client.guilds.cache.has(guildId));
-        else if (interaction.commandName === 'diagnose') await diagnose(interaction, settings, servers, async link => isPixivUrl(link) ? lookupPixiv.describe(link) : health.describe(link));
+        else if (interaction.commandName === 'diagnose') await diagnose(interaction, settings, servers, async link => isPixivUrl(link) ? lookupPixiv.describe(link) : health.describe(link),
+          guildId => Boolean(leetifyKeys.get(guildId)) || operatorLeetify(guildId));
         else if (interaction.commandName === 'fix') await fix(interaction, settings, { prepareErome, ...mediaOptions, ...deliveryOptions,
           serverPreferences: id => servers.getPreferences(id), observePreview: (expected, result) => health.record(expected, result) });
         else if (interaction.commandName === 'prompt') await prompt(interaction, prompts);
+        else if (interaction.commandName === 'leetify') await leetify(interaction, leetifyKeys, operatorLeetify);
+        else if (interaction.commandName === 'report') await reportForms.show(interaction);
       } else if (interaction.isMessageContextMenuCommand()) {
         if (interaction.commandName === 'Fix with Linky') await fix(interaction, settings, { prepareErome, ...mediaOptions, ...deliveryOptions,
           serverPreferences: id => servers.getPreferences(id), observePreview: (expected, result) => health.record(expected, result) });
+        else if (interaction.commandName === REPORT_COMMAND) await reportForms.show(interaction);
+      } else if (interaction.isModalSubmit()) {
+        if (await reportForms.submit(interaction)) return;
+        await handleLeetify(interaction, leetifyKeys, operatorLeetify);
       } else if (interaction.isButton() || interaction.isStringSelectMenu() || interaction.isChannelSelectMenu() || interaction.isRoleSelectMenu()) {
         if (interaction.isButton() && (await handleCopyLink(interaction) || await handleDeliveryDetails(interaction))) return;
+        if (interaction.isButton() && await handleLeetify(interaction, leetifyKeys, operatorLeetify)) return;
         if (interaction.isButton() && await replyThreads.handle(interaction)) return;
         if (interaction.isButton() && await albums?.handle(interaction)) return;
         if (interaction.isButton() && await promptStatus(interaction, prompts)) return;
@@ -389,6 +409,9 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     try {
       await readyClient.application.commands.set(commandDefinitions);
       await personal.retainGuilds(readyClient.guilds.cache.keys());
+      await leetifyKeys.retainGuilds(readyClient.guilds.cache.keys());
+      await pruneReports();
+      if (accepting) reportPruning = setInterval(() => void pruneReports(), 86_400_000).unref();
       await mediaReady;
       await diagnostics.ready;
       // Cleanup continues even if the API key or YouTube support is later disabled.

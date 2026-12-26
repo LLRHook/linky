@@ -1293,7 +1293,7 @@ test('Leetify manual slash and Apps fixes show the match card', async () => {
   const id = '0a1b2c3d-1111-4222-8333-444455556666', url = `https://leetify.com/public/match-details/${id}/overview`;
   for (const context of [false, true]) {
     const f = communityCommand(url, context);
-    const lookupArticle = createArticleLookup({ resolve4: async () => ['1.1.1.1'], leetifyApiKey: 'synthetic-key', connect: async () =>
+    const lookupArticle = createArticleLookup({ resolve4: async () => ['1.1.1.1'], leetifyKey: () => 'synthetic-key', connect: async () =>
       new Response(JSON.stringify({ id, finished_at: '2026-12-20T05:32:10.000Z', data_source: 'faceit', map_name: 'de_nuke',
         team_scores: [{ team_number: 2, score: 13 }, { team_number: 3, score: 8 }], stats: [2, 3].map(team => ({ initial_team_number: team,
           name: '@everyone', total_kills: 20, total_deaths: 10, total_assists: 5, dpr: 90, leetify_rating: 0.05 })) }),

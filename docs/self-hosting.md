@@ -62,6 +62,8 @@ Linky registers its commands automatically at startup. Open `/setup` to enable y
 | `TRANSLATE_TWEETS` | `true` enables English translation; default `false` |
 | `YOUTUBE_API_KEY` | Optional operator key for YouTube Data API v3; absent leaves native videos untouched; public community text/image posts need no key |
 | `LEETIFY_API_KEY` | Optional operator key for Leetify's public API, from [leetify.com/app/developer](https://leetify.com/app/developer); absent leaves Leetify match links unchanged |
+| `LEETIFY_GUILD_IDS` | Optional comma-separated server IDs that may use `LEETIFY_API_KEY`; unset means everywhere. Other servers add their own key with [`/leetify`](leetify-setup.md) |
+| `REPORT_CHANNEL_ID` | Optional private forum channel that gets a thread for each new [problem report](problem-reports.md) |
 | `TRUTH_SOCIAL_RELAY_URL`, `TRUTH_SOCIAL_RELAY_TOKEN` | Optional [Truth Social relay](truth-social-relay.md) HTTPS origin and its 32–512 character bearer secret; set both or neither. Used only when Truth Social's status API refuses the host; without either, other accounts' posts fall back to page text and first images |
 | `EROME_MEDIA_ENABLED` | Enables optional regional original-video delivery after hosting is configured; default `false` |
 | `EROME_WORKER_KEY`, `EROME_WORKER_BASE_URL` | Shared worker HMAC secret and the dedicated Vercel worker project's HTTPS origin |
@@ -86,6 +88,8 @@ To confirm a one-post block whose media Discord has not yet marked loaded, Linky
 The Instagram post lookup sends only the public post shortcode to OGInstagram and keeps the author and media addresses in a bounded five-minute memory cache; it never reads or stores captions. Instagram caption translation was removed on November 23, 2026: `TRANSLATE_INSTAGRAM` and `GOOGLE_TRANSLATE_API_KEY` are ignored, and an existing `data/translation-usage.json` is no longer read and can be deleted. Revoke a key created only for this feature.
 
 `data/personal-preferences.json` stores only opted-out server/account ID pairs, with a 1 MiB and 10,000-record limit. Re-enabling your automatic fixes removes your pair. Removing the bot clears that server on departure or the next successful startup; operator backups need separate deletion. Writes are atomic and owner-only on POSIX. Invalid storage stops startup rather than silently forgetting choices. Retain this file across upgrades; versions predating `/autofix` do not honor it.
+
+`data/leetify-keys.json` stores each server's Leetify key, sent only to Leetify's API and never logged. Removing the key, or Linky, deletes it. `data/reports` holds [problem reports](problem-reports.md) for 30 days. Both are owner-only on POSIX; protect backups of them.
 
 Public YouTube community lookups fetch only an allowed first-party `/post/` page with pinned public DNS, no redirects or cookies, a five-second default deadline and a 2 MiB response limit. Their bounded memory cache may reuse successful post metadata for up to one minute and failed lookups for 15 seconds. Expired entries are removed on later lookups, eviction, or restart; these reuse limits do not guarantee physical removal while the process is idle. Mobile share resolution similarly uses strict platform destinations and bounded requests. Neither lookup sends Discord IDs or surrounding message text.
 

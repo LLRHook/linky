@@ -18,7 +18,7 @@ const error = (code: number) => Object.assign(new Error('Discord error'), { code
 // A reply page as earlier versions stored it.
 const marker: APIMessageTopLevelComponent[] = [{ type: ComponentType.Container, id: REPLY_PAGE_MARKER, components: [{ type: ComponentType.TextDisplay, content: 'Copied replies' }] }];
 const predicates = { isChatInputCommand: () => false, isMessageContextMenuCommand: () => false, isButton: () => false,
-  isStringSelectMenu: () => false, isChannelSelectMenu: () => false, isRoleSelectMenu: () => false };
+  isModalSubmit: () => false, isStringSelectMenu: () => false, isChannelSelectMenu: () => false, isRoleSelectMenu: () => false };
 async function dispatch(client: Client, input: Record<string, unknown>) {
   for (const listener of client.listeners(Events.InteractionCreate)) await listener({ ...predicates, ...input } as unknown as Interaction);
 }
