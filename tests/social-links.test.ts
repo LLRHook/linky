@@ -2323,7 +2323,7 @@ test('Leetify match cards replace a shared match, and a match without a scoreboa
   for (const scenario of ['ready', 'reply', 'processing', 'no key', 'disabled'] as const) {
     const f = fixture(); f.source.content = `gg ${url}`;
     let calls = 0;
-    const lookupArticle = createArticleLookup({ resolve4: async () => ['1.1.1.1'], ...(scenario === 'no key' ? {} : { leetifyApiKey: 'synthetic-key' }),
+    const lookupArticle = createArticleLookup({ resolve4: async () => ['1.1.1.1'], ...(scenario === 'no key' ? {} : { leetifyKey: () => 'synthetic-key' }),
       connect: async () => {
         calls++;
         return new Response(JSON.stringify(scenario === 'processing' ? { error: 'Not found' } : { id, finished_at: '2026-12-20T05:32:10.000Z', data_source: 'faceit', map_name: 'de_nuke',

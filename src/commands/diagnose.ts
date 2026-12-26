@@ -52,7 +52,7 @@ function plainObservation(value: string): string {
 }
 
 export async function execute(interaction: ChatInputCommandInteraction, config: Config, servers: ServerSettings,
-  providerDiagnostic?: ProviderDiagnostic): Promise<void> {
+  providerDiagnostic?: ProviderDiagnostic, hasLeetifyKey: (guildId: string) => boolean = () => false): Promise<void> {
   if (!interaction.guildId || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
     await interaction.reply({ content: 'Use /diagnose in a server where you have Manage Server permission.',
       flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
@@ -133,9 +133,9 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
       } else if (platform === 'articles' && parseTruthSocialUrl(link)) {
         lines.push('Public Truth Social posts use a Linky card with the author, text and, when available, the first image or video poster, counts and post time. Videos get a Play video link when the operator’s Truth Social relay or the @realDonaldTrump archive supplies one; otherwise they play on Truth Social. Private, sensitive or content-warning posts keep the original. The Articles setting controls these cards. No post was fetched by this check.');
       } else if (platform === 'articles' && parseLeetifyUrl(link)) {
-        lines.push(config.leetifyApiKey
+        lines.push(interaction.guildId && hasLeetifyKey(interaction.guildId)
           ? 'Leetify match links use a Linky card with the map, score, match type and each player’s kills, deaths, assists, ADR and Leetify Rating. A match Leetify has not finished processing keeps the original. The Articles setting controls these cards. No match was fetched by this check.'
-          : 'Leetify match cards are unavailable because the bot operator has not set a Leetify API key. The original link stays unchanged.');
+          : 'Leetify match cards need this server’s own free Leetify key. An admin can add one with /leetify. Until then the original link stays unchanged.');
       } else if (platform === 'articles' && isLinkedInPostUrl(link)) {
         lines.push('Public LinkedIn posts use a Linky card with the author, post text, first image, reactions, comments and post time. A video post uploads its MP4 (up to 15 MiB) so Discord plays it; without Attach Files, or when the video is larger or slow, the card shows the poster and a Play video link. lnkd.in share links resolve to the post first. The Articles setting controls these cards. No post was fetched by this check.');
       } else if (platform === 'articles') {

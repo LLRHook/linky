@@ -5,13 +5,14 @@ import { REPLY_PAGE_MARKER, ReplyThreads } from '../src/services/ReplyThreads';
 import { ReplyCleanupJournal } from '../src/services/ReplyCleanupJournal';
 import assert from 'node:assert/strict';
 import { after, afterEach, beforeEach, mock, test, type TestContext } from 'node:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, Collection, ComponentType, Events, GatewayIntentBits, MessageFlags, MessageFlagsBitField, MessageType, Partials, PermissionFlagsBits, PermissionsBitField, Routes, type APIEmbed, type ClientEvents, type Interaction, type Guild, type Message, type MessageCreateOptions, type InteractionReplyOptions } from 'discord.js';
 import { createBot, RESTARTING_REPLY, SHUTDOWN_DRAIN_MS } from '../src/bot';
 import type { Config } from '../src/config';
 import { data } from '../src/commands/help';
+import { REWRITE_PLATFORMS } from '../src/services/LinkConfiguration';
 import { commandDefinitions, registerCommands } from '../src/commands/register';
 import { ServerSettings, type ServerPreferences } from '../src/services/ServerSettings';
 import { RepostRegistry } from '../src/services/RepostRegistry';
@@ -46,7 +47,7 @@ function fixture(overrides: Partial<Config> = {}, servers = new ServerSettings(s
 
 const predicates = {
   isChatInputCommand: () => false, isMessageContextMenuCommand: () => false,
-  isButton: () => false, isStringSelectMenu: () => false, isChannelSelectMenu: () => false, isRoleSelectMenu: () => false,
+  isModalSubmit: () => false, isButton: () => false, isStringSelectMenu: () => false, isChannelSelectMenu: () => false, isRoleSelectMenu: () => false,
 };
 
 async function dispatch(client: Client, input: Record<string, unknown>): Promise<void> {
@@ -412,6 +413,16 @@ test('/help accurately shows channel scope, disabled platforms and translation s
   assert.match(replies[0].content!, /Instagram posts show their media without the caption/);
 });
 
+test('/help fits Discord\'s message limit with every feature on', async () => {
+  const { client } = fixture({ rewritePlatforms: REWRITE_PLATFORMS, translateTweets: true, eromeGuildIds: undefined });
+  const guildId = '987654321098765432';
+  const content = (await command(client, 'help', 'configured-channel', guildId))[0].content!;
+  assert.match(content, /Automatic Erome previews/);
+  assert.match(content, /Report to Linky/);
+  // Whole-server scope and Replies on add at most this much more.
+  assert(content.length <= 1_900, String(content.length));
+});
+
 test('/help reports when all platforms are disabled', async () => {
   const { client } = fixture({ rewritePlatforms: [] });
   assert.match((await command(client, 'help'))[0].content!, /All platforms are currently disabled/);
@@ -475,7 +486,7 @@ test('registration installs the public slash commands and message context action
     put: async (route, options) => { calls.push([route, options]); return []; },
   });
   assert.deepEqual(calls, [Routes.oauth2CurrentApplication(), [Routes.applicationCommands('application-id'), { body: commandDefinitions }]]);
-  assert.deepEqual(commandDefinitions.map(command => command.name), ['help', 'setup', 'settings', 'diagnose', 'fix', 'prompt', 'autofix', 'Fix with Linky']);
+  assert.deepEqual(commandDefinitions.map(command => command.name), ['help', 'setup', 'settings', 'diagnose', 'fix', 'prompt', 'autofix', 'leetify', 'report', 'Fix with Linky', 'Report to Linky']);
   assert.equal(data.toJSON().name, 'help');
 });
 
@@ -1354,4 +1365,37 @@ test('createBot YouTube terminal comments cleanup retains seven days then drops 
   await f.stats.sweep(); assert.equal(f.records().length, 1);
   f.expire(); await f.stats.sweep(); assert.equal(f.records().length, 0);
   assert(f.warnings.some(value => JSON.stringify(value).includes('YouTube comments cleanup still failed more than seven days')));
+});
+
+test('the operator\'s Leetify key serves only its listed servers, and leaving a server deletes that server\'s key', async () => {
+  const home = mkdtempSync(join(directory, 'leetify-')), keyFile = join(home, 'leetify-keys.json');
+  const listed = '123456789012345678', other = '987654321098765432';
+  writeFileSync(keyFile, JSON.stringify({ [other]: 'synthetic-server-key-1' }));
+  const { client } = fixture({ settingsPath: join(home, 'servers.json'), leetifyApiKey: 'synthetic-operator-key', leetifyGuildIds: [listed] });
+  const status = async (guildId: string) => {
+    let text = '';
+    await dispatch(client, { isChatInputCommand: () => true, commandName: 'leetify', guildId,
+      memberPermissions: new PermissionsBitField(PermissionFlagsBits.ManageGuild),
+      reply: async (payload: InteractionReplyOptions) => { text = String(payload.content); } });
+    return text;
+  };
+  assert.match(await status(listed), /operator's key/);
+  assert.match(await status(other), /this server's key/);
+  assert.match(await status('123456789012345679'), /cards are off/);
+  client.emit(Events.GuildDelete, { id: other } as Guild);
+  await client.destroy();
+  assert.deepEqual(JSON.parse(readFileSync(keyFile, 'utf8')), {});
+});
+
+test('/report opens a form, and submitting it saves the report beside the settings', async () => {
+  const home = mkdtempSync(join(directory, 'report-'));
+  const { client, errors } = fixture({ settingsPath: join(home, 'servers.json') });
+  let customId = '', answer = '';
+  await dispatch(client, { isChatInputCommand: () => true, isMessageContextMenuCommand: () => false, commandName: 'report', id: '1', guildId: null, channelId: '2',
+    showModal: async (modal: { toJSON(): { custom_id: string } }) => { customId = modal.toJSON().custom_id; } });
+  await dispatch(client, { isModalSubmit: () => true, customId, user: { id: '3' }, fields: { getTextInputValue: () => 'It broke' },
+    deferReply: async () => {}, editReply: async (payload: InteractionReplyOptions) => { answer = String(payload.content); } });
+  assert.match(answer, /report was sent/);
+  assert.equal(readdirSync(join(home, 'reports', 'open')).length, 1);
+  assert.deepEqual(errors, []);
 });

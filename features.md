@@ -330,3 +330,43 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** shipped-pending-migration
 - **Implementation:** src/services/Leetify.ts recognizes match links, validates the API response and lays out the card; ArticlePreview.ts fetches it with the optional LEETIFY_API_KEY.
 - **Docs:** .env.example, README.md, VERIFICATION.md, docs/article-previews.md, docs/provider-checks.md, docs/self-hosting.md, docs/ARCHITECTURE.md, docs/DATA_CONTRACTS.md, docs/SRS.md, docs/srs/social.md, docs/srs/ops.md
+
+### [FEAT-1798320753] Report a problem from any server
+- [x] **Priority:** high
+- **Area:** bot
+- **File(s):** src/commands/report.ts (new), src/services/ReportStore.ts (new), src/commands/register.ts, src/bot.ts, src/config.ts
+- **Req:** CMD-FR-025
+- **Depends on:** none
+- **UI:** Discord: Apps → Report to Linky on a message, /report, one form and a private answer
+- **Why:** A member who sees a broken preview has no way to tell the operator, so problems arrive as screenshots.
+- **Approach:** A form stores each report as one file the operator's tools can move while the bot runs. An optional forum channel gets a thread per new report.
+- **Library / dependency notes:** None.
+- **Acceptance criteria:** (1) Any user can report a message or a general problem in any server or DM, and only they see the answer; (2) a report keeps Linky's own card text but only the links of anyone else's message, and the form says what is sent; (3) reports of one open post join; five reports a person a day, 200 open; (4) reports are deleted after 30 days.
+- **Test plan:** Store, form and forum tests with a fake clock; command registration and dispatch tests.
+- **Out of scope:** Telling the reporter when it is fixed; creating public GitHub issues.
+- **Class:** improvement
+- **Bump:** minor
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** Report to Linky and /report open one form; ReportStore keeps one file per report for 30 days; optional forum thread. Tests: tests/report.test.ts, tests/bot.test.ts.
+- **Docs:** README, docs/problem-reports.md, self-hosting, SRS, architecture, data contracts, VERIFICATION
+
+### [FEAT-1798320754] Let each server add its own Leetify key
+- [x] **Priority:** high
+- **Area:** previews
+- **File(s):** src/commands/leetify.ts (new), src/services/LeetifyKeys.ts (new), src/services/ArticlePreview.ts, src/services/ArticlePosts.ts, src/commands/fix.ts, src/commands/diagnose.ts, src/config.ts, src/bot.ts
+- **Req:** SOC-FR-042, CMD-FR-026
+- **Depends on:** none
+- **UI:** Discord: private /leetify panel with links to the free key and a guide, and a key form
+- **Why:** Match cards depend on one operator key that cannot serve every server.
+- **Approach:** Manage Server members add a key in a form; Linky checks it with Leetify, stores it privately and uses it only for that server. An operator can limit its own key to named servers.
+- **Library / dependency notes:** None.
+- **Acceptance criteria:** (1) /leetify needs Manage Server, links the key page and guide, and never shows a key; (2) only a key Leetify accepts is saved; (3) each server's lookups use its own key, and one server's refused key does not affect another; (4) Remove key or removing Linky deletes the key; (5) LEETIFY_GUILD_IDS limits the operator's key, and unset keeps it for every server.
+- **Test plan:** Store, validation, panel, permission and per-server lookup tests; config and diagnose tests.
+- **Out of scope:** Personal keys for direct messages.
+- **Class:** improvement
+- **Bump:** minor
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** Private /leetify panel and key form; LeetifyKeys stores each server's checked key; lookups use the server's key, then the operator's where LEETIFY_GUILD_IDS allows. Tests: tests/leetify-keys.test.ts, tests/leetify.test.ts, tests/bot.test.ts, tests/config.test.ts.
+- **Docs:** README, docs/leetify-setup.md, article previews, provider checks, self-hosting, SRS, architecture, data contracts, VERIFICATION

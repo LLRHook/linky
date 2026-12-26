@@ -11,6 +11,7 @@ import { mapLinks, visibleLink } from '../services/LinkTokens';
 import { getProviderCandidates, parseSocialUrl } from '../services/SocialProviders';
 import { parseYouTubeUrl } from '../services/YouTube';
 import { parseArticleUrl, type ArticleLookup } from '../services/ArticlePreview';
+import { parseLeetifyUrl } from '../services/Leetify';
 import { ARTICLE_MIXED_GUIDANCE, findAuthoredLinks, articleAttachments, articleEmbeds, fitArticleFiles, hasMixedArticleLinks,
   articleVideoComponents, isArticleVideo, messageHasArticleVideo, prepareArticlePosts } from '../services/ArticlePosts';
 import { COMMUNITY_MIXED_GUIDANCE, hasMixedYouTubeCommunityLinks, communityEmbedBudget, findYouTubeCommunityLinks, parseYouTubeCommunityUrl, prepareYouTubeCommunityPosts,
@@ -284,7 +285,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     }
     if (articleLinks.length) context.trace?.setPath('explicit');
     const articleStage = articleLinks.length ? context.trace?.startStage('resolve') : undefined;
-    const prepared = articleLinks.length ? await prepareArticlePosts(articleLinks, lookupArticle, context.signal) : [];
+    const prepared = articleLinks.length ? await prepareArticlePosts(articleLinks, lookupArticle, context.signal, interaction.guildId) : [];
     // Truth Social and LinkedIn media is uploaded with its card; without Attach Files the card links the original addresses.
     const articles = prepared && fitArticleFiles(prepared,
       !interaction.inGuild() || Boolean(interaction.appPermissions?.has(PermissionFlagsBits.AttachFiles)), eromeBudget);
@@ -293,7 +294,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     if (articles === null || articles.length && !await sourceCurrent()) {
       await progress.stop();
       attempt.finish(context.signal?.aborted ? 'cancelled' : 'unavailable');
-      await interaction.editReply({ content: findPixivLinks(content).length ? 'Pixiv preview unavailable: restricted or unverified rating/visibility, deleted, unsupported ugoira, invalid gallery or failed request. Use /diagnose for recent observations. The original is unchanged.' : 'The page preview could not be verified, or its source changed. The original is unchanged. Usable public metadata, a public PDF or a supported publisher link card is required.',
+      await interaction.editReply({ content: findPixivLinks(content).length ? 'Pixiv preview unavailable: restricted or unverified rating/visibility, deleted, unsupported ugoira, invalid gallery or failed request. Use /diagnose for recent observations. The original is unchanged.' : articleLinks.some(link => parseLeetifyUrl(link)) ? 'The Leetify match could not be shown. The server may need its own free Leetify key: an admin can add one with /leetify. A match Leetify has not finished processing also stays unavailable. The original is unchanged.' : 'The page preview could not be verified, or its source changed. The original is unchanged. Usable public metadata, a public PDF or a supported publisher link card is required.',
         embeds: [], components: buttonRows(), allowedMentions: { parse: [] } });
       return;
     }

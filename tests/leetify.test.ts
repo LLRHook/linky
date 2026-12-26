@@ -17,7 +17,7 @@ const match = (overrides: Record<string, unknown> = {}) => ({ id, finished_at: '
   stats: [player(3, 'Delta', { leetify_rating: -0.1196, total_kills: 5, dpr: 104.5 }), player(2, 'Alpha', { leetify_rating: -0.0062 }),
     player(2, 'Bravo'), player(3, 'Charlie', { leetify_rating: 0 })], ...overrides });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-function fixture(respond: () => Response = () => json(match()), extra: ArticleLookupOptions = { leetifyApiKey: key }) {
+function fixture(respond: () => Response = () => json(match()), extra: ArticleLookupOptions = { leetifyKey: () => key }) {
   const calls: RequestOptions[] = [];
   const lookup = createArticleLookup({ resolve4: async () => ['1.1.1.1'], ...extra, connect: async settings => { calls.push(settings); return respond(); } });
   return { lookup, calls };

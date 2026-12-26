@@ -52,8 +52,8 @@ export interface ArticleLookupOptions {
   pageRetryMs?: number;
   /** Operator relay for Truth Social's status API when its bot protection blocks this host (see docs/truth-social-relay.md). */
   truthSocialRelay?: TruthSocialRelay;
-  /** Operator key for Leetify's public API; without it, match links are left alone. */
-  leetifyApiKey?: string;
+  /** The Leetify API key a server may use, or none outside a server; without one, match links are left alone. */
+  leetifyKey?: (guildId: string | null) => string | undefined;
   /** How long a post's video download may run after its metadata arrives (at most 15 seconds). */
   videoTimeoutMs?: number;
 }
@@ -622,7 +622,7 @@ export function createArticleLookup(options: ArticleLookupOptions = {}) {
       ...(post.text ? { description: post.text } : {}), ...(post.image ? { image: post.image } : {}),
       ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}), linkedIn: post };
   }
-  async function request(source: string, controller: AbortController): Promise<ArticlePreview | null> {
+  async function request(source: string, controller: AbortController, leetifyKey?: string): Promise<ArticlePreview | null> {
     const { signal } = controller, deadline = Date.now() + timeout, seen = new Set<string>();
     let timer = setTimeout(() => controller.abort(), timeout);
     const extend = (ms: number) => { clearTimeout(timer); timer = setTimeout(() => controller.abort(), ms); };
@@ -644,9 +644,9 @@ export function createArticleLookup(options: ArticleLookupOptions = {}) {
       }
       const leetify = parseLeetifyUrl(source);
       if (leetify) {
-        if (!options.leetifyApiKey) return null;
+        if (!leetifyKey) return null;
         const match = parseLeetifyMatch(await statusJson(LEETIFY_API_HOST, `/v2/matches/${leetify.id}`, signal,
-          `Bearer ${options.leetifyApiKey}`), leetify);
+          `Bearer ${leetifyKey}`), leetify);
         return match && !signal.aborted ? { source, url: match.url, title: 'Leetify match', publisher: 'Leetify', leetify: match } : null;
       }
       const truthSocial = parseTruthSocialUrl(source);
@@ -723,41 +723,44 @@ export function createArticleLookup(options: ArticleLookupOptions = {}) {
     } catch { return null; }
     finally { clearTimeout(timer); }
   }
-  async function wait(source: string, entry: Pending, signal?: AbortSignal): Promise<ArticlePreview | null> {
+  async function wait(key: string, entry: Pending, signal?: AbortSignal): Promise<ArticlePreview | null> {
     entry.subscribers++;
     try { return structuredClone(await (signal ? regionalAbortable(entry.promise, signal) : entry.promise)); }
     catch { return null; }
     finally {
       entry.subscribers--;
-      if (!entry.subscribers && pending.get(source) === entry) {
-        pending.delete(source);
+      if (!entry.subscribers && pending.get(key) === entry) {
+        pending.delete(key);
         entry.controller.abort();
       }
     }
   }
-  return async (raw: string, signal?: AbortSignal): Promise<ArticlePreview | null> => {
+  return async (raw: string, signal?: AbortSignal, guildId: string | null = null): Promise<ArticlePreview | null> => {
     const source = parseArticleUrl(raw);
     if (!source || signal?.aborted) return null;
+    const leetifyKey = parseLeetifyUrl(source) ? options.leetifyKey?.(guildId) : undefined;
+    // One server's missing or refused key must not decide the result for another.
+    const id = leetifyKey ? `${source} ${leetifyKey}` : source;
     for (const [key, entry] of cache) if (entry.expires <= now()) forget(key);
-    const hit = cache.get(source);
+    const hit = cache.get(id);
     if (hit) return structuredClone(hit.value);
-    const existing = pending.get(source);
-    if (existing) return wait(source, existing, signal);
+    const existing = pending.get(id);
+    if (existing) return wait(id, existing, signal);
     if (now() - windowStart >= 60_000) { windowStart = now(); requests = 0; }
     if (pending.size >= 4 || requests >= 30) return null;
     requests++;
     const entry: Pending = { promise: Promise.resolve(null), controller: new AbortController(), subscribers: 0 };
-    entry.promise = request(source, entry.controller).then(value => {
+    entry.promise = request(source, entry.controller, leetifyKey).then(value => {
       if (!entry.controller.signal.aborted) {
-        forget(source);
-        cache.set(source, { value, expires: now() + (value && !value.titleFromUrl ? 300_000 : 15_000) });
+        forget(id);
+        cache.set(id, { value, expires: now() + (value && !value.titleFromUrl ? 300_000 : 15_000) });
         cachedFileBytes += fileBytes(value);
         while (cache.size > 100 || cachedFileBytes > MAX_CACHED_FILE_BYTES) forget(cache.keys().next().value!);
       }
       return value;
-    }).finally(() => { if (pending.get(source) === entry) pending.delete(source); });
-    pending.set(source, entry);
-    return wait(source, entry, signal);
+    }).finally(() => { if (pending.get(id) === entry) pending.delete(id); });
+    pending.set(id, entry);
+    return wait(id, entry, signal);
   };
 }
 
@@ -814,4 +817,4 @@ export function formatArticlePreview(article: ArticlePreview): APIEmbed[] {
     ...(image ? { image: { url: image } } : {}), ...(date ? { timestamp: date } : {}) }];
 }
 
-export type ArticleLookup = (raw: string, signal?: AbortSignal, comments?: boolean) => Promise<ArticlePreview | null>;
+export type ArticleLookup = (raw: string, signal?: AbortSignal, guildId?: string | null) => Promise<ArticlePreview | null>;
