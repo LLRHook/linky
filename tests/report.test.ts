@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { crc32 } from 'node:zlib';
 import { ComponentType, type ButtonInteraction, type ChatInputCommandInteraction, type MessageContextMenuCommandInteraction, type ModalSubmitInteraction } from 'discord.js';
 import { ReportForms, type ReportOptions } from '../src/commands/report';
 import type { ArchivedDelivery } from '../src/services/DeliveryArchive';
@@ -133,8 +134,25 @@ test('details join the report already sent; only real images from Discord are ke
   assert.deepEqual(readFileSync(join(report.directory, 'images', `${id}-0-0.png`)), PNG);
 });
 
+/** A valid PNG made larger by an unused text chunk. */
+function paddedPng(size: number): Buffer {
+  const body = Buffer.concat([Buffer.from('tEXt'), Buffer.alloc(size, 'a')]), length = Buffer.alloc(4), checksum = Buffer.alloc(4);
+  length.writeUInt32BE(size); checksum.writeUInt32BE(crc32(body));
+  return Buffer.concat([PNG.subarray(0, -12), length, body, checksum, PNG.subarray(-12)]);
+}
+
+test('screenshots stop at the storage limit, and the report is still saved', async () => {
+  const { directory, store } = setup(), images = join(directory, 'images');
+  mkdirSync(images, { recursive: true });
+  const old = join(images, `${START.toString(36)}-aaaaaa-0-0.png`);
+  writeFileSync(old, ''); truncateSync(old, 200 * 1024 * 1024 - PNG.length);
+  const extra = { images: [{ bytes: PNG, extension: 'png' as const }, { bytes: PNG, extension: 'png' as const }] };
+  await store.add(details('1'), 'a', 'broken', extra);
+  assert.equal(files(directory)[0].notes[0].images!.length, 1);
+});
+
 test('an image larger than its declared size, or of another type, is not kept', async () => {
-  const report = reporter(message(true), { fetch: (async () => new Response(Buffer.concat([PNG, Buffer.alloc(8 * 1024 * 1024)]))) as typeof fetch });
+  const report = reporter(message(true), { fetch: (async () => new Response(new Uint8Array(paddedPng(8 * 1024 * 1024)))) as typeof fetch });
   await report.start(); await report.press(report.buttons()[0]); await report.press(report.buttons()[0]);
   await report.submit({ images: [upload(), upload({ contentType: 'image/gif' }), upload({ size: 9 * 1024 * 1024 })] });
   assert.match(report.text(), /could not be saved/);

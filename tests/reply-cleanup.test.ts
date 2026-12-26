@@ -343,6 +343,8 @@ test('refused cleanup transfer uses the existing could-not-remove-yet response',
 test('a report looks up the delivery of whoever shared the link', async t => {
   const f = await fixture(t, { registered: true }), asked: unknown[] = [], replies: { components: { toJSON(): { components: { custom_id: string }[] } }[] }[] = [];
   t.mock.method(DeliveryDiagnostics.prototype, 'attemptsFor', (...args: unknown[]) => { asked.push(args); return []; });
+  const EARLIER = '600000000000000000';
+  t.mock.method(RepostRegistry.prototype, 'findByReplacement', (id: string) => id === ID ? { ...f.record, sourceId: EARLIER } : undefined);
   const MEMBER = '666666666666666666', sentAt = (id: string) => Number(BigInt(id) >> 22n) + 1_420_070_400_000;
   const base = { client: f.client, guildId: GUILD, channelId: CHANNEL, user: { id: MEMBER } };
   const report = (id: string, targetMessage: object) => dispatch(f.client, { ...base, id, commandName: 'Report to Linky', isMessageContextMenuCommand: () => true,
@@ -350,7 +352,7 @@ test('a report looks up the delivery of whoever shared the link', async t => {
   await report('1', { id: ID, author: { id: BOT } });
   await report('2', { id: '700000000000000000', author: { id: BOT }, interactionMetadata: { user: { id: OWNER } } });
   await report('3', { id: '700000000000000000', author: { id: MEMBER } });
-  assert.deepEqual(asked, [[OWNER, CHANNEL, sentAt(SOURCE)], [OWNER, CHANNEL, sentAt('700000000000000000')], [MEMBER, CHANNEL, sentAt('700000000000000000')]]);
+  assert.deepEqual(asked, [[OWNER, CHANNEL, sentAt(EARLIER)], [OWNER, CHANNEL, sentAt('700000000000000000')], [MEMBER, CHANNEL, sentAt('700000000000000000')]]);
   const answers: { content: string }[] = [];
   await dispatch(f.client, { ...base, isButton: () => true, customId: replies[0].components[0].toJSON().components[0].custom_id,
     deferUpdate: async () => {}, editReply: async (payload: { content: string }) => { answers.push(payload); } });
