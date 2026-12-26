@@ -28,6 +28,30 @@ Git history and pull requests, not here.
 
 ### Security
 
+## [v1.5.0] - 2026-12-26
+
+### Verified
+
+- 2026-12-26 V&V pass on local Node v24.15.0 and a fresh production-profile image (`sha256:465cb9e289bb`) plus exact-SHA CI and Hostinger production checks, SHA d6bb7c5: TypeScript 1912 passed; ESM 104 passed, 9 container-only skips; deploy 27 checks; container 1 module/storage, 1 archive, 8 video passed; evidence ran 6 rows, ci 1 (#52012820460: Trivy, plus dependency audit and secret scan), carried 0; batch BUG-1798142772, BUG-1798145277, BUG-1798157754, BUG-1798273633, BUG-1798319941, FEAT-1798159062, FEAT-1798160396, FEAT-1798161475, FEAT-1798241015, FEAT-1798267048, FEAT-1798320753, FEAT-1798320754; stack fresh, data D3 restored (D1/D2 not restored: no staging token); gui NOT RUN — waived on approval (no staging bot; reports, `/leetify` and the Reddit block were not tried in Discord); 3.13 passed 15/15 from the bot host; 4.8 benchmark not run (X median 2161 ms, under 4 s). TypeScript count rose from 1861 with the tests of this batch.
+
+### Added
+
+- [FEAT-1798159062] Cleaner X, Bluesky and Instagram post card (Req: SOC-FR-010, SOC-FR-017, RPL-FR-024) [minor]
+- [FEAT-1798160396] Restore the labelled post card and keep the credit button (Req: SOC-FR-010, SOC-FR-015, SOC-FR-017, RPL-FR-024) [patch]
+- [FEAT-1798161475] Remove the Details button (Req: CORE-FR-015, CORE-FR-016, CORE-NFR-005) [minor]
+- [FEAT-1798241015] Copy link button beside Original post (Req: CORE-FR-014) [minor]
+- [FEAT-1798267048] Show Leetify match links as a scoreboard card (Req: SOC-FR-042) [minor]
+- [FEAT-1798320753] Report a problem from any server (Req: CMD-FR-025) [minor]
+- [FEAT-1798320754] Let each server add its own Leetify key (Req: SOC-FR-042, CMD-FR-026) [minor]
+
+### Fixed
+
+- [BUG-1798142772] Provider check fixture reddit 1wkbubh points at a deleted post [patch]
+- [BUG-1798145277] Top comment appears above text-only posts (Req: RPL-FR-024, SOC-FR-010) [minor]
+- [BUG-1798157754] A quote post's block does not say whose media it shows (Req: SOC-FR-010, SOC-FR-017) [patch]
+- [BUG-1798273633] Article and Leetify cards still credit the sharer above the card (Req: CORE-FR-018) [patch]
+- [BUG-1798319941] Reddit text posts show a cut-off title and raw Markdown links (Req: SOC-FR-043) [patch]
+
 ## [v1.3.0] - 2026-12-24
 
 ### Verified
