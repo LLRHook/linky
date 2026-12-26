@@ -28,7 +28,7 @@ interface Options {
   path: string;
   trackChannels: boolean;
   now?: () => number;
-  write?: typeof atomicWrite;
+  write?: (path: string, content: string) => Promise<void>;
   onError?: () => void;
 }
 

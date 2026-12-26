@@ -18,8 +18,6 @@ export interface Config {
   leetifyApiKey?: string;
   /** Servers that may use the operator's Leetify key; absent means everywhere. */
   leetifyGuildIds?: readonly string[];
-  /** Forum channel that gets a thread for each new problem report. */
-  reportChannelId?: string;
   prompt?: { token: string; guildIds: readonly string[] };
   eromeMedia?: EromeMediaSettings;
   eromeGuildIds?: readonly string[];
@@ -59,7 +57,6 @@ export const config: Config = {
   youtubeApiKey,
   leetifyApiKey: process.env['LEETIFY_API_KEY']?.trim() || undefined,
   leetifyGuildIds: process.env['LEETIFY_GUILD_IDS']?.trim() ? parseDiscordIds(process.env['LEETIFY_GUILD_IDS'], 'Leetify server IDs') : undefined,
-  reportChannelId: parseDiscordIds(process.env['REPORT_CHANNEL_ID'], 'Report channel ID')[0],
   truthSocialRelay: parseTruthSocialRelay(process.env['TRUTH_SOCIAL_RELAY_URL'], process.env['TRUTH_SOCIAL_RELAY_TOKEN']),
   prompt: process.env['PROMPT_ENABLED']?.toLowerCase() === 'true' && promptToken ? {
     token: promptToken, guildIds: parseDiscordIds(process.env['PROMPT_GUILD_IDS'], 'Coding server IDs'),

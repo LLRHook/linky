@@ -73,16 +73,12 @@ test('the Leetify key is optional, and a blank value counts as unset', () => {
   assert.equal(JSON.parse(readChannels({}, 'leetifyApiKey').stdout), null);
 });
 
-test('the Leetify key can be limited to named servers, and the report channel is optional', () => {
+test('the Leetify key can be limited to named servers', () => {
   const id = '123456789012345678';
   assert.equal(JSON.parse(readChannels({}, 'leetifyGuildIds').stdout), null);
   assert.deepEqual(JSON.parse(readChannels({ LEETIFY_GUILD_IDS: ` ${id} ` }, 'leetifyGuildIds').stdout), [id]);
-  assert.equal(JSON.parse(readChannels({}, 'reportChannelId').stdout), null);
-  assert.equal(JSON.parse(readChannels({ REPORT_CHANNEL_ID: id }, 'reportChannelId').stdout), id);
-  for (const [name, label] of [['LEETIFY_GUILD_IDS', /Leetify server IDs/], ['REPORT_CHANNEL_ID', /Report channel ID/]] as const) {
-    const result = readChannels({ [name]: 'not-an-id' }, 'reportChannelId');
-    assert.notEqual(result.status, 0); assert.match(result.stderr, label);
-  }
+  const result = readChannels({ LEETIFY_GUILD_IDS: 'not-an-id' }, 'leetifyGuildIds');
+  assert.notEqual(result.status, 0); assert.match(result.stderr, /Leetify server IDs/);
 });
 
 test('coding requires explicit enablement, its own credential and a separate server allowlist', () => {

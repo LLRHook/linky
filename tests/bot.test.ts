@@ -1387,15 +1387,17 @@ test('the operator\'s Leetify key serves only its listed servers, and leaving a 
   assert.deepEqual(JSON.parse(readFileSync(keyFile, 'utf8')), {});
 });
 
-test('/report opens a form, and submitting it saves the report beside the settings', async () => {
+test('/report asks what is wrong, opens a form and saves it beside the settings', async () => {
   const home = mkdtempSync(join(directory, 'report-'));
   const { client, errors } = fixture({ settingsPath: join(home, 'servers.json') });
   let customId = '', answer = '';
-  await dispatch(client, { isChatInputCommand: () => true, isMessageContextMenuCommand: () => false, commandName: 'report', id: '1', guildId: null, channelId: '2',
+  await dispatch(client, { isChatInputCommand: () => true, commandName: 'report', id: '1', guildId: null, channelId: '2',
+    reply: async ({ components }: { components: { toJSON(): { components: { custom_id: string }[] } }[] }) => { customId = components[0].toJSON().components[0].custom_id; } });
+  await dispatch(client, { isButton: () => true, customId, user: { id: '3' },
     showModal: async (modal: { toJSON(): { custom_id: string } }) => { customId = modal.toJSON().custom_id; } });
-  await dispatch(client, { isModalSubmit: () => true, customId, user: { id: '3' }, fields: { getTextInputValue: () => 'It broke' },
-    deferReply: async () => {}, editReply: async (payload: InteractionReplyOptions) => { answer = String(payload.content); } });
-  assert.match(answer, /report was sent/);
+  await dispatch(client, { isModalSubmit: () => true, customId, user: { id: '3' }, fields: { getTextInputValue: () => 'It broke', getRadioGroup: () => null, getUploadedFiles: () => null },
+    deferUpdate: async () => {}, editReply: async (payload: InteractionReplyOptions) => { answer = String(payload.content); } });
+  assert.match(answer, /look into it/);
   assert.equal(readdirSync(join(home, 'reports', 'open')).length, 1);
   assert.deepEqual(errors, []);
 });

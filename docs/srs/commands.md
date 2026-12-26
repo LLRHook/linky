@@ -348,13 +348,13 @@ The system shall let any user report a message or a general problem and keep a b
 
 - Priority: Must
 - Rationale: A member who sees a broken preview needs a way to tell the operator.
-- Source: features.md FEAT-1798320753; src/commands/report.ts; src/services/ReportStore.ts
+- Source: features.md FEAT-1798320753, FEAT-1798323120; src/commands/report.ts; src/services/ReportStore.ts
 - Verification: Test
 - Status: Approved
 - Delivery: Implemented (source: `src/commands/report.ts`, `src/services/ReportStore.ts`)
-- UI: Discord — Apps → Report to Linky, /report, report form and private answer
+- UI: Discord — Apps → Report to Linky, /report, private message with two choices, optional details form
 - Acceptance:
-  - Given any server or DM, when a message or problem is reported, then a form states what is sent and only the reporter sees the answer. Given a message Linky did not send, then only its links are kept. Given a post with an open report, then the new note joins it. Given five reports in a day by one person or 200 open reports, then no new report is saved. Given a report older than 30 days, then it is deleted.
+  - Given any server or DM, when a message or problem is reported, then only the reporter sees two choices, didn't work or looks wrong, and what is sent. Given a choice on a message, then a report is saved at once with a copy of the message, without its author, and the delivery attempts that message caused. Given a saved report or /report, then a form takes a description, link, device and up to three PNG, JPEG or WebP screenshots of 8 MiB. Given a post with an open report, then the new note joins it. Given five reports in a day by one person or 200 open reports, then no new report is saved. Given a report or screenshot older than 30 days, then it is deleted.
 - Traces: ENT-016, API-068, API-069, CMP-114, CMP-116
 
 ### CMD-FR-026 — Server Leetify key
@@ -464,3 +464,4 @@ Preview execution and control behavior are in docs/srs/core.md, docs/srs/social.
 | 2 | 2026-12-24 | FEAT-1798140947 | REVISION | CMD-FR-009 names the pixiv and qbdimes switches |
 | 3 | 2026-12-26 | FEAT-1798320753 | REVISION | CMD-FR-025 added; CMD-IR-001 lists the new commands |
 | 4 | 2026-12-26 | FEAT-1798320754 | REVISION | CMD-FR-026 added |
+| 5 | 2026-12-26 | FEAT-1798323120 | REVISION | CMD-FR-025: one-tap reports, message copy, delivery attempts, details form |

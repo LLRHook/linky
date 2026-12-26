@@ -295,15 +295,17 @@ Relationships: Independent store.
 
 Invariants: File presence does not grant current Discord access.
 
-### ENT-016 — Problem reports (v1.0.0)
-System of record: CMP-114 ([source](../src/services/ReportStore.ts)). File: `reports/{open,done}/<id>.json`. Retention: 30 days from creation, checked at startup, daily and on each new report.
+### ENT-016 — Problem reports (v2.0.0)
+System of record: CMP-114 ([source](../src/services/ReportStore.ts)). Files: `reports/{open,done}/<id>.json` and `reports/images/<id>-<note>-<n>.{png,jpg,webp}`, 200 MiB of images in all. Retention: 30 days from creation, checked at startup, daily and on each new report.
 
 | Field | Type | Required | Constraints | Classification | Description |
 |---|---|---|---|---|---|
 | id, createdAt, version | string | yes | Generated ID, ISO time, Linky version | internal | Report identity |
 | guildId, channelId, messageId | snowflake | no | Discord interaction | PII / internal | Where the problem was |
-| links, card | string[], string | no | 5 links of 512; 3,000 characters, only from a Linky message | User content | What was reported |
-| notes | object[] | yes | Up to 10: at, reporterId, text of 1,000 characters | PII / user content | Untrusted descriptions |
+| links | string[] | yes | 5 links of 512 characters | User content | Links in the message |
+| message | object | no | content, embeds, components and attachment names; no author; over 20,000 characters only text of 8,000 and `cut` | User content | Copy of the reported message |
+| attempts | object[] | no | Up to 5 archive records, without identities | internal | What the delivery log holds for the message |
+| notes | object[] | yes | Up to 10: at, reporterId, kind (`broken`, `looks-wrong`); optional text of 1,000, link of 512, device, 3 image names | PII / user content | Untrusted descriptions |
 
 Serialized shape: One object per file; at most 200 open.
 
@@ -428,17 +430,17 @@ Auth: Manage Server, checked on every use. Request: Discord context; the form ca
 
 Response: Private panel; the key is never returned. Errors / idempotency / pagination / rate limits: A refused key or unreachable Leetify saves nothing; a failed save keeps the previous key. Source: owning module in Architecture §4.
 
-### API-068 — Report a problem (v1.0.0)
-Direction: **exposed**. Style: Discord RPC. Endpoint: `/report`, `linky:report:<id>`. Owner/consumer: CMP-116.
+### API-068 — Report a problem (v2.0.0)
+Direction: **exposed**. Style: Discord RPC. Endpoint: `/report`, `linky:report:{broken,looks-wrong,more,form}:<id>`. Owner/consumer: CMP-116.
 
-Auth: Any user, in servers and direct messages. Request: A description, required here.
+Auth: Any user, in servers and direct messages. Request: A kind, then a form: description (required here), link, device, up to 3 screenshots.
 
-Response: Private answer. Errors / idempotency / pagination / rate limits: Five reports a person a day; 200 open; forms expire after 15 minutes. Source: owning module in Architecture §4.
+Response: Private answer. Errors / idempotency / pagination / rate limits: Five reports a person a day; 200 open; choices and forms expire after 15 minutes. Source: owning module in Architecture §4.
 
-### API-069 — Report a message (v1.0.0)
+### API-069 — Report a message (v2.0.0)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `Report to Linky`. Owner/consumer: CMP-116.
 
-Auth: Any user who can use the message action. Request: Discord-resolved target message; optional description.
+Auth: Any user who can use the message action. Request: Discord-resolved target message and a kind, saved at once; optional form afterwards.
 
 Response: As API-068; a post with an open report takes the note instead. Errors / idempotency / pagination / rate limits: As API-068. Source: owning module in Architecture §4.
 
@@ -893,3 +895,4 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | 7 | 2026-12-26 | FEAT-1798267048 | REVISION | API-065 added |
 | 8 | 2026-12-26 | BUG-1798319941 | REVISION | API-066 added |
 | 9 | 2026-12-26 | FEAT-1798320753, FEAT-1798320754 | REVISION | ENT-015–ENT-016 and API-067–API-070 added |
+| 10 | 2026-12-26 | FEAT-1798323120 | REVISION | ENT-016, API-068 and API-069 v2: message copy, attempts, kinds, screenshots |

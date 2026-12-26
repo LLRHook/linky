@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { open } from 'node:fs/promises';
 import { atomicWrite } from './AtomicWrite';
+import { archiveDelivery, type ArchivedDelivery } from './DeliveryArchive';
 import { DELIVERY_OUTCOMES, DELIVERY_PATHS, DELIVERY_PLATFORMS, DELIVERY_STAGES, STAGE_OUTCOMES, type DeliveryOutcome, type DeliveryPath,
   type DeliveryPlatform, type DeliveryStage, type DeliveryTrace, type StageOutcome } from './DeliveryContext';
 
@@ -165,6 +166,13 @@ export class DeliveryDiagnostics {
     if (!record || record.outcome) return;
     this.remove(id);
     this.changed();
+  }
+
+  /** Finished attempts one person's message caused, without identities. An attempt starts within moments of its message. */
+  attemptsFor(requesterId: string, channelId: string, sentAt: number): ArchivedDelivery[] {
+    return [...this.records.values()].filter(record => record.requesterId === requesterId && record.channelId === channelId &&
+      record.startedAt >= sentAt - 10_000 && record.startedAt <= sentAt + 120_000)
+      .map(archiveDelivery).filter(attempt => attempt !== undefined).slice(-5);
   }
 
   async flush(): Promise<boolean> {

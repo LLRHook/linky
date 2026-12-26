@@ -289,3 +289,17 @@ test('intermediate stage updates coalesce without extra disk writes while finish
   assert.equal(attempts[1].path, 'native');
   assert.equal(attempts[1].outcome, 'confirmed');
 });
+
+test('a message finds only its own finished attempts, without identities', async t => {
+  let now = 1_000_000;
+  const diagnostics = createDiagnostics({ path: await fixture(t), wallNow: () => now }), sentAt = now;
+  const run = (at: number, overrides: Partial<DeliveryRequest> = {}) => { now = sentAt + at; const trace = diagnostics.begin({ ...request, ...overrides }); trace.finish('unavailable'); return trace.id; };
+  run(-10_001);
+  const first = run(-10_000);
+  run(0, { requesterId: '100000000000000009' }); run(0, { channelId: '100000000000000009' }); diagnostics.begin(request);
+  const last = run(120_000);
+  run(120_001);
+  const found = diagnostics.attemptsFor(request.requesterId, request.channelId, sentAt);
+  assert.deepEqual(found.map(attempt => [attempt.id, attempt.outcome]), [[first, 'unavailable'], [last, 'unavailable']]);
+  assert(!JSON.stringify(found).includes(request.requesterId));
+});
