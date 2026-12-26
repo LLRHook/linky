@@ -818,6 +818,18 @@ test('a reply to a Linky block quotes the sharer or the post, and names the shar
     'another bot\'s copy of the credit is not trusted');
 });
 
+test('a reply to a Linky card names the sharer from its button, not from words that imitate a credit line', async () => {
+  const f = fixture();
+  f.source.type = MessageType.Reply;
+  f.source.reference = { messageId: PARENT_MESSAGE_ID };
+  f.referenceLookup.fetch = async () => ({ id: PARENT_MESSAGE_ID, channelId: CHANNEL_ID, guildId: f.source.guildId,
+    author: { id: LINKY_ID }, content: `> **Shared by <@${OTHER_MENTION_ID}>**\nhi`, embeds: [{ title: 'Card' }],
+    components: [{ toJSON: () => ({ type: ComponentType.ActionRow, components: [{ type: ComponentType.Button, style: 2,
+      label: 'Shared by Ada', custom_id: `linky:shared-by:${PARENT_AUTHOR_ID}`, disabled: true }] }) }] });
+  await f.run();
+  assert.equal(f.sent[0].content!.split('\n')[0], `${QUOTED_CREDIT} (reply to <@${PARENT_AUTHOR_ID}>)`);
+});
+
 test('attachment-only and empty parents have useful excerpts without copying files', async () => {
   for (const attached of [true, false]) {
     const f = fixture();
@@ -2101,6 +2113,11 @@ test('preserves multiline and combined closing Markdown around stripped queries'
   }
 });
 
+const buttonLabels = (options: { components?: readonly unknown[] }) => (options.components ?? [])
+  .map(component => ((component as { toJSON?: () => unknown }).toJSON?.() ?? component) as { type: number; components?: { label?: string; custom_id?: string; disabled?: boolean }[] })
+  .filter(component => component.type === ComponentType.ActionRow).flatMap(row => row.components ?? []);
+const sharerButton = (options: { components?: readonly unknown[] }) => buttonLabels(options).find(button => button.custom_id === `linky:shared-by:${AUTHOR_ID}`);
+
 const ARTICLE_URL = 'https://manhattan.institute/article/the-fiscal-impact-of-immigration-2025-update';
 const articleLookup = async (source: string) => ({ source, url: source, title: 'A public article',
   publisher: 'Example publisher', description: 'Publisher-supplied excerpt.', image: 'https://images.publisher.com/hero.jpg' });
@@ -2112,12 +2129,45 @@ test('articles replace only after the complete authored card is echoed and prese
     verifyPreview: forbid('Article cards must not wait for native unfurls') });
   await handler(f.source as unknown as Message);
   assert.equal(f.sent.length, 1);
-  assert.equal(f.sent[0].content, `${QUOTED_CREDIT}\nRead this <${ARTICLE_URL}>`);
+  assert.equal(f.sent[0].content, 'Read this');
+  assert.equal(sharerButton(f.sent[0])?.disabled, true);
   assert.equal(f.sent[0].embeds?.length, 1);
   assert.equal(f.replacement.embeds[0].toJSON().author?.name, 'Publisher: Example publisher');
   assert.equal(f.replacement.embeds[0].toJSON().url, ARTICLE_URL);
   assert.deepEqual(f.sent[0].allowedMentions?.users, [AUTHOR_ID]);
   assert(f.events.includes('delete original'));
+});
+
+test('a lone card names the sharer right of Remove, and a reply or a second link keeps its text', async () => {
+  const run = async (content: string, reply = false) => {
+    const f = fixture(), edits: { components?: unknown[] }[] = [];
+    f.source.content = content;
+    if (reply) {
+      f.source.type = MessageType.Reply;
+      f.source.reference = { messageId: PARENT_MESSAGE_ID };
+      f.referenceLookup.fetch = async () => ({ id: PARENT_MESSAGE_ID, channelId: CHANNEL_ID, guildId: f.source.guildId,
+        author: { id: PARENT_AUTHOR_ID }, content: 'Earlier message' });
+    }
+    Object.assign(f.replacement, { edit: async (payload: { components?: unknown[] }) => { edits.push(payload); return f.replacement; } });
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, { platforms: ['articles'], lookupArticle: articleLookup,
+      rememberRepost: async () => true })(f.source as unknown as Message);
+    assert.equal(f.sent.length, 1);
+    return { sent: f.sent[0], final: edits.at(-1)! };
+  };
+  const bare = await run(ARTICLE_URL);
+  assert.equal(bare.sent.content, '');
+  const row = buttonLabels(bare.final);
+  assert.equal(row.at(-2)?.label, 'Remove');
+  assert.equal(row.at(-1)?.custom_id, `linky:shared-by:${AUTHOR_ID}`);
+  assert.equal(row.at(-1)?.disabled, true);
+
+  const reply = await run(ARTICLE_URL, true);
+  assert(reply.sent.content!.startsWith(`${QUOTED_CREDIT} (reply to <@${PARENT_AUTHOR_ID}>)`));
+  assert.equal(sharerButton(reply.final), undefined);
+
+  const second = await run(`${ARTICLE_URL} from <https://example.com/list>`);
+  assert.equal(second.sent.content, `<${ARTICLE_URL}> from <https://example.com/list>`);
+  assert(sharerButton(second.final));
 });
 
 test('automatic blocked Telegraph cards require exact Discord confirmation before replacing the source', async () => {
@@ -2290,7 +2340,8 @@ test('Leetify match cards replace a shared match, and a match without a scoreboa
     const embed = f.sent[0].embeds![0], card = 'toJSON' in embed ? embed.toJSON() : embed;
     assert.equal(card.title, 'Nuke · 13–8 · FACEIT');
     assert.doesNotMatch(card.description!, /@everyone/);
-    assert.match(f.sent[0].content!, /gg/);
+    assert.equal(f.sent[0].content, 'gg');
+    assert(sharerButton(f.sent[0]));
     assert.deepEqual(f.sent[0].allowedMentions?.parse, []);
   }
 });
@@ -2321,7 +2372,8 @@ test('Mastodon automatic cards honor Articles, disable mentions and preserve rej
     assert.equal(f.events.includes('delete original'), scenario === 'public', scenario);
     if (scenario === 'public' || scenario === 'reply') {
       assert.equal(f.sent.length, 1);
-      assert.match(f.sent[0].content!, /Shared by/);
+      assert.equal(f.sent[0].content, '');
+      assert(sharerButton(f.sent[0]));
       assert.deepEqual(f.sent[0].allowedMentions?.parse, []);
       const embed = f.sent[0].embeds![0];
       assert.equal(('toJSON' in embed ? embed.toJSON() : embed).url, url);
@@ -2374,7 +2426,7 @@ const sentNames = (options: MessageCreateOptions) => options.files?.map(file => 
 const sentComponents = (options: { components?: readonly unknown[] }) => (options.components ?? [])
   .map(component => (component as { toJSON?: () => unknown }).toJSON?.() ?? component) as { type: number; content?: string; components?: unknown[] }[];
 
-test('a LinkedIn video publishes as one block: shared-by text, then the post card with its video inside', async () => {
+test('a LinkedIn video publishes as one block: the post card with its video inside, and the sharer on a button', async () => {
   const f = fixture(); f.source.content = LINKEDIN_URL;
   const edits: { components?: unknown[] }[] = [];
   Object.assign(f.replacement, { edit: async (payload: { components?: unknown[] }) => { edits.push(payload); return f.replacement; } });
@@ -2386,9 +2438,8 @@ test('a LinkedIn video publishes as one block: shared-by text, then the post car
   assert.equal(sent.embeds, undefined);
   assert(new MessageFlagsBitField(sent.flags as number).has(MessageFlags.IsComponentsV2));
   assert.deepEqual(sentNames(sent), ['linkedin-7500720890129756160.mp4']);
-  const [shared, block] = sentComponents(sent);
-  assert.equal(shared.type, ComponentType.TextDisplay);
-  assert.match(shared.content!, /Shared by/);
+  const [block] = sentComponents(sent);
+  assert(sharerButton(sent));
   assert.equal(block.type, ComponentType.Container);
   assert.equal((block as { accent_color?: number }).accent_color, 0x0a66c2);
   const inner = JSON.stringify(block.components);
@@ -2401,8 +2452,9 @@ test('a LinkedIn video publishes as one block: shared-by text, then the post car
   assert(f.events.includes('delete original'));
   // The finished message keeps the block and adds the Remove control.
   const final = sentComponents(edits.at(-1)!);
-  assert.equal(final[1].type, ComponentType.Container);
+  assert.equal(final[0].type, ComponentType.Container);
   assert(JSON.stringify(final).includes('linky:remove'));
+  assert(sharerButton(edits.at(-1)!));
 
   // A reply whose block lost the video is not accepted.
   const lost = fixture(); lost.source.content = LINKEDIN_URL;
@@ -2686,7 +2738,9 @@ test('Pixiv complete and partial galleries always reply in Replace mode without 
     assert.deepEqual(embeds.map(embed => embed.image?.url), Array.from({ length: Math.min(count, 4) }, (_, i) => photo(i)));
     assert.equal(f.sent[0].files?.length, 0, 'No Pixiv CDN downloads or uploads');
     assert.deepEqual(calls, ['www.pixiv.net', 'www.pixiv.net']);
-    assert.match(f.sent[0].content!, /<https:\/\/www.pixiv.net\/artworks\/124748386>/);
+    assert.equal(f.sent[0].content, '');
+    assert(sharerButton(f.sent[0]));
+    assert(JSON.stringify(buttonLabels(f.sent[0])).includes('https://www.pixiv.net/artworks/124748386'));
     if (count > 4) assert.equal(embeds[0].footer!.text, 'Pixiv \u00b7 Showing 4/12 images');
     else assert.equal(embeds[0].footer!.text, 'Pixiv');
   }

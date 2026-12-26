@@ -26,6 +26,11 @@ test('article video blocks accept any provider and an uploaded avatar, and verif
   }) }], [post]));
 });
 
+test('an article video block without lead text starts with its card', () => {
+  assert.deepEqual(articleVideoComponents([post], '')!.map(component => component.type), [ComponentType.Container]);
+  assert.deepEqual(articleVideoComponents([post], 'Look')!.map(component => component.type), [ComponentType.TextDisplay, ComponentType.Container]);
+});
+
 test('article video blocks retain multi-card, multiple-video, unrelated-upload and text-limit fallbacks', () => {
   assert.equal(articleVideoComponents([post, { ...post, embeds: [{ ...post.embeds[0], url: post.source + '/2' }] }], ''), null);
   assert.equal(articleVideoComponents([{ ...post, files: [video, { ...video, name: 'another.mp4' }] }], ''), null);

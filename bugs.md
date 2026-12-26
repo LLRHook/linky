@@ -52,3 +52,20 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** fixed-pending-migration
 - **Fix:** Each person's media sits in its own gallery right after their text: the poster's before the quote, the quoted person's after it.
 - **Docs:** README.md, docs/media-blocks.md, docs/srs/social.md
+
+### [BUG-1798273633] Article and Leetify cards still credit the sharer above the card
+- [x] **Severity:** low
+- **Area:** previews
+- **File(s):** `src/services/SocialLinkService.ts`, `src/services/ArticlePosts.ts`, `src/services/ReplyContext.ts`
+- **Observation:** A lone Leetify, article or other authored card shows the Shared by line and the bare link above the card, while X, Bluesky and Instagram blocks name the sharer on a button right of Remove.
+- **Expected:** Only the sharer's own words stay above a lone authored card, and the disabled button right of Remove names the sharer. A reply keeps its credit line.
+- **Req:** CORE-FR-018
+- **Depends on:** none
+- **Repro / Notes:** Post a lone Leetify match link in Replace mode.
+- **Found by:** user
+- **Class:** output correctness
+- **Bump:** patch
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** A lone authored card shows only the sharer's own words above it and names them on the disabled button right of Remove. A reply keeps its credit line.
+- **Docs:** README.md, docs/article-previews.md, docs/media-blocks.md, docs/srs/core.md

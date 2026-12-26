@@ -215,7 +215,7 @@ test('a LinkedIn video becomes one block: author, linked title and text, the vid
   assert.equal(articleVideoComponents([post({}, [{ ...video, name: 'linkedin-1.jpg' }])], ''), null);
   assert.equal(articleVideoComponents([post(), { ...post({ url: `${permalink}?x` }), files: [] }], ''), null);
   assert.equal(articleVideoComponents([post({ description: 'x'.repeat(3990) })], ''), null);
-  const bare = articleVideoComponents([post({ author: { name: 'RTX' } })], '')![1] as typeof block;
+  const bare = articleVideoComponents([post({ author: { name: 'RTX' } })], '')![0] as typeof block;
   assert.equal(bare.components[0].type, ComponentType.TextDisplay);
 
   // The published block must show this video: as requested, or at its Discord CDN address.

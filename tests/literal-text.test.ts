@@ -268,7 +268,7 @@ test('URL author names cannot autolink, including X without a handle', () => {
       embeds: [{ url: 'https://example.com/a', title: 'Title', author: { name: author }, footer: { text: 'Footer' } }],
       files: [{ name: 'linkedin-1234567890123456789.mp4', url: 'https://dms.licdn.com/video.mp4', data: Buffer.from('video') }] }], ''));
     assert.ok(rendered.includes('`https://example.com/a_b'));
-    const heading = JSON.parse(rendered)[1].components[0].content as string;
+    const heading = JSON.parse(rendered)[0].components[0].content as string;
     assert.ok(heading.split('\n')[0].length <= 203);
     assert.ok(!heading.includes('\\_'));
     // Truncation must close every code span: an open span would let the URL autolink again.

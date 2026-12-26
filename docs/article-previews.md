@@ -1,6 +1,6 @@
 # Public article previews
 
-Post a public HTTPS article in a channel where Linky is enabled. In Replace mode, Linky credits the sender and removes the source only after Discord returns the complete prepared card and source/ownership checks pass. Reply mode keeps the source. Manual `/fix link:` and **Apps → Fix with Linky** keep it too.
+Post a public HTTPS article in a channel where Linky is enabled. In Replace mode, Linky credits the sender and removes the source only after Discord returns the complete prepared card and source/ownership checks pass. Reply mode keeps the source. Manual `/fix link:` and **Apps → Fix with Linky** keep it too. A lone card shows only the sharer's own words above it and names them on a disabled button right of **Remove**; a reply keeps the **Shared by** line, and so does a message with several cards.
 
 The card normally contains a publisher-labelled headline, an excerpt of up to 300 characters, and a publisher image and publication date when available. MyAnimeList anime and manga entries use the same compact card with a synopsis and cover when available, labelled Source with Anime or Manga metadata. Text comes from the page's metadata, except for the labelled Telegraph and PDF cards below. Linky does not generate a summary, evaluate accuracy, translate the article, execute page scripts or bypass access restrictions.
 
