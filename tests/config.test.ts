@@ -10,7 +10,7 @@ const FIRST = '111111111111111111';
 const SECOND = '222222222222222222';
 
 const MODULE = require.resolve('../src/config');
-const SETTINGS = /^(?:LINK_|YOUTUBE_|TRANSLATE_|GOOGLE_|PROMPT_|EROME_|DELIVERY_|CATCH_UP_|TRUTH_SOCIAL_|MEDIA_)/;
+const SETTINGS = /^(?:LINK_|YOUTUBE_|TRANSLATE_|GOOGLE_|PROMPT_|EROME_|DELIVERY_|CATCH_UP_|TRUTH_SOCIAL_|MEDIA_|LEETIFY_)/;
 
 /** Evaluate the config module afresh under exactly these settings; a thrown error is what stops the bot at startup. */
 function readChannels(overrides: NodeJS.ProcessEnv, field = 'channelIds') {
@@ -64,6 +64,13 @@ test('delivery archive retention defaults to 30 days and accepts only bounded in
     const result = readChannels({ DELIVERY_LOG_RETENTION_DAYS: days }, 'deliveryLogRetentionDays');
     assert.notEqual(result.status, 0); assert.equal(result.stdout, ''); assert.match(result.stderr, /DELIVERY_LOG_RETENTION_DAYS/);
   }
+});
+
+test('the Leetify key is optional, and a blank value counts as unset', () => {
+  for (const [value, expected] of [[' synthetic-key ', 'synthetic-key'], [' ', null], ['', null]] as const) {
+    assert.equal(JSON.parse(readChannels({ LEETIFY_API_KEY: value }, 'leetifyApiKey').stdout), expected);
+  }
+  assert.equal(JSON.parse(readChannels({}, 'leetifyApiKey').stdout), null);
 });
 
 test('coding requires explicit enablement, its own credential and a separate server allowlist', () => {

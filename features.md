@@ -312,3 +312,21 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** shipped-pending-migration
 - **Implementation:** CopyLink.ts builds the Original post and copy buttons for every control row and answers a click privately with the links read from the clicked message, so it needs no stored state and works after a restart. The row keeps room for Remove, so four links, or three with Retry, have no copy button.
 - **Docs:** README.md, VERIFICATION.md, docs/delivery-reliability.md, docs/ARCHITECTURE.md, docs/DATA_CONTRACTS.md, docs/srs/core.md
+
+### [FEAT-1798267048] Show Leetify match links as a scoreboard card
+- [x] **Priority:** med
+- **Area:** previews
+- **File(s):** src/services/Leetify.ts (new), src/services/ArticlePreview.ts, src/config.ts, src/bot.ts, src/commands/diagnose.ts
+- **Req:** SOC-FR-042
+- **Depends on:** none
+- **UI:** Discord: one card with the map, score, match type and both teams' scoreboards
+- **Why:** Leetify serves every match page with the same generic title and picture, so a shared match shows nothing about the match.
+- **Approach:** Match links stay article candidates, like Mastodon posts, so automatic previews, /fix, the Articles switch and delivery checks apply unchanged. The scoreboard comes from Leetify's documented public API with an optional operator key.
+- **Library / dependency notes:** None. The API needs a free key from leetify.com/app/developer and allows 60 requests a minute; the credit and link follow Leetify's developer guidelines.
+- **Acceptance criteria:** ["Public and signed-in match links on any tab show one card with the map, score, match type, finish time and each player's kills, deaths, assists, ADR and Leetify Rating.", 'The card works for automatic previews, /fix and Apps, and follows the Articles switch.', 'Without a key no request is made and the link is unchanged.', 'A refused, unfinished or unexpected response keeps the source.', "The key is sent only to Leetify's API host."]
+- **Test plan:** Parser, card and request tests with invented players in the documented response shape; automatic, manual, diagnose and config tests. A live check needs an operator key.
+- **Out of scope:** Profile, highlight and club links; rank changes, which the public API does not return for a match.
+- **Bump:** minor
+- **Status:** shipped-pending-migration
+- **Implementation:** src/services/Leetify.ts recognizes match links, validates the API response and lays out the card; ArticlePreview.ts fetches it with the optional LEETIFY_API_KEY.
+- **Docs:** .env.example, README.md, VERIFICATION.md, docs/article-previews.md, docs/provider-checks.md, docs/self-hosting.md, docs/ARCHITECTURE.md, docs/DATA_CONTRACTS.md, docs/SRS.md, docs/srs/social.md, docs/srs/ops.md

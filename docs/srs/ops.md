@@ -262,7 +262,7 @@ The system shall load required credentials, scope and feature ceilings from vali
 - UI: none (deploy-config)
 - Acceptance:
   — Given startup, when DISCORD_TOKEN is absent or configured ID/platform lists are malformed, then startup fails; LINK_SETTINGS_PATH defaults to data/servers.json; LINK_CHANNEL_IDS, LINK_SERVER_IDS and REWRITE_PLATFORMS establish ceilings, and saved server/channel choices cannot expand them.
-  — Given optional configuration, when read, then TRANSLATE_TWEETS defaults false, YOUTUBE_API_KEY is optional, EROME_GUILD_IDS unset preserves self-host availability and none disables it, relay URL/token must be valid together, and disabled operator platforms cannot be re-enabled by server settings.
+  — Given optional configuration, when read, then TRANSLATE_TWEETS defaults false, YOUTUBE_API_KEY and LEETIFY_API_KEY are optional, EROME_GUILD_IDS unset preserves self-host availability and none disables it, relay URL/token must be valid together, and disabled operator platforms cannot be re-enabled by server settings.
   - Given environment changes, when applied, then restart is required, while runtime setup/settings choices apply immediately; Message Content Intent and Guild/User installation setup follow docs/self-hosting.md and command permissions remain in docs/srs/commands.md.
 - Traces: ENT-001, API-030, CMP-003, CMP-035
 

@@ -767,6 +767,13 @@ Auth: Signed-out; no cookies or credentials. Request: Only the calendar date of 
 
 Response: JSON `day` and `finished` (`n` players, `mean` points, `hist` points → players, whose total must equal `n`). Timeout / redirects / byte caps / failure behavior: 2-second deadline; redirects refused; 64 KiB cap; any failure, mismatch or fewer than three players omits the comparison from the card. Idempotency/pagination/rate limits: GET reads do not mutate origin; 20 days cached in memory for 5 minutes (30s failure cache), and concurrent lookups for a day share one request.
 
+### API-065 — Leetify match (v1.0.0)
+Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://api-public.cs-prod.leetify.com/v2/matches/<id>`. Consumer: `src/services/Leetify.ts` through CMP-006.
+
+Auth: Operator Bearer key (`LEETIFY_API_KEY`), sent only to this host. Request: Validated match UUID.
+
+Response: JSON `id` (must match), `map_name`, `data_source`, `finished_at`, two `team_scores` and per-player `stats`. Timeout / redirects / byte caps / failure behavior: 5-second deadline; pinned public IPv4 DNS; zero redirects; 512 KiB cap; a missing key, refusal, mismatch or incomplete scoreboard keeps the source. Idempotency/pagination/rate limits: GET reads do not mutate origin; shares article concurrency/rate/cache limits (30/min, 5-minute memory cache), below Leetify's 60/min.
+
 ## 8. Data classification, retention, and residency
 Local residency is the operator data volume (hosted: the Hostinger VPS); no geographic country/backup residency is guaranteed. Discord/provider/CDN/GitHub/Cloudflare/Vercel retain data independently. Local deletion does not promise third-party/backup deletion.
 
@@ -812,3 +819,4 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | 4 | 2026-12-24 | FEAT-1798140947 | REVISION | API-063 added; ENT-001 v1.4.0 (`platforms.qbdimes`) |
 | 5 | 2026-12-24 | FEAT-1798161475 | REVISION | API-013 deprecated; ENT-009 v1.1.0 no longer writes messageId |
 | 6 | 2026-12-25 | FEAT-1798241015 | REVISION | API-064 added |
+| 7 | 2026-12-26 | FEAT-1798267048 | REVISION | API-065 added |
