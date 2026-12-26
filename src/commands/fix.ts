@@ -32,6 +32,7 @@ import { EROME_UNAVAILABLE, isEromeAvailable } from '../services/EromeAvailabili
 import { hasMobileShareLinks, type MobileShareLinkNormalizer } from '../services/MobileShareLinks';
 import { addInstagramMedia, instagramPanelComponents } from '../services/InstagramPresentation';
 import type { InstagramPost } from '../services/InstagramPost';
+import { redditBlock, type RedditTitleLookup } from '../services/RedditPost';
 import type { BlueskyLookup } from '../services/BlueskyPost';
 import { blueskyPanelComponents, blueskyPostPanel } from '../services/BlueskyPanel';
 import { translateRepost, tweetPostPanel } from '../services/TweetPresentation';
@@ -92,7 +93,7 @@ export function manualLinks(content: string, config: Pick<Config, 'rewritePlatfo
 export async function execute(interaction: ChatInputCommandInteraction | MessageContextMenuCommandInteraction,
   config: Config, { verifyPreview = waitForPreviews, observePreview, prepareErome, verifyErome = verifyEromeAttachment,
     prepareEromeMedia, bindEromeMedia, releaseEromeMedia, cancelMediaReservation, serverPreferences,
-    diagnostics, armPreview, providerHealth, albums, normalizeMobileLinks, translateTweet, lookupTweet, lookupTweetStatus, lookupBluesky, lookupInstagram, lookupYouTubeCommunity,
+    diagnostics, armPreview, providerHealth, albums, normalizeMobileLinks, translateTweet, lookupTweet, lookupTweetStatus, lookupBluesky, lookupRedditTitle, lookupInstagram, lookupYouTubeCommunity,
     lookupArticle, probeMedia, preparePrivateMedia, signal, lookupXReply, lookupBlueskyReply }: TweetSources & TopCommentSources & {
     verifyPreview?: typeof waitForPreviews;
     observePreview?: (expected: readonly ExpectedPreview[], result: PreviewResult) => void;
@@ -111,6 +112,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     translateTweet?: (statusId: string) => Promise<TweetTranslation | null>;
     lookupTweet?: TweetLookup;
     lookupBluesky?: BlueskyLookup;
+    lookupRedditTitle?: RedditTitleLookup;
     lookupInstagram?: (sourceUrl: string) => Promise<InstagramPost | null>;
     lookupYouTubeCommunity?: YouTubeCommunityLookup;
     lookupArticle?: ArticleLookup;
@@ -521,8 +523,13 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     // Discord draws previews below the message text, so only a card, which holds the comment inside, gets one here.
     const topComment = preview.ok && articles.length === 1 && embeds.length === 1 ? await topCommentInTime(pendingComment, context.signal) : null;
     const commentCard = topComment ? cardWithTopComment(embeds[0], topComment) : null;
+    const redditPost = preview.ok && links.length === 1 && expected.length === 1 && expected[0].platform === 'reddit' && !files.length && !embeds.length
+      ? await redditBlock(reply(message), expected[0].source, '', lookupRedditTitle) : null;
     if (await stopChangedPreferences()) return;
     if (await stopChangedSource()) return;
+    // The confirmed card stays as it is when Discord refuses this optional edit.
+    if (redditPost) await respond({ flags: MessageFlags.IsComponentsV2, content: null, embeds: [],
+      components: [...redditPost, ...buttonRows().map(row => row.toJSON())], allowedMentions: { parse: [] } }).catch(() => {});
     if (commentCard) {
       await respond({ components: buttonRows(), embeds: [commentCard], allowedMentions: { parse: [] } });
       if (await stopChangedPreferences()) return;

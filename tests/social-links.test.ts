@@ -809,6 +809,7 @@ test('a reply to a Linky block quotes the sharer or the post, and names the shar
   assert.deepEqual(await quote(credit, text(words), LINKY_ID, 0x1185fe), [by, '-# *Hello \\*there\\**'], 'a Bluesky block');
   assert.deepEqual(await quote(credit, text('**Some other**\npanel'), LINKY_ID, 0xff0069), [by, '-# *Original message unavailable.*']);
   const button = (id: string) => ({ type: ComponentType.ActionRow, components: [{ type: ComponentType.Button, style: 2, label: 'Shared by Ada', custom_id: `linky:shared-by:${id}`, disabled: true }] });
+  assert.deepEqual(await quote('', text('**u/ada** in r/test\n### A title\nBody'), LINKY_ID, 0xff4500, button(PARENT_AUTHOR_ID)), [by, '-# *A title Body*'], 'a Reddit block');
   assert.deepEqual(await quote('', text(words), LINKY_ID, 0x637dff, button(PARENT_AUTHOR_ID)), [by, '-# *Hello \\*there\\**'], 'the credit button names the sharer');
   assert.deepEqual(await quote('Look here', text(words), LINKY_ID, 0x637dff, button(PARENT_AUTHOR_ID)), [by, '-# *Look here*']);
   const [named] = await quote(`> **Shared by <@${OTHER_MENTION_ID}>**\nhi`, text(words), LINKY_ID, 0x637dff, button(PARENT_AUTHOR_ID));

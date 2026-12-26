@@ -69,3 +69,20 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** fixed-pending-migration
 - **Fix:** A lone authored card shows only the sharer's own words above it and names them on the disabled button right of Remove. A reply keeps its credit line.
 - **Docs:** README.md, docs/article-previews.md, docs/media-blocks.md, docs/srs/core.md
+
+### [BUG-1798319941] Reddit text posts show a cut-off title and raw Markdown links
+- [x] **Severity:** med
+- **Area:** previews
+- **File(s):** `src/services/RedditPost.ts`, `src/services/SocialLinkService.ts`, `src/commands/fix.ts`, `src/services/ReplyContext.ts`, `src/bot.ts`
+- **Observation:** The vxReddit card of a Reddit text post shows its title cut off at three dots and its body as raw Markdown, with links such as `[address](address)` ending mid-address.
+- **Expected:** A lone Reddit text or link post shows the author and community, the whole title and the text with working links. Any failure keeps the vxReddit card.
+- **Req:** SOC-FR-043
+- **Depends on:** none
+- **Repro / Notes:** Post https://www.reddit.com/r/CreditCards/comments/1yt3uix/amex_ceo_called_waffle_house_monkey_house_said/ in Replace mode.
+- **Found by:** user
+- **Class:** output correctness
+- **Bump:** patch
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** After the vxReddit card is confirmed, the final edit redraws a lone text or link post as one Linky block with the whole title and working links. Any failure keeps the card.
+- **Docs:** README.md, docs/ARCHITECTURE.md, docs/DATA_CONTRACTS.md, docs/media-blocks.md, docs/provider-checks.md, docs/srs/social.md

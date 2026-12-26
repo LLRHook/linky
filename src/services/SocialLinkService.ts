@@ -19,6 +19,7 @@ import type { InstagramPost } from './InstagramPost';
 import type { BlueskyLookup } from './BlueskyPost';
 import { blueskyPanelComponents, blueskyPostPanel } from './BlueskyPanel';
 import { addInstagramMedia, instagramPanelComponents, type InstagramPanel } from './InstagramPresentation';
+import { redditBlock, type RedditTitleLookup } from './RedditPost';
 import type { ServerPreferences } from './ServerSettings';
 import type { StatsPublication } from './YouTubeStats';
 import { findYouTubeLinks, formatYouTubeStatistics, type YouTubeStatistics, type YouTubeDisplay } from './YouTube';
@@ -72,6 +73,7 @@ export interface LinkRepostOptions extends TweetSources, TopCommentSources {
   lookupTweet?: TweetLookup;
   lookupInstagram?: (sourceUrl: string) => Promise<InstagramPost | null>;
   lookupBluesky?: BlueskyLookup;
+  lookupRedditTitle?: RedditTitleLookup;
   /** Requests a block's Discord media-proxy addresses to confirm media Discord has not yet marked loaded. */
   probeMedia?: typeof fetch;
   serverIds?: readonly string[];
@@ -108,7 +110,7 @@ export function createLinkRepostHandler(
   channelIds: readonly string[] | string | undefined,
   log: Pick<Logger, 'info' | 'warn' | 'error'>,
   copyAttachment: (attachment: Attachment) => Promise<AttachmentBuilder> = downloadAttachment,
-  { platforms = REWRITE_PLATFORMS, translateTweet, lookupTweet, lookupTweetStatus, lookupInstagram, lookupBluesky, probeMedia, serverIds = [], serverEnabled, serverPreferences,
+  { platforms = REWRITE_PLATFORMS, translateTweet, lookupTweet, lookupTweetStatus, lookupInstagram, lookupBluesky, lookupRedditTitle, probeMedia, serverIds = [], serverEnabled, serverPreferences,
     lookupYouTube, lookupYouTubeCommunity, lookupArticle, lookupQbDimesDay, publishYouTube, prepareErome, prepareEromeMedia, bindEromeMedia, releaseEromeMedia, cancelMediaReservation,
     eromeAvailable = () => true,
     verifyErome = verifyEromeAttachment,
@@ -695,6 +697,10 @@ export function createLinkRepostHandler(
           inlinePost ? panelMedia.length ? 'Post block media confirmed; client playback not checked' : 'Text post block delivered' :
           inlineScore ? 'QB Dimes card delivered' :
           expected.length ? 'Useful Discord preview observed' : 'Translated text delivered');
+      // A lone Reddit text or link post is redrawn from its confirmed card in the final edit; any failure keeps that card.
+      const pendingReddit = expected.length === 1 && expected[0].platform === 'reddit' && singleSourceLink(inputContent) &&
+        !files.length && !embeds?.length && !suppressPreviews
+        ? redditBlock(replacement, expected[0].source, panelLeadLine, lookupRedditTitle) : undefined;
       if (youtubeCards.length) {
         try { publication = await publishYouTube!(replacement, youtubeCards); }
         catch { log.warn(resultContext, 'Could not publish YouTube details'); }
@@ -794,8 +800,16 @@ export function createLinkRepostHandler(
       const commentCard = topComment && !video && articles.length === 1 && embeds?.length === 1 && expected.every(item => item.explicitEmbeds)
         ? cardWithTopComment(embeds[0], topComment) : null;
       // Remove is offered only now, after any deletion of the original has finished.
-      const finalControls = () => repostControls(controlSource, { sharer: inlinePost ? sharer : cardSharer });
-      if (rememberRepost) await replacement.edit({
+      const finalControls = (block = Boolean(inlinePost)) => repostControls(controlSource, { sharer: block ? sharer : cardSharer });
+      const redditPost = rememberRepost ? await pendingReddit : null;
+      const redrawn = redditPost ? await replacement.edit({ flags: MessageFlags.IsComponentsV2, content: null, embeds: [],
+        components: [...redditPost, ...finalControls(true).map(row => row.toJSON())], allowedMentions })
+        .then(() => true, (err: { status?: unknown }) => {
+          // Only a definite refusal leaves the native card in place; after any other failure its state is unknown.
+          if (typeof err?.status !== 'number' || err.status < 400 || err.status >= 500) throw err;
+          return false;
+        }) : false;
+      if (rememberRepost && !redrawn) await replacement.edit({
         ...(originalMedia || inlineBlock || inlinePost ? {} : video && topComment ? { content: contentWithTopComment(content, topComment) }
           : commentCard ? { embeds: [commentCard] } : {}),
         components: originalMedia ? eromeMediaComponents(originalMedia, content,
