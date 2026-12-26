@@ -155,7 +155,8 @@ export function articleVideoComponents(posts: readonly PreparedArticle[], conten
   if (content.length + heading.length + footer.length > MAX_COMPONENT_TEXT) return null;
   const text = { type: ComponentType.TextDisplay as const, content: heading };
   return [
-    { type: ComponentType.TextDisplay, content },
+    // Discord rejects an empty text component.
+    ...(content ? [{ type: ComponentType.TextDisplay as const, content }] : []),
     { type: ComponentType.Container, ...(card.color !== undefined ? { accent_color: card.color } : {}), components: [
       card.author?.icon_url ? { type: ComponentType.Section, components: [text],
         accessory: { type: ComponentType.Thumbnail, media: { url: card.author.icon_url } } } : text,

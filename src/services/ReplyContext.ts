@@ -49,7 +49,15 @@ export function formatReplyExcerpt(excerpt: string): string {
   return `-# *${short.replace(/[\\`*_~|]/g, '\\$&')}*`;
 }
 
-interface BlockText { lead: string; post: string; sharerId?: string }
+interface BlockText { lead: string; post: string }
+
+/** The person a Linky message credits on its button. */
+function creditedSharer(parent: Message): string | undefined {
+  return (parent.components ?? []).map(component => component.toJSON() as APIMessageTopLevelComponent)
+    .flatMap(component => component.type === ComponentType.ActionRow ? component.components : [])
+    .map(button => 'custom_id' in button && button.custom_id.startsWith(SHARER_CUSTOM_ID) ? button.custom_id.slice(SHARER_CUSTOM_ID.length) : '')
+    .find(id => DISCORD_ID.test(id));
+}
 
 /** A Linky block has no message content: its credit, the sharer's words and the X or Bluesky post's own are in its components. */
 function blockText(parent: Message): BlockText {
@@ -59,10 +67,7 @@ function blockText(parent: Message): BlockText {
   const first = container?.components[0];
   const text = first?.type === ComponentType.Section ? first.components[0] : first;
   const lines = text?.type === ComponentType.TextDisplay ? text.content.split('\n').slice(1) : [];
-  const sharerId = components.flatMap(component => component.type === ComponentType.ActionRow ? component.components : [])
-    .map(button => 'custom_id' in button && button.custom_id.startsWith(SHARER_CUSTOM_ID) ? button.custom_id.slice(SHARER_CUSTOM_ID.length) : '')
-    .find(id => DISCORD_ID.test(id));
-  return { lead, sharerId, post: POST_ACCENTS.includes(container?.accent_color) ? lines.filter(line => !line.startsWith('-# ')).join('\n') : '' };
+  return { lead, post: POST_ACCENTS.includes(container?.accent_color) ? lines.filter(line => !line.startsWith('-# ')).join('\n') : '' };
 }
 
 function parentExcerpt(parent: Message, credit: RegExpExecArray | null, block: BlockText | null): string {
@@ -117,7 +122,7 @@ export async function findReplyContext(message: Message,
     const block = own && parent.flags?.has(MessageFlags.IsComponentsV2) ? blockText(parent) : null;
     const credit = own ? REPOST_CREDIT.exec(block?.lead ?? parent.content) : null;
     // With a credit button, the first text is the sharer's own words, which may imitate a credit line.
-    const credited = block?.sharerId ?? credit?.[1];
+    const credited = (own ? creditedSharer(parent) : undefined) ?? credit?.[1];
     return {
       authorId: knownAuthor ?? (authorId !== botId ? authorId : credited !== botId ? credited : undefined),
       excerpt: parentExcerpt(parent, credit, block),

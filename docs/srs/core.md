@@ -246,7 +246,7 @@ The system shall coalesce slow-delivery progress into the automatic progress rep
 - Traces: CMP-019, CMP-068, CMP-087
 
 ### CORE-FR-018 — Sharer and reply context
-The system shall credit the original sharer with a bounded reply excerpt that hides spoilers and link targets.
+The system shall credit the original sharer, on a disabled button for a lone post block or authored card and otherwise in a line above the preview, with a bounded reply excerpt that hides spoilers and link targets.
 
 - Priority: Must
 - Rationale: Preserve the documented sharer and reply context behavior and failure boundary.
@@ -257,6 +257,7 @@ The system shall credit the original sharer with a bounded reply excerpt that hi
 - UI: Discord — preview, progress and private controls
 - Acceptance:
   - Given a same-channel reference, when composing, then the original author or saved repost sharer and an excerpt up to 160 characters are shown. Given spoilers or links, when excerpting, then placeholders hide their content/targets. Given inaccessible or cross-channel context, when composing, then Original message unavailable appears without fetching another channel. (derived, confirm)
+  - Given a lone post block or authored card outside a reply, when delivered, then the disabled button right of Remove names the sharer and only the sharer's own words stand above the preview.
 - Traces: ENT-004, CMP-055, CMP-062
 
 ### CORE-FR-019 — Complete source attachments
@@ -680,3 +681,4 @@ Platform eligibility and media selection are in docs/srs/social.md; public retri
 | 1 | 2026-11-26T15:33:08-05:00 | 4399dc435858 | ADOPT | Initial CORE-FR-001–030, CORE-NFR-001–007, CORE-IR-001, CORE-CON-001–005 |
 | 2 | 2026-12-24 | FEAT-1798161475 | REVISION | CORE-FR-015 and CORE-FR-016 Deprecated with the Details button; CORE-NFR-005 covers the local history only |
 | 3 | 2026-12-25 | FEAT-1798241015 | REVISION | CORE-FR-014 adds the copy control |
+| 4 | 2026-12-26 | BUG-1798273633 | REVISION | CORE-FR-018 credits the sharer of a lone authored card on the button |

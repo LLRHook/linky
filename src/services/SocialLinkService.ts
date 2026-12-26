@@ -439,6 +439,16 @@ export function createLinkRepostHandler(
         log.warn(context, 'Keeping original: complete community and native preview coverage exceeds the message limits');
         return;
       }
+      // A lone post block or card names the sharer on a quiet button, except in a reply, whose line also says who is answered.
+      const sharer = !replyContext
+        ? { id: message.author.id, name: message.member?.displayName ?? message.author.displayName ?? message.author.username } : undefined;
+      const cardSharer = articles.length === 1 && expected.every(item => item.explicitEmbeds) ? sharer : undefined;
+      if (cardSharer) {
+        let links = 0;
+        mapLinks(inputContent, url => { links++; return url; });
+        // The card's title and the Original post button carry a lone link, so only the sharer's own words stay above it.
+        content = links === 1 ? panelLead(inputContent) : canonical;
+      }
       // A single post with its uploaded video publishes as one block with the video inside it. Copied source
       // attachments, translation files and suppressed embeds keep the card with the video as an attachment.
       const inlineVideo = !originalMedia && !erome && !attachments.length && !translationFiles.length &&
@@ -456,9 +466,6 @@ export function createLinkRepostHandler(
       const inlineBlock = inlineVideo ?? inlineErome ?? inlineScore;
       // A lone post is one block: author, text and any media together, with no card beside it.
       const instagramPanel = translated.instagramPanel;
-      // A lone-post block names the sharer on a quiet button, except in a reply, whose line also says who is answered.
-      const sharer = !replyContext
-        ? { id: message.author.id, name: message.member?.displayName ?? message.author.displayName ?? message.author.username } : undefined;
       const panelLeadLine = sharer ? panelLead(inputContent) : formatLinkRepost(panelLead(inputContent), message.author.id, replyContext).trimEnd();
       const hlsPosterFallback = !tweetPanel && loneTweet ? tweetPanelPosterFallback(loneTweet, panelLeadLine) : null;
       const panelMedia = tweetPanel?.media ?? hlsPosterFallback?.media ?? blueskyPanel?.media ?? instagramPanel?.media ?? [];
@@ -504,12 +511,12 @@ export function createLinkRepostHandler(
             repostControls(inputContent, { remove: false }).map(row => row.toJSON())),
         } : inlineBlock ? {
           flags: MessageFlags.IsComponentsV2 as const, files,
-          components: [...inlineBlock, ...repostControls(controlSource, { remove: false }).map(row => row.toJSON())],
+          components: [...inlineBlock, ...repostControls(controlSource, { remove: false, sharer: cardSharer }).map(row => row.toJSON())],
         } : inlinePost ? {
           flags: MessageFlags.IsComponentsV2 as const,
           components: [...inlinePost, ...repostControls(inputContent, { remove: false, sharer }).map(row => row.toJSON())],
         } : { content, ...(embeds ? { embeds } : {}), files,
-          components: repostControls(inputContent, { remove: false }) }),
+          components: repostControls(inputContent, { remove: false, sharer: cardSharer }) }),
         allowedMentions,
         ...(silentFlag ? {
           flags: (originalMedia || inlineBlock || inlinePost ? MessageFlags.IsComponentsV2 : 0) | silentFlag,
@@ -787,7 +794,7 @@ export function createLinkRepostHandler(
       const commentCard = topComment && !video && articles.length === 1 && embeds?.length === 1 && expected.every(item => item.explicitEmbeds)
         ? cardWithTopComment(embeds[0], topComment) : null;
       // Remove is offered only now, after any deletion of the original has finished.
-      const finalControls = () => repostControls(controlSource, { sharer: inlinePost ? sharer : undefined });
+      const finalControls = () => repostControls(controlSource, { sharer: inlinePost ? sharer : cardSharer });
       if (rememberRepost) await replacement.edit({
         ...(originalMedia || inlineBlock || inlinePost ? {} : video && topComment ? { content: contentWithTopComment(content, topComment) }
           : commentCard ? { embeds: [commentCard] } : {}),
