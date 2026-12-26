@@ -170,7 +170,7 @@ observation in a Discord client.
 - [ ] 3.13 Provider metadata control: `npm run check:providers` after `npm run build` exits 0 and every corpus entry prints `ok`. Network-dependent; a provider outage is logged, not a block, unless it reproduces from the bot host. A failure that public DNS or a second network also shows (for example NXDOMAIN) counts as reproduced and is filed as a `BUG` (area `providers`).
 - [ ] 3.14 Operator report (bot host only): `docker exec linky node ops/delivery-archive-report.mjs --days 1 --json` returns a report whose `platforms` counts are consistent with 3.4–3.8.
 - [ ] 3.15 Per-server role exclusions (`FEAT-1796648648`): with Manage Server, select a test role in the private `/setup` panel under **Excluded roles** and confirm the count in `/settings`. A member with that role posts a supported link in a selected channel and its inherited thread: no automatic reply or replacement. An unexcluded member still receives the configured preview. Grant the role before Retry or a source edit and confirm automatic regeneration is refused. Manual `/fix` remains available. Remove or clear the role in the same **Excluded roles** selector; repeat after restart and confirm the saved policy round-trips without enabling the server or changing scope.
-- [ ] 3.17 Problem reports and server keys: **Apps → Report to Linky** on a Linky post and on a member's message, and `/report`, each open one form that says what is sent and answer privately; the saved file holds the card only for Linky's post. `/leetify` refuses a member without Manage Server, refuses an invented key, saves a real one without showing it, and **Remove key** turns match cards off.
+- [ ] 3.17 Problem reports and server keys: **Apps → Report to Linky** on a Linky post and on a member's message privately offers **It didn't work** and **It looks wrong**; one tap saves the report with a copy of the message and its delivery attempts, and **Add details** joins a note, link, device and screenshot to it. `/report` opens the form after the same choice. `/leetify` refuses a member without Manage Server, refuses an invented key, saves a real one without showing it, and **Remove key** turns match cards off.
 - [ ] 3.16 Private image files (`FEAT-1796648651`): `/fix link:PUBLIC_BLUESKY_IMAGE_POST media_only:true` in the test server and a DM returns an ephemeral reply with the static image files in source order, visible only to the requester, while preserving the source. A disabled Bluesky setting, unsupported Instagram/video/link-card input, failed download or attachment limit returns a private explanation with no partial files or public fallback. Default `/fix link:` and Apps → Fix with Linky retain their usual preview behavior; `/help` names the private Bluesky option.
 
 ## Stage 4 — Adversarial, stress & performance checks
@@ -252,7 +252,7 @@ Runtime state inventory (default paths relative to the settings directory; `LINK
 | `erome-reuse/index.json` | Validated media reuse descriptors and private HMAC salt; sibling of media directory, self-hosted only (ENT-013) |
 | `prompt-jobs.json` | Optional coding-job status history, without request text; only when enabled (ENT-014) |
 | `leetify-keys.json` | Each server's own Leetify key; secret (ENT-015) |
-| `reports/open`, `reports/done` | Problem reports, 30 days (ENT-016) |
+| `reports/open`, `reports/done`, `reports/images` | Problem reports and their screenshots, 30 days (ENT-016) |
 
 Never copy these off the host with user data intact; the daily archive is the sanitized view.
 
@@ -297,7 +297,7 @@ docker compose restart linky
 Provider order is fixed in `src/services/SocialProviders.ts`; health-based
 reordering is automatic and temporary (`docs/delivery-reliability.md`). Optional
 integrations are env toggles in `.env.example`: `TRANSLATE_TWEETS`,
-`YOUTUBE_API_KEY`, `LEETIFY_API_KEY` + `LEETIFY_GUILD_IDS`, `REPORT_CHANNEL_ID`, `PROMPT_ENABLED`, `EROME_MEDIA_ENABLED` + worker/media variables. Tests inject
+`YOUTUBE_API_KEY`, `LEETIFY_API_KEY` + `LEETIFY_GUILD_IDS`, `PROMPT_ENABLED`, `EROME_MEDIA_ENABLED` + worker/media variables. Tests inject
 fetch and never need a key.
 
 ## Appendix E — Smoke checklist (sub-15-minute version)

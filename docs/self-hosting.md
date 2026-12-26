@@ -63,7 +63,6 @@ Linky registers its commands automatically at startup. Open `/setup` to enable y
 | `YOUTUBE_API_KEY` | Optional operator key for YouTube Data API v3; absent leaves native videos untouched; public community text/image posts need no key |
 | `LEETIFY_API_KEY` | Optional operator key for Leetify's public API, from [leetify.com/app/developer](https://leetify.com/app/developer); absent leaves Leetify match links unchanged |
 | `LEETIFY_GUILD_IDS` | Optional comma-separated server IDs that may use `LEETIFY_API_KEY`; unset means everywhere. Other servers add their own key with [`/leetify`](leetify-setup.md) |
-| `REPORT_CHANNEL_ID` | Optional private forum channel that gets a thread for each new [problem report](problem-reports.md) |
 | `TRUTH_SOCIAL_RELAY_URL`, `TRUTH_SOCIAL_RELAY_TOKEN` | Optional [Truth Social relay](truth-social-relay.md) HTTPS origin and its 32–512 character bearer secret; set both or neither. Used only when Truth Social's status API refuses the host; without either, other accounts' posts fall back to page text and first images |
 | `EROME_MEDIA_ENABLED` | Enables optional regional original-video delivery after hosting is configured; default `false` |
 | `EROME_WORKER_KEY`, `EROME_WORKER_BASE_URL` | Shared worker HMAC secret and the dedicated Vercel worker project's HTTPS origin |

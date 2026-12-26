@@ -232,3 +232,23 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Bump:** patch
 - **Status:** open
 - **Cross-ref:** BUG-1796076300
+
+### [FEAT-1798323120] One-tap problem reports with optional details
+- [x] **Priority:** high
+- **Area:** bot
+- **File(s):** src/commands/report.ts, src/services/ReportStore.ts, src/services/DeliveryDiagnostics.ts, src/bot.ts, src/config.ts
+- **Req:** CMD-FR-025
+- **Depends on:** none
+- **UI:** Discord: Apps → Report to Linky and /report, two choices, then an optional form
+- **Why:** A form is too much work for most reports. The operator needs to know whether a preview failed or looks wrong, what was shown and what the backend did.
+- **Approach:** One tap saves the kind, a copy of the message and its delivery attempts. A second, optional form adds a description, link, device and screenshots to the same report. The unused forum channel option is removed.
+- **Library / dependency notes:** None.
+- **Acceptance criteria:** (1) Reporting a message takes one choice, didn't work or looks wrong, and nothing else; (2) the report holds a bounded copy of the message, forwarded content included, and that message's own delivery attempts without identities; the copy leaves out the author, except the credit on Linky's own cards; (3) Add details joins a description, link, device and up to three screenshots to that report; (4) only PNG, JPEG or WebP files of up to 8 MiB from Discord's own hosts are kept, 200 MiB in all, for 30 days, and the reporter is told when one is not; (5) /report asks the same question, then needs a description; (6) daily, open-report and note limits still hold.
+- **Test plan:** Store, flow, download and expiry tests with a fake clock; lookup tests for delivery attempts; bot dispatch tests.
+- **Out of scope:** Telling the reporter when it is fixed; video uploads.
+- **Class:** improvement
+- **Bump:** minor
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** One tap saves a report with a message copy and delivery attempts; an optional form joins details and screenshots; the forum option is removed. Tests: tests/report.test.ts, tests/delivery-diagnostics.test.ts, tests/reply-cleanup.test.ts, tests/bot.test.ts.
+- **Docs:** docs/problem-reports.md, self-hosting, SRS, architecture, data contracts, VERIFICATION

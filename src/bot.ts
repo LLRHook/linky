@@ -2,7 +2,7 @@ import { ReplyThreads } from './services/ReplyThreads';
 import { readReplyThreadHistory } from './services/ReplyCreationHistory';
 import { ReplyCleanupJournal } from './services/ReplyCleanupJournal';
 import { createXReplies } from './services/XReplies';
-import { Client, Events, GatewayIntentBits, MessageFlags, Partials, PermissionFlagsBits, type Interaction, type Message, type PartialMessage } from 'discord.js';
+import { Client, Events, GatewayIntentBits, MessageFlags, Partials, PermissionFlagsBits, SnowflakeUtil, type Interaction, type Message, type PartialMessage } from 'discord.js';
 import { dirname, join } from 'node:path';
 import type { Config } from './config';
 import type { logger } from './logger';
@@ -80,7 +80,6 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   const reports = new ReportStore(join(dirname(settings.settingsPath), 'reports'));
   const pruneReports = () => reports.prune().catch(() => log.warn('Old problem reports could not be checked'));
   let reportPruning: NodeJS.Timeout | undefined;
-  const reportForms = new ReportForms(reports, settings.reportChannelId, () => log.warn('A report could not be posted to the report channel'));
   const normalizeMobileLinks = createMobileShareLinkNormalizer();
   let registry: RepostRegistry | undefined;
   let prompts: PromptService | undefined;
@@ -119,6 +118,12 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     retentionDays: settings.deliveryLogRetentionDays,
     onWarning: code => log.warn({ code }, 'Delivery archive needs attention') });
   const diagnostics = new DeliveryDiagnostics({ path: join(dirname(settings.settingsPath), 'delivery-diagnostics.json'), archive });
+  // A preview's attempt belongs to the person who shared the link, found through its saved source or its /fix command.
+  const reportForms = new ReportForms(reports, { attempts: message => {
+    const record = registry?.findByReplacement(message.id);
+    return diagnostics.attemptsFor(record?.sourceId ?? message.id, record?.authorId ?? message.interactionMetadata?.user.id ?? message.author.id,
+      message.channelId, SnowflakeUtil.timestampFrom(record?.sourceId ?? message.id));
+  } });
   const scheduler = createEromeWorkScheduler({ observe: event => {
     if (event.kind === 'finished' || event.kind === 'rejected' || event.kind === 'quarantined')
       log.info({ ...event, rssMiB: Math.round(process.memoryUsage().rss / 1024 / 1024) }, 'Media preparation resources');
@@ -339,6 +344,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
         if (await reportForms.submit(interaction)) return;
         await handleLeetify(interaction, leetifyKeys, operatorLeetify);
       } else if (interaction.isButton() || interaction.isStringSelectMenu() || interaction.isChannelSelectMenu() || interaction.isRoleSelectMenu()) {
+        if (interaction.isButton() && await reportForms.press(interaction)) return;
         if (interaction.isButton() && (await handleCopyLink(interaction) || await handleDeliveryDetails(interaction))) return;
         if (interaction.isButton() && await handleLeetify(interaction, leetifyKeys, operatorLeetify)) return;
         if (interaction.isButton() && await replyThreads.handle(interaction)) return;

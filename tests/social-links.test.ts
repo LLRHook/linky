@@ -442,6 +442,7 @@ test('actionable links alongside mobile shares retain permission diagnostics wit
   })(f.source as unknown as Message);
   await d.diagnostics.flush();
   assert.equal(d.begin.mock.callCount(), 1);
+  assert.equal(d.begin.mock.calls[0].arguments[0].messageId, f.source.id, 'a problem report finds the attempt by its message');
   assert.deepEqual(d.archived.map(value => (value as DeliveryRecord).outcome), ['permission']);
   assert.match(JSON.stringify(f.logs), /missing channel permissions/);
   assert.deepEqual(f.sent, []);

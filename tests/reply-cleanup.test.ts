@@ -8,6 +8,7 @@ import { createBot } from '../src/bot';
 import { ServerSettings } from '../src/services/ServerSettings';
 import { RepostRegistry } from '../src/services/RepostRegistry';
 import { ReplyCleanupJournal } from '../src/services/ReplyCleanupJournal';
+import { DeliveryDiagnostics } from '../src/services/DeliveryDiagnostics';
 import { ReplyThreads, REPLY_PAGE_MARKER } from '../src/services/ReplyThreads';
 import { sanitizeReplyText } from '../src/services/ReplyText';
 import { formatYouTubeStatistics } from '../src/services/YouTube';
@@ -337,4 +338,25 @@ test('refused cleanup transfer uses the existing could-not-remove-yet response',
     deferred: true, deferReply: async () => {}, reply: async value => { replies.push(String(value.content)); }, editReply: async value => { replies.push(String(value.content)); } }), true);
   assert.deepEqual(replies, ['Could not remove the repost yet. Linky will retry.']);
   assert.equal(f.parentExists, false); assert.ok(f.registry.findByReplacement(ID));
+});
+
+test('a report looks up the delivery of whoever shared the link', async t => {
+  const f = await fixture(t, { registered: true }), asked: unknown[] = [], replies: { components: { toJSON(): { components: { custom_id: string }[] } }[] }[] = [];
+  t.mock.method(DeliveryDiagnostics.prototype, 'attemptsFor', (...args: unknown[]) => { asked.push(args); return []; });
+  const EARLIER = '600000000000000000';
+  t.mock.method(RepostRegistry.prototype, 'findByReplacement', (id: string) => id === ID ? { ...f.record, sourceId: EARLIER } : undefined);
+  const MEMBER = '666666666666666666', sentAt = (id: string) => Number(BigInt(id) >> 22n) + 1_420_070_400_000;
+  const base = { client: f.client, guildId: GUILD, channelId: CHANNEL, user: { id: MEMBER } };
+  const answers: string[] = [];
+  for (const [index, targetMessage] of [{ id: ID, author: { id: BOT } }, { id: '700000000000000000', author: { id: BOT }, interactionMetadata: { user: { id: OWNER } } },
+    { id: '700000000000000001', author: { id: MEMBER } }].entries()) {
+    await dispatch(f.client, { ...base, id: String(index), commandName: 'Report to Linky', isMessageContextMenuCommand: () => true,
+      targetMessage: { type: 0, channelId: CHANNEL, content: '', embeds: [], components: [], attachments: new Map(), ...targetMessage },
+      reply: async (payload: typeof replies[number]) => { replies.push(payload); } });
+    await dispatch(f.client, { ...base, isButton: () => true, customId: replies[index].components[0].toJSON().components[0].custom_id,
+      deferUpdate: async () => {}, editReply: async (payload: { content: string }) => { answers.push(payload.content); } });
+  }
+  const sent = sentAt('700000000000000000');
+  assert.deepEqual(asked, [[EARLIER, OWNER, CHANNEL, sentAt(EARLIER)], ['700000000000000000', OWNER, CHANNEL, sent], ['700000000000000001', MEMBER, CHANNEL, sent]]);
+  assert.equal(answers.filter(answer => /look into it/.test(answer)).length, 3);
 });
