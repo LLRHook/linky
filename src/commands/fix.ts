@@ -33,7 +33,7 @@ import { EROME_UNAVAILABLE, isEromeAvailable } from '../services/EromeAvailabili
 import { hasMobileShareLinks, type MobileShareLinkNormalizer } from '../services/MobileShareLinks';
 import { addInstagramMedia, instagramPanelComponents } from '../services/InstagramPresentation';
 import type { InstagramPost } from '../services/InstagramPost';
-import { redditBlock, type RedditTitleLookup } from '../services/RedditPost';
+import { publishRedditBlock, redditBlock, type RedditTitleLookup } from '../services/RedditPost';
 import type { BlueskyLookup } from '../services/BlueskyPost';
 import { blueskyPanelComponents, blueskyPostPanel } from '../services/BlueskyPanel';
 import { translateRepost, tweetPostPanel } from '../services/TweetPresentation';
@@ -525,12 +525,14 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     const topComment = preview.ok && articles.length === 1 && embeds.length === 1 ? await topCommentInTime(pendingComment, context.signal) : null;
     const commentCard = topComment ? cardWithTopComment(embeds[0], topComment) : null;
     const redditPost = preview.ok && links.length === 1 && expected.length === 1 && expected[0].platform === 'reddit' && !files.length && !embeds.length
-      ? await redditBlock(reply(message), expected[0].source, '', lookupRedditTitle) : null;
+      ? await redditBlock(reply(message), expected[0].source, '', lookupRedditTitle,
+        activeConfig.rewritePlatforms.includes('articles') ? lookupArticle : undefined) : null;
     if (await stopChangedPreferences()) return;
     if (await stopChangedSource()) return;
     // The confirmed card stays as it is when Discord refuses this optional edit.
-    if (redditPost) await respond({ flags: MessageFlags.IsComponentsV2, content: null, embeds: [],
-      components: [...redditPost, ...buttonRows().map(row => row.toJSON())], allowedMentions: { parse: [] } }).catch(() => {});
+    if (redditPost) await publishRedditBlock(redditPost, block => respond({ flags: MessageFlags.IsComponentsV2, content: null, embeds: [],
+      components: [...block, ...buttonRows().map(row => row.toJSON())], allowedMentions: { parse: [] } }),
+    { client: interaction.client, channelId: interaction.channelId, probeMedia, refetch: reply(message).fetch }).catch(() => {});
     if (commentCard) {
       await respond({ components: buttonRows(), embeds: [commentCard], allowedMentions: { parse: [] } });
       if (await stopChangedPreferences()) return;

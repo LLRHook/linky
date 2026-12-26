@@ -1,17 +1,20 @@
-import { ComponentType, type APIEmbed, type APIMessageTopLevelComponent } from 'discord.js';
+import { ComponentType, type APIEmbed, type APIMessageTopLevelComponent, type Client, type Message } from 'discord.js';
+import type { ArticleLookup, ArticlePreview } from './ArticlePreview';
 import { readBoundedJson } from './BoundedJson';
+import { boundedPlainText } from './BoundedText';
 import { record } from './JsonFields';
 import { escapeAuthorText, escapePlainText, inlineLink } from './MaskedLink';
+import { galleryItems, watchMessageMedia, type MediaMessage } from './MediaWatch';
 import type { PublishedPreview } from './PreviewRecovery';
 import { parseProviderUrl, parseSocialUrl } from './SocialProviders';
-import { MAX_COMPONENT_TEXT } from './TweetPanel';
+import { MAX_COMPONENT_TEXT, panelMediaFailed, panelMediaReady, panelMediaServed } from './TweetPanel';
 
 /** The full title of the post with this community (`r/name` or `u/name`) and id, or null. */
 export type RedditTitleLookup = (community: string, postId: string) => Promise<string | null>;
 
 // Reddit's brand orange, which vxReddit's own card also uses.
 export const REDDIT_ACCENT = 0xff4500;
-const TITLE_TIMEOUT = 3_000, MAX_TITLE_BYTES = 32 * 1024, MAX_TITLE = 300;
+const TITLE_TIMEOUT = 3_000, ARTICLE_TIMEOUT = 5_000, PICTURE_TIMEOUT = 10_000, MAX_TITLE_BYTES = 32 * 1024, MAX_TITLE = 300;
 const COMMUNITY = /^[ru]\/[A-Za-z0-9_.-]{1,64}$/;
 
 // vxReddit's stats line: https://github.com/dylanpdx/vxReddit/blob/main/utils.py
@@ -69,6 +72,8 @@ export interface RedditPost {
   upvotes: number; comments?: number;
   /** Reddit's small picture of the page a link post points to. */
   thumbnail?: string;
+  /** What the page a link post points to says about itself. */
+  article?: ArticlePreview;
 }
 
 function linkThumbnail(raw: string): boolean {
@@ -116,19 +121,43 @@ export function createRedditTitleLookup(fetchJson: typeof fetch = fetch): Reddit
   };
 }
 
+/** The address a link post points to, and any words the poster added under it. */
+function linkedPage(body: string): { url: string; words: string } | null {
+  const match = /^\[([^\]\n]+)\]\(<(https:\/\/[^>\s]+)>\)(?:\n+([\s\S]+))?$/.exec(body);
+  return match && body.startsWith(siteLink(match[2], false)) ? { url: match[2], words: match[3] ?? '' } : null;
+}
+
+/** Pages with their own card layout, uploads or only a guessed title keep the plain link. */
+const isPlainArticle = (page: ArticlePreview): boolean => !page.titleFromUrl && !page.pdf && !page.pixiv && !page.truthSocial &&
+  !page.mastodon && !page.leetify && !page.linkedIn;
+
+const letters = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** The linked page inside the post's block: Discord cannot nest a card, so a quote bar sets it apart. */
+function articleQuote({ url, title, publisher, description }: ArticlePreview, postTitle: string): string {
+  const plain = (text: string, limit: number) => escapeAuthorText(boundedPlainText(text.replace(/\s+/g, ' ').trim(), limit));
+  return [inlineLink(boundedPlainText(publisher, 100), url),
+    // Many posts repeat the headline as their title; it is not shown twice.
+    ...(letters(title) === letters(postTitle) ? [] : [`**${plain(title, 256)}**`]),
+    ...(description ? [plain(description, 300)] : [])].map(line => `> ${line}`).join('\n');
+}
+
 /** One text or link post as a Components V2 block. Null when its text does not fit. */
 export function redditPanelComponents(post: RedditPost, lead: string): APIMessageTopLevelComponent[] | null {
-  const body = redditText(post.text);
+  const { article } = post, text = redditText(post.text), body = article ? linkedPage(text)?.words : text;
   const content = `**u/${escapeAuthorText(post.author)}** in ${escapeAuthorText(post.community)}\n### ${escapeAuthorText(post.title.replace(/\s+/g, ' '))}${body ? `\n${body}` : ''}`;
   const stats = `-# ${count.format(post.upvotes)} ${Math.abs(post.upvotes) === 1 ? 'upvote' : 'upvotes'}` +
     (post.comments === undefined ? '' : ` · ${count.format(post.comments)} ${post.comments === 1 ? 'comment' : 'comments'}`);
-  if (lead.length + content.length + stats.length > MAX_COMPONENT_TEXT) return null;
+  const quote = article ? articleQuote(article, post.title) : '';
+  if (lead.length + content.length + quote.length + stats.length > MAX_COMPONENT_TEXT) return null;
   const display = (text: string) => ({ type: ComponentType.TextDisplay as const, content: text });
   return [
     ...(lead ? [display(lead)] : []),
     { type: ComponentType.Container, accent_color: REDDIT_ACCENT, components: [
-      post.thumbnail ? { type: ComponentType.Section, components: [display(content)],
+      post.thumbnail && !article?.image ? { type: ComponentType.Section, components: [display(content)],
         accessory: { type: ComponentType.Thumbnail, media: { url: post.thumbnail } } } : display(content),
+      ...(quote ? [display(quote)] : []),
+      ...(article?.image ? [{ type: ComponentType.MediaGallery as const, items: [{ media: { url: article.image }, description: 'Picture from the linked page.' }] }] : []),
       display(stats),
     ] },
   ];
@@ -139,16 +168,54 @@ export function redditPanelComponents(post: RedditPost, lead: string): APIMessag
  * Markdown raw and cuts its title. Null, and never an error, whenever the native card should stay.
  */
 export async function redditBlock(message: PublishedPreview, source: string, lead: string,
-  lookupTitle?: RedditTitleLookup): Promise<APIMessageTopLevelComponent[] | null> {
+  lookupTitle?: RedditTitleLookup, lookupArticle?: ArticleLookup): Promise<APIMessageTopLevelComponent[] | null> {
   try {
     const read = (embeds: PublishedPreview['embeds']) => embeds.map(embed => parseRedditCard(embed.toJSON(), source)).find(Boolean);
     const post = read(message.embeds) ?? (message.embeds.length ? null : read((await message.fetch(true)).embeds));
     if (!post) return null;
-    if (CUT.test(post.title) && lookupTitle) {
-      const full = await lookupTitle(post.community, post.id);
+    const page = lookupArticle ? linkedPage(redditText(post.text)) : null;
+    const [full, article] = await Promise.all([
+      CUT.test(post.title) && lookupTitle ? lookupTitle(post.community, post.id) : null,
+      page ? lookupArticle!(page.url, AbortSignal.timeout(ARTICLE_TIMEOUT)).catch(() => null) : null,
+    ]);
+    if (article && isPlainArticle(article)) post.article = article;
+    if (full) {
       // A comment's card starts with "RE:" and keeps its own shortened title.
-      if (full?.startsWith(post.title.replace(CUT, '').replace(/\s+/g, ' ').trimEnd())) post.title = full;
+      if (full.startsWith(post.title.replace(CUT, '').replace(/\s+/g, ' ').trimEnd())) post.title = full;
     }
     return redditPanelComponents(post, lead);
   } catch { return null; }
+}
+
+/** Discord answered that it did not accept the message, so what was there before still stands. */
+export const isRefusal = (err: unknown): boolean => {
+  const status = (err as { status?: unknown } | null)?.status;
+  return typeof status === 'number' && status >= 400 && status < 500;
+};
+
+const withoutPicture = (block: readonly APIMessageTopLevelComponent[]): APIMessageTopLevelComponent[] => block.map(part =>
+  part.type === ComponentType.Container ? { ...part, components: part.components.filter(item => item.type !== ComponentType.MediaGallery) } : part);
+
+/**
+ * Publish the block, then make sure Discord can show the article's picture: one it refuses or does not confirm would
+ * leave a broken tile, so the block is published again without it. Rejects only when the block itself was not published.
+ */
+export async function publishRedditBlock<T extends Message>(block: APIMessageTopLevelComponent[],
+  publish: (block: APIMessageTopLevelComponent[]) => Promise<T>,
+  { client, channelId, probeMedia, refetch }: { client: Client; channelId: string; probeMedia?: typeof fetch; refetch?: () => Promise<Message> }): Promise<void> {
+  const media = galleryItems(block).map(item => ({ type: 'photo' as const, url: String(item.media?.url) }));
+  if (!media.length) { await publish(block); return; }
+  const watcher = watchMessageMedia(client, channelId, value => panelMediaReady(value, media), { timeoutMs: PICTURE_TIMEOUT,
+    failed: value => panelMediaFailed(value, media),
+    ...(probeMedia ? { served: (value: MediaMessage) => panelMediaServed(value, media, probeMedia) } : {}) });
+  try {
+    let message: T;
+    try { message = await publish(block); } catch (err) {
+      if (!isRefusal(err)) throw err;
+      await publish(withoutPicture(block));
+      return;
+    }
+    // The block already stands, so a failure to tidy it, such as after Remove, changes nothing.
+    if (!await watcher.verify(message, refetch)) await publish(withoutPicture(block)).catch(() => {});
+  } finally { watcher.close(); }
 }

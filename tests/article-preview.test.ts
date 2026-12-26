@@ -533,6 +533,17 @@ test('head reads cancel the stream immediately and oversized metadata cannot esc
   assert.equal(await fixture(async () => response(oversized)).lookup(source), null);
 });
 
+test('a head longer than the budget keeps the metadata read so far and reading stops there', async () => {
+  const start = '<html><head><meta property="og:type" content="article"><meta property="og:title" content="A long page"><style>';
+  let read = 0;
+  const stream = new ReadableStream<Uint8Array>({ pull(controller) {
+    const part = Buffer.from(read ? 'x'.repeat(64 * 1024) : start); read += part.length; controller.enqueue(part); if (read > 2 * 1024 * 1024) controller.close();
+  } });
+  const f = fixture(async () => new Response(stream, { headers: { 'content-type': 'text/html' } }));
+  assert.equal((await f.lookup(source))?.title, 'A long page');
+  assert.ok(read <= (512 + 2 * 64) * 1024, `Read ${read} bytes`);
+});
+
 test('malformed UTF-8 and incomplete raw scripts fail closed', async () => {
   const bad = new Response(Uint8Array.from([0xc3, 0x28]), { headers: { 'content-type': 'text/html' } });
   assert.equal(await fixture(async () => bad).lookup(source), null);

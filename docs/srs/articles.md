@@ -280,7 +280,7 @@ The system shall retrieve article/PDF candidates through the validated public-pa
 - Delivery: Implemented (code: src/services/ArticlePreview.ts (publicUrl, publicAddresses, request))
 - Acceptance:
   - Given a candidate, when fetched, then each hop validates public IPv4 DNS and pins the selected address with TLS verification; literal IPs, local names, explicit ports, URL credentials and excluded service/provider paths are rejected.
-  - Given a compressed response or unsupported response/error, when read, then it is rejected; HTML stops at the head or 512 KiB and PDFs at a 4 MiB prefix within five seconds and at most three validated redirects.
+  - Given a compressed response or unsupported response/error, when read, then it is rejected; HTML stops at the head or 512 KiB, using the metadata read so far, and PDFs at a 4 MiB prefix within five seconds and at most three validated redirects.
 - Traces: API-043, CMP-006
 
 #### ART-IR-002 — Scoped Telegraph index request

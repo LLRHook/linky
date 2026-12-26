@@ -436,13 +436,16 @@ async function readHead(response: Response, signal: AbortSignal, untilHead = tru
       signal.throwIfAborted();
       const part = await regionalAbortable(reader.read(), signal);
       if (part.done) { html += decoder.decode(); break; }
+      const room = maxBytes - bytes;
       bytes += part.value.byteLength;
-      if (bytes > maxBytes) throw new Error('article_body');
-      html += decoder.decode(part.value, { stream: true });
+      // Some publishers inline megabytes of styles after their metadata, so a long page is read up to the budget.
+      if (bytes > maxBytes && !untilHead) throw new Error('article_body');
+      html += decoder.decode(part.value.subarray(0, room), { stream: true });
       // Stop reading after metadata. An incidental boundary inside raw text may
       // conservatively skip a page; it can never include article-body prose.
       const end = untilHead && /<\/head\s*>|<body\b/i.exec(html);
       if (end) { html = html.slice(0, end.index + end[0].length); break; }
+      if (bytes >= maxBytes) break;
     }
     signal.throwIfAborted();
     return html;

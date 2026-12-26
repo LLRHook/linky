@@ -678,11 +678,11 @@ Auth: Signed-out, pinned public IPv4. Request: Validated public post.
 Response: Text/ordered images. Timeout / redirects / byte caps / failure behavior: Default5 seconds, max configurable10;no redirects;2 MiB HTML,8 KiB headers; unsupported polls/quizzes/video preserve source. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
 
 ### API-043 — Public article and PDF (v1.0.0)
-Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET validated public HTTPS page`. Consumer: CMP-006.
+Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET validated public HTTPS page`. Consumer: CMP-006, also for CMP-113 (the page a lone Reddit link post points to).
 
 Auth: Signed-out; no cookies, authorization or URL credentials. Request: Validated public host/path after exclusions; fresh public IPv4 pin every hop.
 
-Response: OG/Article JSON-LD or PDF prefix. Timeout / redirects / byte caps / failure behavior: 5-second total; max 3 validated redirects;512 KiB head/4 MiB PDF prefix;4 active,30 new/minute; miss preserves source. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
+Response: OG/Article JSON-LD or PDF prefix. Timeout / redirects / byte caps / failure behavior: 5-second total; max 3 validated redirects;512 KiB head (a longer head is parsed as far as it was read)/4 MiB PDF prefix;4 active,30 new/minute; miss preserves source. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
 
 ### API-044 — Telegraph news index (v1.0.0)
 Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://www.bing.com/news/search (RSS)`. Consumer: CMP-006.
@@ -896,3 +896,4 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | 8 | 2026-12-26 | BUG-1798319941 | REVISION | API-066 added |
 | 9 | 2026-12-26 | FEAT-1798320753, FEAT-1798320754 | REVISION | ENT-015–ENT-016 and API-067–API-070 added |
 | 10 | 2026-12-26 | FEAT-1798323120 | REVISION | ENT-016, API-068 and API-069 v2: message copy, attempts, kinds, screenshots; ENT-009 v1.2.0 writes messageId for automatic deliveries |
+| 11 | 2026-12-26 | FEAT-1798325733 | REVISION | API-043 also serves the page a Reddit link post points to and parses a head longer than its budget |

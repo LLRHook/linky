@@ -252,3 +252,21 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** shipped-pending-migration
 - **Implementation:** One tap saves a report with a message copy and delivery attempts; an optional form joins details and screenshots; the forum option is removed. Tests: tests/report.test.ts, tests/delivery-diagnostics.test.ts, tests/reply-cleanup.test.ts, tests/bot.test.ts.
 - **Docs:** docs/problem-reports.md, self-hosting, SRS, architecture, data contracts, VERIFICATION
+
+### [FEAT-1798325733] Show the linked article inside a Reddit post's block
+- [x] **Priority:** high
+- **Area:** bot
+- **File(s):** src/services/RedditPost.ts, src/services/ArticlePreview.ts, src/services/SocialLinkService.ts, src/commands/fix.ts, tests/reddit-post.test.ts, tests/article-preview.test.ts
+- **Req:** SOC-FR-043
+- **Depends on:** none
+- **UI:** Discord — Reddit post block
+- **Why:** A Reddit post that only points to a news story shows the site's address and nothing about the story. The user reported it with a Daily Mail post and approved a mockup with the story inside the block.
+- **Approach:** Look the linked page up with the existing article lookup while the title is looked up, then show publisher, headline, summary and picture inside the block. Watch the picture through Discord and publish the block again without it when Discord refuses or cannot confirm it. Parse the first 512 KiB of a page head that is longer, instead of rejecting it, because the Daily Mail's head is 678 KB.
+- **Library / dependency notes:** None.
+- **Acceptance criteria:** ['A Reddit post that links to a readable article shows its publisher, headline, summary and picture inside the block, in automatic posts and in /fix.', "A headline that repeats the post's title shows once, and the poster's own words stay.", 'A page that cannot be read, or a server with Articles off, keeps the plain link.', 'A picture Discord refuses or cannot confirm is removed and the rest of the block stays.', 'A page whose head is longer than 512 KiB still gives a card when its metadata comes first, and reading stops at that limit.']
+- **Test plan:** tests/reddit-post.test.ts, tests/article-preview.test.ts
+- **Out of scope:** Pictures larger than Discord accepts, pages that refuse Linky, several links in one message.
+- **Bump:** minor
+- **Status:** shipped-pending-migration
+- **Implementation:** src/services/RedditPost.ts looks up and lays out the linked article and checks its picture; src/services/ArticlePreview.ts parses the first 512 KiB of a longer head; src/services/SocialLinkService.ts and src/commands/fix.ts pass the lookup while Articles is on. Tests: tests/reddit-post.test.ts, tests/article-preview.test.ts.
+- **Docs:** README.md, docs/media-blocks.md, docs/article-previews.md, docs/srs/social.md, docs/srs/articles.md, docs/DATA_CONTRACTS.md, docs/ARCHITECTURE.md
