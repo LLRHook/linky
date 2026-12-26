@@ -19,7 +19,7 @@ import type { InstagramPost } from './InstagramPost';
 import type { BlueskyLookup } from './BlueskyPost';
 import { blueskyPanelComponents, blueskyPostPanel } from './BlueskyPanel';
 import { addInstagramMedia, instagramPanelComponents, type InstagramPanel } from './InstagramPresentation';
-import { redditBlock, type RedditTitleLookup } from './RedditPost';
+import { isRefusal, publishRedditBlock, redditBlock, type RedditTitleLookup } from './RedditPost';
 import type { ServerPreferences } from './ServerSettings';
 import type { StatsPublication } from './YouTubeStats';
 import { findYouTubeLinks, formatYouTubeStatistics, type YouTubeStatistics, type YouTubeDisplay } from './YouTube';
@@ -700,7 +700,8 @@ export function createLinkRepostHandler(
       // A lone Reddit text or link post is redrawn from its confirmed card in the final edit; any failure keeps that card.
       const pendingReddit = expected.length === 1 && expected[0].platform === 'reddit' && singleSourceLink(inputContent) &&
         !files.length && !embeds?.length && !suppressPreviews
-        ? redditBlock(replacement, expected[0].source, panelLeadLine, lookupRedditTitle) : undefined;
+        ? redditBlock(replacement, expected[0].source, panelLeadLine, lookupRedditTitle,
+          activePlatforms.includes('articles') ? lookupArticle : undefined) : undefined;
       if (youtubeCards.length) {
         try { publication = await publishYouTube!(replacement, youtubeCards); }
         catch { log.warn(resultContext, 'Could not publish YouTube details'); }
@@ -802,11 +803,12 @@ export function createLinkRepostHandler(
       // Remove is offered only now, after any deletion of the original has finished.
       const finalControls = (block = Boolean(inlinePost)) => repostControls(controlSource, { sharer: block ? sharer : cardSharer });
       const redditPost = rememberRepost ? await pendingReddit : null;
-      const redrawn = redditPost ? await replacement.edit({ flags: MessageFlags.IsComponentsV2, content: null, embeds: [],
-        components: [...redditPost, ...finalControls(true).map(row => row.toJSON())], allowedMentions })
-        .then(() => true, (err: { status?: unknown }) => {
+      const redrawn = redditPost ? await publishRedditBlock(redditPost, block => replacement.edit({
+        flags: MessageFlags.IsComponentsV2, content: null, embeds: [],
+        components: [...block, ...finalControls(true).map(row => row.toJSON())], allowedMentions }), { client: message.client, channelId, probeMedia })
+        .then(() => true, (err: unknown) => {
           // Only a definite refusal leaves the native card in place; after any other failure its state is unknown.
-          if (typeof err?.status !== 'number' || err.status < 400 || err.status >= 500) throw err;
+          if (!isRefusal(err)) throw err;
           return false;
         }) : false;
       if (rememberRepost && !redrawn) await replacement.edit({

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { ComponentType, MessageFlags, PermissionFlagsBits, PermissionsBitField, type APIEmbed,
-  type APIMessageTopLevelComponent, type ChatInputCommandInteraction, type Message, type MessageCreateOptions } from 'discord.js';
+  type APIMessageTopLevelComponent, type ChatInputCommandInteraction, type Client, type Message, type MessageCreateOptions } from 'discord.js';
 import { execute } from '../src/commands/fix';
 import type { Config } from '../src/config';
+import type { RewritePlatform } from '../src/services/LinkConfiguration';
+import { createArticleLookup, type ArticleLookup, type ArticlePreview } from '../src/services/ArticlePreview';
 import { inspectPreviews, type ExpectedPreview, type PublishedPreview } from '../src/services/PreviewRecovery';
-import { createRedditTitleLookup, parseRedditCard, redditBlock, redditPanelComponents, redditText, REDDIT_ACCENT,
+import { createRedditTitleLookup, parseRedditCard, publishRedditBlock, redditBlock, redditPanelComponents, redditText, REDDIT_ACCENT,
   type RedditTitleLookup } from '../src/services/RedditPost';
 import { createLinkRepostHandler } from '../src/services/SocialLinkService';
 import { botMessage, commandInteraction, createForbidden, repostSource, sendableChannel, TEST_CHANNEL_ID, TEST_USER_ID,
@@ -28,7 +30,7 @@ const BODY = `[dailymail.com](<${ARTICLE}>)`, STATS = '-# 514 upvotes · 118 com
 const forbidden = createForbidden();
 afterEach(() => forbidden.assertNone());
 
-type Component = { type: number; content?: string; components?: Component[]; accent_color?: number; accessory?: { media?: { url: string } } };
+type Component = { type: number; content?: string; items?: { media: { url: string } }[]; components?: Component[]; accent_color?: number; accessory?: { media?: { url: string } } };
 const texts = (components: readonly unknown[]): string[] => (components as Component[]).flatMap(component =>
   component.type === ComponentType.TextDisplay ? [component.content!] : component.components ? texts(component.components) : []);
 const shown = (card: APIEmbed | null) => ({ embeds: card ? [{ toJSON: () => card }] : [], fetch: forbidden.forbid('The shown card is read once') });
@@ -40,6 +42,57 @@ test('the reported card becomes a block with its full title and a working articl
   assert.deepEqual(asked, [['r/CreditCards', '1yt3uix']]);
   assert.deepEqual(texts(block!), ['Look', `${HEADING}\n${BODY}`, STATS]);
   assert.equal((block![1] as Component).accent_color, REDDIT_ACCENT);
+});
+
+const PHOTO = 'https://i.dailymail.com/1s/2026/12/24/15/photo.jpg', PAGE = ARTICLE.split('?')[0];
+const NEWS: ArticlePreview = { source: ARTICLE, url: PAGE, title: 'Amex CEO accused of making racist remarks', publisher: 'Daily Mail',
+  description: 'The *chief executive* is accused by @everyone.', image: PHOTO };
+const QUOTE = `> [Daily Mail](<${PAGE}>)\n> **Amex CEO accused of making racist remarks**\n> The \\*chief executive\\* is accused by @\u200beveryone.`;
+const news = (change: Partial<ArticlePreview> = {}): ArticleLookup => async () => ({ ...NEWS, ...change });
+const pictures = (block: readonly unknown[] | null) => (block as Component[]).flatMap(part => part.components ?? [])
+  .flatMap(part => part.type === ComponentType.MediaGallery ? part.items!.map(item => item.media.url) : []);
+
+test('a link post shows the linked article with its picture instead of the bare address', async () => {
+  const asked: string[] = [];
+  const block = await redditBlock(shown(CARD), SOURCE, 'Look', fullTitle, async url => { asked.push(url); return NEWS; });
+  assert.deepEqual(asked, [ARTICLE]);
+  assert.deepEqual(texts(block!), ['Look', HEADING, QUOTE, STATS]);
+  assert.deepEqual(pictures(block), [PHOTO]);
+  assert.deepEqual((block![1] as Component).components!.map(part => part.type),
+    [ComponentType.TextDisplay, ComponentType.TextDisplay, ComponentType.MediaGallery, ComponentType.TextDisplay]);
+});
+
+test('the poster\'s own words stay, a repeated headline shows once, and Reddit\'s thumbnail yields only to a real picture', async () => {
+  const thumbnail = { url: 'https://external-preview.redd.it/x.jpeg' };
+  const card = { ...CARD, title: 'A short title', description: `${ARTICLE}\n\nMy take\n\nMore`, thumbnail };
+  const block = await redditBlock(shown(card), SOURCE, '', undefined, news({ title: 'A Short Title!', description: undefined }));
+  assert.deepEqual(texts(block!), ['**u/witness555** in r/CreditCards\n### A short title\nMy take\n\nMore', `> [Daily Mail](<${PAGE}>)`, STATS]);
+  assert.doesNotMatch(JSON.stringify(block), /external-preview/);
+  const plain = await redditBlock(shown(card), SOURCE, '', undefined, news({ image: undefined }));
+  assert.match(JSON.stringify(plain), /external-preview/);
+  assert.deepEqual(pictures(plain), []);
+});
+
+test('an unreadable page, a guessed title or a page with its own layout keeps the address', async () => {
+  const special = { titleFromUrl: true, pdf: {}, pixiv: {}, truthSocial: {}, mastodon: {}, leetify: {}, linkedIn: {} };
+  for (const lookup of [undefined, async () => null, async () => { throw new Error('offline'); },
+    ...Object.entries(special).map(([name, value]) => news({ [name]: value } as Partial<ArticlePreview>))] as (ArticleLookup | undefined)[]) {
+    assert.deepEqual(texts((await redditBlock(shown(CARD), SOURCE, '', fullTitle, lookup))!), [`${HEADING}\n${BODY}`, STATS]);
+  }
+});
+
+test('only a post that starts with a bare address is looked up', async () => {
+  for (const description of ['My cat', `See ${ARTICLE}`, `[this guide](${ARTICLE})`, `${ARTICLE} is wrong`])
+    assert(await redditBlock(shown({ ...CARD, title: 'A short title', description }), SOURCE, '', undefined, forbidden.forbid(`No lookup for ${description}`)));
+});
+
+test('a publisher whose page head passes the size limit still gives its headline and picture', async () => {
+  const head = `<meta property="og:type" content="article"><meta property="og:title" content="A story"><meta property="og:image" content="${PHOTO}">`;
+  const lookup = createArticleLookup({ resolve4: async () => ['93.184.216.34'],
+    connect: async () => new Response(`<html><head>${head}<style>${'x'.repeat(700 * 1024)}</style></head><body></body></html>`, { headers: { 'content-type': 'text/html' } }) });
+  const block = await redditBlock(shown(CARD), SOURCE, '', fullTitle, lookup);
+  assert.match(texts(block!)[1], /\*\*A story\*\*/);
+  assert.deepEqual(pictures(block), [PHOTO]);
 });
 
 test('a missing or different full title keeps the shortened one; a whole title is not looked up', async () => {
@@ -120,11 +173,50 @@ test('the title lookup sends only the community and id to Reddit, and fails clos
   assert.equal(calls.length, sent, 'an unexpected community or id is never sent');
 });
 
+type Loaded = { proxy_url?: string; loading_state?: number; content_type?: string };
+async function published({ loaded = {} as Loaded, served = 200, refuse = [] as unknown[], block = undefined as APIMessageTopLevelComponent[] | undefined } = {}) {
+  const sent: APIMessageTopLevelComponent[][] = [], probed: string[] = [];
+  const client = { user: { id: '1491240385031311470' }, on() {}, off() {} } as unknown as Client;
+  const outcome = await publishRedditBlock(block ?? (await redditBlock(shown(CARD), SOURCE, '', fullTitle, news()))!, async part => {
+    sent.push(part);
+    const error = refuse[sent.length - 1];
+    if (error) throw error;
+    const live = part.map(item => JSON.parse(JSON.stringify(item), (key, value) => key === 'media' ? { ...value, ...loaded } : value) as object);
+    const message = botMessage({ components: live.map(item => ({ toJSON: () => item })) });
+    return message as unknown as Message;
+  }, { client, channelId: TEST_CHANNEL_ID, probeMedia: (async (url: string) => {
+    probed.push(url); return new Response(null, { status: served, headers: { 'content-type': 'image/jpeg' } });
+  }) as unknown as typeof fetch }).then(() => 'published', (error: Error) => error.message);
+  return { outcome, shown: sent.map(part => pictures(part).length), texts: sent.map(part => texts(part)), probed };
+}
+
+test('a picture Discord can show stays; one it cannot load or refuses is taken out and the article stays', async () => {
+  const proxy_url = 'https://images-ext-1.discordapp.net/external/x/photo.jpg';
+  assert.deepEqual((await published({ loaded: { proxy_url, loading_state: 2, content_type: 'image/jpeg' } })).shown, [1]);
+  const served = await published({ loaded: { proxy_url, loading_state: 1 } });
+  assert.deepEqual([served.shown, served.probed], [[1], [proxy_url]]);
+  const failed = await published({ loaded: { proxy_url, loading_state: 3 } });
+  assert.deepEqual(failed.shown, [1, 0]);
+  assert.deepEqual(failed.texts[1], [HEADING, QUOTE, STATS]);
+  const refused = await published({ refuse: [Object.assign(new Error('Invalid Form Body'), { status: 400 })] });
+  assert.deepEqual([refused.outcome, refused.shown], ['published', [1, 0]]);
+});
+
+test('an unclear failure sends nothing more, a failed tidy-up is ignored, and a block without a picture is not checked', async () => {
+  const unclear = await published({ refuse: [new Error('socket closed')] });
+  assert.deepEqual([unclear.outcome, unclear.shown], ['socket closed', [1]]);
+  const removed = await published({ loaded: { loading_state: 3 }, refuse: [undefined, new Error('Unknown Message')] });
+  assert.deepEqual([removed.outcome, removed.shown], ['published', [1, 0]]);
+  const plain = await published({ block: (await redditBlock(shown(CARD), SOURCE, '', fullTitle))! });
+  assert.deepEqual([plain.shown, plain.probed], [[0], []]);
+});
+
 type Edit = { flags?: number; content?: string | null; embeds?: unknown[]; components?: unknown[] };
 const verifyPreview = async (message: PublishedPreview, expected: readonly ExpectedPreview[]) =>
   inspectPreviews(message.embeds.map(embed => embed.toJSON()), expected);
 
-async function automatic({ content = `Look ${SOURCE}`, card = CARD, mode = 'replace' as 'replace' | 'reply', refuse = undefined as unknown } = {}) {
+async function automatic({ content = `Look ${SOURCE}`, card = CARD, mode = 'replace' as 'replace' | 'reply', refuse = undefined as unknown,
+  platforms = ['reddit'] as RewritePlatform[], lookupArticle = undefined as ArticleLookup | undefined } = {}) {
   const events: string[] = [], sends: MessageCreateOptions[] = [], edits: Edit[] = [], logs: unknown[][] = [];
   const replacement = botMessage({ embeds: [{ toJSON: () => card }],
     edit: async (payload: Edit) => {
@@ -138,7 +230,7 @@ async function automatic({ content = `Look ${SOURCE}`, card = CARD, mode = 'repl
     delete: async () => { events.push('delete original'); } });
   const log = (...args: unknown[]) => { logs.push(args); };
   await createLinkRepostHandler([TEST_CHANNEL_ID], { info: log, warn: log, error: log }, undefined, {
-    platforms: ['reddit'], lookupRedditTitle: fullTitle, rememberRepost: async () => true, verifyPreview, serverPreferences: () => ({ mode }),
+    platforms, lookupArticle, lookupRedditTitle: fullTitle, rememberRepost: async () => true, verifyPreview, serverPreferences: () => ({ mode }),
   })(source as unknown as Message);
   return { events, sends, edits, logs };
 }
@@ -152,6 +244,13 @@ for (const mode of ['replace', 'reply'] as const) test(`an automatic ${mode} che
   assert.deepEqual(texts(edit.components!), ['Look', `${HEADING}\n${BODY}`, STATS]);
   assert.match(JSON.stringify(edit), /"label":"Remove"[^}]*\},\{[^}]*"label":"Shared by sharer"/);
   assert.doesNotMatch(JSON.stringify(edit), /vxreddit/);
+});
+
+test('the article appears only while articles are on', async () => {
+  const lookupArticle = news({ image: undefined });
+  assert.deepEqual(texts((await automatic({ lookupArticle, platforms: ['reddit', 'articles'] })).edits[0].components!), ['Look', HEADING, QUOTE, STATS]);
+  const off = await automatic({ lookupArticle: forbidden.forbid('Articles are off') });
+  assert.deepEqual(texts(off.edits[0].components!), ['Look', `${HEADING}\n${BODY}`, STATS]);
 });
 
 test('media posts and messages with a second link keep the native card and its controls', async () => {
@@ -173,7 +272,7 @@ test('a refused redraw keeps the native card with Remove; an unclear failure sen
 });
 
 const config: Config = { discordToken: '', channelIds: [], serverIds: [], rewritePlatforms: ['reddit'], translateTweets: false, settingsPath: 'unused' };
-for (const kind of ['text', 'picture', 'refused'] as const) test(`/fix of a Reddit ${kind} post ends with the right card`, async () => {
+for (const kind of ['text', 'article', 'picture', 'refused'] as const) test(`/fix of a Reddit ${kind} post ends with the right card`, async () => {
   const events: InteractionEvent<Edit>[] = [];
   const card = kind === 'picture' ? { ...CARD, image: { url: 'https://i.redd.it/a.jpeg' } } : CARD;
   const response = botMessage({ channelId: 'channel', components: [] as APIMessageTopLevelComponent[], embeds: [{ toJSON: () => card }] });
@@ -187,12 +286,13 @@ for (const kind of ['text', 'picture', 'refused'] as const) test(`/fix of a Redd
       if (payload.flags && kind === 'refused') throw Object.assign(new Error('Invalid Form Body'), { status: 400 });
       return response;
     },
-  }) as unknown as ChatInputCommandInteraction, config, { lookupRedditTitle: fullTitle, verifyPreview });
+  }) as unknown as ChatInputCommandInteraction, kind === 'article' ? { ...config, rewritePlatforms: ['reddit', 'articles'] } : config,
+  { lookupRedditTitle: fullTitle, verifyPreview, lookupArticle: kind === 'article' ? news({ image: undefined }) : forbidden.forbid('Articles are off') });
   const edits = events.filter(event => event.name === 'edit').map(event => event.payload!);
   assert.equal(edits[0].content, FIXED);
   assert.equal(edits.length, kind === 'picture' ? 1 : 2);
   if (kind === 'picture') return;
   assert.equal(edits[1].flags, MessageFlags.IsComponentsV2);
-  assert.deepEqual(texts(edits[1].components!), [`${HEADING}\n${BODY}`, STATS]);
+  assert.deepEqual(texts(edits[1].components!), kind === 'article' ? [HEADING, QUOTE, STATS] : [`${HEADING}\n${BODY}`, STATS]);
   assert.match(JSON.stringify(edits[1]), /linky:remove-manual/);
 });

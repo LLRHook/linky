@@ -161,7 +161,7 @@ Logical source modules below are not separate processes. The nine `api/` wrapper
 | CMP-110 | [QbDimes](../src/services/QbDimes.ts) | Read shared QB Dimes results from a message, look up the public daily numbers and lay out one card per result | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | API-063 |
 | CMP-111 | [CopyLink](../src/services/CopyLink.ts) | Original post and copy buttons; a click answers privately with only the message's original links. | §4.1 bot | none (stateless or memory-only) | API-064 | none |
 | CMP-112 | [Leetify](../src/services/Leetify.ts) | Recognize Leetify match links, validate the public API's match and lay out one scoreboard card | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | API-065 |
-| CMP-113 | [RedditPost](../src/services/RedditPost.ts) | Read a lone text or link post from its confirmed vxReddit embed and lay it out as one block | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | API-066 |
+| CMP-113 | [RedditPost](../src/services/RedditPost.ts) | Read a lone text or link post from its confirmed vxReddit embed, add the article it links to, and lay it out as one block | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | API-043, API-066 |
 | CMP-114 | [ReportStore](../src/services/ReportStore.ts) | Keep bounded problem reports, one file each, that operator tools can move while the bot runs, and their screenshots | §4.1 bot | ENT-016 | Module exports / workflow entry | CMP-007 |
 | CMP-115 | [LeetifyKeys](../src/services/LeetifyKeys.ts) | Keep each server's own Leetify key and check a new one with Leetify | §4.1 bot | ENT-015 | API-070 | CMP-007, CMP-035 |
 | CMP-116 | [report](../src/commands/report.ts) | Take a one-tap problem report with a message copy, then optional details, and answer privately | §4.1 bot | none (stateless or memory-only) | API-068, API-069 | CMP-114 |
@@ -450,3 +450,4 @@ Consequences: Only one comment is visible, chosen from the provider's first page
 | 8 | 2026-12-26 | BUG-1798319941 | REVISION | CMP-113 added |
 | 9 | 2026-12-26 | FEAT-1798320753, FEAT-1798320754 | REVISION | CMP-114–CMP-117 added |
 | 10 | 2026-12-26 | FEAT-1798323120 | REVISION | CMP-114 and CMP-116 cover message copies and screenshots |
+| 11 | 2026-12-26 | FEAT-1798325733 | REVISION | CMP-113 adds the linked article |
