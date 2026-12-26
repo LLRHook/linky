@@ -25,6 +25,14 @@ One card shows the author's display name and full handle, inert post text, Masto
 
 Automatic Replace/Reply, `/fix` and **Apps → Fix with Linky** use the existing authored-card confirmation, attribution and source-preservation rules. `/diagnose` explains URL recognition and eligibility locally without fetching the status. A recognized URL does not establish that its status is eligible or that Discord displayed its image.
 
+## Leetify matches
+
+The Articles setting also controls Leetify match cards. They need an operator key in `LEETIFY_API_KEY`, free from [leetify.com/app/developer](https://leetify.com/app/developer). Without one, Linky makes no request and leaves the link alone.
+
+Linky accepts `https://leetify.com/public/match-details/ID` and `/app/match-details/ID` on any tab and sends only the match ID and the key to Leetify's public API. One card shows the map, score, match type and finish time, then a scoreboard for each team, winners first and players by Leetify Rating. Player names are shortened to 14 characters. The card links the public match page and carries Leetify's credit.
+
+A match that Leetify has not finished processing, an unknown match, or a response that lacks either team keeps the original. Profiles, highlights and other Leetify pages are not covered. Automatic Replace/Reply, `/fix` and **Apps → Fix with Linky** use the same confirmation rules as other cards, and `/diagnose` says whether the operator key is missing.
+
 ## Truth Social posts
 
 Truth Social serves the same placeholder metadata for every post, so Discord and the article reader see no post content. For public post links (`https://truthsocial.com/@user/ID` or `/@user/posts/ID`) Linky tries these signed-out public sources in order and uses the first that returns the requested post:

@@ -87,7 +87,10 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   }
   const lookupYouTube = settings.youtubeApiKey ? createYouTubeLookup(settings.youtubeApiKey) : undefined;
   const lookupYouTubeCommunity = createYouTubeCommunityLookup();
-  const baseArticleLookup = createArticleLookup(settings.truthSocialRelay ? { truthSocialRelay: settings.truthSocialRelay } : {});
+  const baseArticleLookup = createArticleLookup({
+    ...(settings.truthSocialRelay ? { truthSocialRelay: settings.truthSocialRelay } : {}),
+    ...(settings.leetifyApiKey ? { leetifyApiKey: settings.leetifyApiKey } : {}),
+  });
   const lookupInstagram = createInstagramLookup();
   // Lone Bluesky image posts are read from the public AppView; only the post's actor and record key are sent.
   const lookupBluesky = createBlueskyLookup();

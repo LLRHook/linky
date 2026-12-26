@@ -2267,6 +2267,33 @@ test('unrelated or incomplete Discord article cards cannot authorize source dele
 });
 
 const TRUTH_URL = 'https://truthsocial.com/@realDonaldTrump/117497314507062631';
+test('Leetify match cards replace a shared match, and a match without a scoreboard keeps its source', async () => {
+  const id = '0a1b2c3d-1111-4222-8333-444455556666', url = `https://leetify.com/public/match-details/${id}/overview`;
+  for (const scenario of ['ready', 'reply', 'processing', 'no key', 'disabled'] as const) {
+    const f = fixture(); f.source.content = `gg ${url}`;
+    let calls = 0;
+    const lookupArticle = createArticleLookup({ resolve4: async () => ['1.1.1.1'], ...(scenario === 'no key' ? {} : { leetifyApiKey: 'synthetic-key' }),
+      connect: async () => {
+        calls++;
+        return new Response(JSON.stringify(scenario === 'processing' ? { error: 'Not found' } : { id, finished_at: '2026-12-20T05:32:10.000Z', data_source: 'faceit', map_name: 'de_nuke',
+        team_scores: [{ team_number: 2, score: 13 }, { team_number: 3, score: 8 }], stats: [2, 3].map(team => ({ initial_team_number: team,
+          name: '@everyone', total_kills: 20, total_deaths: 10, total_assists: 5, dpr: 90, leetify_rating: 0.05 })) }),
+        { status: scenario === 'processing' ? 404 : 200, headers: { 'content-type': 'application/json' } });
+      } });
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, { platforms: ['articles'], lookupArticle,
+      serverPreferences: () => ({ mode: scenario === 'reply' ? 'reply' : 'replace', platforms: { articles: scenario !== 'disabled' } }),
+    })(f.source as unknown as Message);
+    assert.equal(calls, scenario === 'no key' || scenario === 'disabled' ? 0 : 1, scenario);
+    assert.equal(f.events.includes('delete original'), scenario === 'ready', scenario);
+    assert.equal(f.sent.length, scenario === 'ready' || scenario === 'reply' ? 1 : 0, scenario);
+    if (!f.sent.length) continue;
+    const embed = f.sent[0].embeds![0], card = 'toJSON' in embed ? embed.toJSON() : embed;
+    assert.equal(card.title, 'Nuke · 13–8 · FACEIT');
+    assert.doesNotMatch(card.description!, /@everyone/);
+    assert.match(f.sent[0].content!, /gg/);
+    assert.deepEqual(f.sent[0].allowedMentions?.parse, []);
+  }
+});
 test('Mastodon automatic cards honor Articles, disable mentions and preserve rejected sources', async () => {
   const url = 'https://mastodon.social/@Mastodon/117746010667745733';
   for (const scenario of ['public', 'unlisted', 'disabled', 'reply', 'unconfirmed'] as const) {
