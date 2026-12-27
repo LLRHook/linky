@@ -308,7 +308,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** README.md, docs/article-previews.md, docs/media-blocks.md, docs/srs/social.md, docs/srs/articles.md, docs/ARCHITECTURE.md
 
 ### [FEAT-1798353279] Use the same author line on Bluesky, Instagram and Reddit posts
-- [ ] **Priority:** med
+- [x] **Priority:** med
 - **Area:** bot
 - **File(s):** src/services/BlueskyPanel.ts, src/services/InstagramPresentation.ts, src/services/RedditPost.ts
 - **Req:** SOC-FR-017
@@ -321,4 +321,6 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Test plan:** tests/bluesky-panel.test.ts, tests/instagram-panel.test.ts, tests/reddit-post.test.ts
 - **Out of scope:** The X block, which is the reference.
 - **Bump:** minor
-- **Status:** open
+- **Status:** shipped-pending-migration
+- **Implementation:** src/services/BlueskyPanel.ts, src/services/InstagramPresentation.ts and src/services/RedditPost.ts end the author line with a Post link, and Reddit's linked article uses the same line with an Article link; src/services/PostBlock.ts shows an avatar beside the text as X posts do. Tests: tests/bluesky-panel.test.ts, tests/instagram-panel.test.ts, tests/reddit-post.test.ts, tests/literal-text.test.ts, tests/card-block.test.ts.
+- **Docs:** README.md, docs/article-previews.md, docs/media-blocks.md, docs/srs/social.md

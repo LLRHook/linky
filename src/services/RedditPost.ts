@@ -67,7 +67,7 @@ export function redditText(raw: string): string {
 
 /** What vxReddit's card said about one text or link post. */
 export interface RedditPost {
-  id: string; author: string; community: string; title: string; text: string;
+  id: string; url: string; author: string; community: string; title: string; text: string;
   upvotes: number; comments?: number;
   /** Reddit's small picture of the page a link post points to. */
   thumbnail?: string;
@@ -98,7 +98,8 @@ export function parseRedditCard(embed: APIEmbed, source: string): RedditPost | n
   const titleOnly = embed.title.trim() === 'vxReddit';
   const title = titleOnly ? description : embed.title.trim();
   if (!title) return null;
-  return { id: requested.postId, author: stats[1], community: stats[2], title, text: titleOnly ? '' : description,
+  const { origin, pathname } = new URL(source);
+  return { id: requested.postId, url: origin + pathname, author: stats[1], community: stats[2], title, text: titleOnly ? '' : description,
     upvotes: Number(stats[3]), ...(stats[4] !== undefined ? { comments: Number(stats[4]) } : {}), ...(thumbnail ? { thumbnail } : {}) };
 }
 
@@ -135,7 +136,7 @@ const letters = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{
 /** The linked page inside the post's block: Discord cannot nest a card, so a quote bar sets it apart. */
 function articleQuote({ url, title, publisher, description }: ArticlePreview, postTitle: string): string {
   const plain = (text: string, limit: number) => escapeAuthorText(boundedPlainText(text.replace(/\s+/g, ' ').trim(), limit));
-  return [inlineLink(boundedPlainText(publisher, 100), url),
+  return [`**${plain(publisher, 100)}** [Article](<${url}>)`,
     // Many posts repeat the headline as their title; it is not shown twice.
     ...(letters(title) === letters(postTitle) ? [] : [`**${plain(title, 256)}**`]),
     ...(description ? [plain(description, 300)] : [])].map(line => `> ${line}`).join('\n');
@@ -144,7 +145,7 @@ function articleQuote({ url, title, publisher, description }: ArticlePreview, po
 /** One text or link post as a Components V2 block. Null when its text does not fit. */
 export function redditPanelComponents(post: RedditPost, lead: string): APIMessageTopLevelComponent[] | null {
   const { article } = post, text = redditText(post.text), body = article ? linkedPage(text)?.words : text;
-  const content = `**u/${escapeAuthorText(post.author)}** in ${escapeAuthorText(post.community)}\n### ${escapeAuthorText(post.title.replace(/\s+/g, ' '))}${body ? `\n${body}` : ''}`;
+  const content = `**u/${escapeAuthorText(post.author)}** in ${escapeAuthorText(post.community)} [Post](<${post.url}>)\n### ${escapeAuthorText(post.title.replace(/\s+/g, ' '))}${body ? `\n${body}` : ''}`;
   const stats = `-# ${count.format(post.upvotes)} ${Math.abs(post.upvotes) === 1 ? 'upvote' : 'upvotes'}` +
     (post.comments === undefined ? '' : ` · ${count.format(post.comments)} ${post.comments === 1 ? 'comment' : 'comments'}`);
   const quote = article ? articleQuote(article, post.title) : '';

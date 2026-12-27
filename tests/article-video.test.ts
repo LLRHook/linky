@@ -9,7 +9,7 @@ const post: PreparedArticle = { source: 'https://publisher.com/post/1',
   embeds: [{ url: 'https://publisher.com/post/1', title: 'A future provider', description: 'Post text',
     author: { name: 'Author', icon_url: 'attachment://future-avatar.png' }, footer: { text: 'Publisher' } }], files: [avatar, video] };
 
-test('article video blocks accept any provider, leave its avatar out, and verify the video rather than the first file', () => {
+test('article video blocks accept any provider, keep its avatar beside the text, and verify the video rather than the first file', () => {
   assert(isArticleVideo(video.name));
   for (const name of ['../post.mp4', 'a.mp4?x', 'image.png', undefined]) assert(!isArticleVideo(name));
   const components = articleVideoComponents([post], 'Shared by someone')!;
@@ -18,8 +18,8 @@ test('article video blocks accept any provider, leave its avatar out, and verify
   assert(messageHasArticleVideo(serialized, [post]));
   const block = components[1];
   assert.equal(block.type, ComponentType.Container);
-  assert.doesNotMatch(JSON.stringify(block), /future-avatar/);
-  assert.deepEqual(blockAttachments([post], components).map(file => file.name), [video.name]);
+  assert.match(JSON.stringify(block), /"accessory":\{"type":11,"media":\{"url":"attachment:\/\/future-avatar.png"/);
+  assert.deepEqual(blockAttachments([post], components).map(file => file.name), [avatar.name, video.name]);
   assert.match(JSON.stringify(block), /attachment:\/\/future-post.mp4/);
   assert(!messageHasArticleVideo([], [post]));
   assert(!messageHasArticleVideo([{ toJSON: () => ({ type: ComponentType.Container, components: [

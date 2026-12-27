@@ -116,7 +116,7 @@ export async function prepareArticlePosts(sources: readonly string[], lookup?: A
 /**
  * One article card with its uploaded video, as the same Components V2 block every other card gets, with the playable
  * video where the picture goes. Null when the set is not exactly one card with one uploaded video and at most its
- * unused avatar, or the text would not fit; the embed card and attachment are used then.
+ * avatar, or the text would not fit; the embed card and attachment are used then.
  */
 export function articleVideoComponents(posts: readonly PreparedArticle[], content: string,
   controls: APIMessageTopLevelComponent[] = []): APIMessageTopLevelComponent[] | null {
@@ -131,7 +131,7 @@ export function articleVideoComponents(posts: readonly PreparedArticle[], conten
   return block && [...block, ...controls];
 }
 
-/** The uploads a block shows; an avatar only the embed card displays is left out. */
+/** The uploads a block shows. */
 export function blockAttachments(posts: readonly PreparedArticle[], block: readonly APIMessageTopLevelComponent[]): AttachmentBuilder[] {
   const shown = JSON.stringify(block);
   return articleAttachments(posts).filter(file => shown.includes(JSON.stringify(`attachment://${file.name}`)));

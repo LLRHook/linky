@@ -22,8 +22,8 @@ export interface InstagramPanel { post: InstagramPost; media: InstagramMedia[] }
  * author and a gallery of every item. Null when the text or the gallery does not fit.
  */
 export function instagramPanelComponents(panel: InstagramPanel, lead: string): APIMessageTopLevelComponent[] | null {
-  const { username } = panel.post;
-  const heading = `**@${escapeAuthorText(username)}** [Profile](<https://www.instagram.com/${username}/>)`;
+  const { username, sourceUrl } = panel.post;
+  const heading = `**@${escapeAuthorText(username)}** [Post](<${sourceUrl}>)`;
   if (lead.length + heading.length > MAX_COMPONENT_TEXT || !panel.media.length || panel.media.length > MAX_GALLERY_ITEMS) return null;
   return [
     ...(lead ? [{ type: ComponentType.TextDisplay as const, content: lead }] : []),

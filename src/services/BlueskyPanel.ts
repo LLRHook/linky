@@ -46,12 +46,11 @@ export async function blueskyPostPanel(original: string, platforms: readonly Rew
   return post && media ? { post, media, source: source.fixed } : undefined;
 }
 
-/** Literal author text beside a fixed profile link (or the quoted post link). */
+/** Literal author text beside a fixed link to the post, as on an X post. */
 function heading(part: BlueskyPart, quoted: boolean): string {
-  const target = quoted ? part.url : `https://bsky.app/profile/${part.author.handle}`;
   const handle = `@${escapeAuthorText(part.author.handle)}`;
   const authorText = part.author.name ? `**${escapeAuthorText(part.author.name)}** ${handle}` : `**${handle}**`;
-  const line = `${authorText} [${quoted ? 'Post' : 'Profile'}](<${target}>)`;
+  const line = `${authorText} [Post](<${part.url}>)`;
   return quoted ? `Quoting ${line}` : line;
 }
 

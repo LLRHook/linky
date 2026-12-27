@@ -70,7 +70,7 @@ test('BUG-1796096548: author names are inert in main, quoted and fallback headin
     const image = { type: 'photo' as const, url: 'https://cdn.bsky.app/photo', alt: '' };
     const part = { url: 'https://bsky.app/profile/person/post/123', author: { did: 'did:plc:test', handle: 'person', name }, text: '', images: [image] };
     const blue = texts(blueskyPanelComponents({ post: { ...part, quote: part }, media: [image], source: part.url }, ''));
-    assert.equal(blue, `**${escaped}** @person [Profile](<https://bsky.app/profile/person>)\n> Quoting **${escaped}** @person [Post](<${part.url}>)`);
+    assert.equal(blue, `**${escaped}** @person [Post](<${part.url}>)\n> Quoting **${escaped}** @person [Post](<${part.url}>)`);
     const post = { ...namedTweet, author: { ...namedTweet.author, name } };
     assert.equal(texts(tweetPanelComponents({ ...post, quote: post }, '')),
       `**${escaped}** @person [Post](<${namedTweet.url}>)\nBody\n> Quoting **${escaped}** @person [Post](<${namedTweet.url}>)\n> Body`);
@@ -106,20 +106,20 @@ test('BUG-1796096550: facet truncation counts code points at 59, 60 and 61', () 
   }
 });
 
-test('BUG-1795648784: Bluesky handles are ordinary literal text beside fixed profile and post links', () => {
+test('BUG-1795648784: Bluesky handles are ordinary literal text beside fixed post links', () => {
   for (const [handle, escaped] of [...cases, ['elric-mtl.bsky.social', 'elric\\-mtl.bsky.social']]) {
     const image = { type: 'photo' as const, url: 'https://cdn.bsky.app/photo', alt: '' };
     const part = { url: 'https://bsky.app/profile/person/post/123', author: { did: 'did:plc:test', handle, name: '' }, text: '', images: [image] };
     const output = texts(blueskyPanelComponents({ post: { ...part, quote: part }, media: [image], source: part.url }, ''));
-    assert.equal(output, `**@${escaped}** [Profile](<https://bsky.app/profile/${handle}>)\n> Quoting **@${escaped}** [Post](<${part.url}>)`);
+    assert.equal(output, `**@${escaped}** [Post](<${part.url}>)\n> Quoting **@${escaped}** [Post](<${part.url}>)`);
   }
 });
 
-test('BUG-1795648786: Instagram underscores render as literal username beside a fixed Profile link', () => {
+test('BUG-1795648786: Instagram underscores render as literal username beside a fixed Post link', () => {
   for (const [username, escaped] of [['a_b', 'a\\_b'], ['_abc_', '\\_abc\\_'], ['plain', 'plain']]) {
     const media = [{ type: 'photo' as const, url: 'https://oginstagram.com/photo' }];
     const post = { username, shortcode: 'ABC', sourceUrl: 'https://www.instagram.com/p/ABC/', mediaTypes: ['GraphImage'] };
-    assert.equal(texts(instagramPanelComponents({ post, media }, '')), `**@${escaped}** [Profile](<https://www.instagram.com/${username}/>)`);
+    assert.equal(texts(instagramPanelComponents({ post, media }, '')), `**@${escaped}** [Post](<${post.sourceUrl}>)`);
     assert.equal(instagramPanelComponents({ post, media }, 'x'.repeat(4000)), null);
   }
 });

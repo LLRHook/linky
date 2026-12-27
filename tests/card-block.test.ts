@@ -16,10 +16,11 @@ const ARTICLE = 'https://publisher.example.com/news/story', PICTURE = 'https://i
 const article = (source = ARTICLE, more: Partial<ArticlePreview> = {}): ArticlePreview => ({ source, url: source, title: 'A *public* article',
   publisher: 'Example @here', description: 'An excerpt.', image: PICTURE, publishedAt: '2026-11-10T12:00:00Z', ...more });
 
-interface Part { type: number; content?: string; components?: Part[]; items?: { media: { url: string } }[]; accent_color?: number }
+interface Part { type: number; content?: string; accessory?: { media: { url: string } }; components?: Part[]; items?: { media: { url: string } }[]; accent_color?: number }
 /** Each container as its texts and picture addresses, in order. */
 const read = (components: unknown): (string | string[])[][] => (components as Part[]).filter(part => part.type === ComponentType.Container)
-  .map(part => part.components!.map(item => item.type === ComponentType.MediaGallery ? item.items!.map(shown => shown.media.url) : item.content!));
+  .map(part => part.components!.map(item => item.type === ComponentType.MediaGallery ? item.items!.map(shown => shown.media.url)
+    : item.type === ComponentType.Section ? item.components![0].content! : item.content!));
 const only = (cards: APIEmbed[]) => { const block = cardBlocks(cards, ''); assert(block); const [first, ...rest] = read(block); assert.equal(rest.length, 0); return first; };
 
 test('an article opens with its publisher and link, then headline, text, picture, site and date', () => {
@@ -50,6 +51,13 @@ test('social posts share the X author line: name, handle and Post, without a tit
   const url = 'https://www.youtube.com/post/Ugkxvw3nKUJFYnzgAx5YBGKZ5wuaHdkelGlO', images = ['https://yt3.ggpht.com/a=s1080', 'https://yt3.ggpht.com/b=s500'];
   assert.deepEqual(only(formatYouTubeCommunityPost({ id: 'Ugkxvw3nKUJFYnzgAx5YBGKZ5wuaHdkelGlO', url, text: 'News', images,
     author: { name: 'Channel', url: 'https://www.youtube.com/channel/UCLA_DiR1FfKNvjuUpBHmylQ' } })), [`**Channel** [Post](<${url}>)\nNews`, images]);
+});
+
+test('an avatar Discord cannot load leaves the text on its own', () => {
+  const [card] = formatArticlePreview(article());
+  const first = (icon_url: string) => (cardBlocks([{ ...card, author: { ...card.author!, icon_url } }], '') as Part[])[0].components![0];
+  assert.equal(first('https://static-assets-1.truthsocial.com/b.jpg').type, ComponentType.TextDisplay);
+  assert.equal(first('https://media.licdn.com/a.jpg').accessory?.media.url, 'https://media.licdn.com/a.jpg');
 });
 
 test('a gallery is one block with every picture in order', () => {
@@ -124,7 +132,7 @@ test('a refused block keeps the card and adds its buttons', async () => {
   assert.match(JSON.stringify(f.edits.at(-1)), /linky:remove/);
 });
 
-test('an uploaded picture goes up again with the block, without the avatar only the card shows', async () => {
+test('an uploaded picture goes up again with the block, with the avatar beside the text as on an X post', async () => {
   const url = 'https://truthsocial.com/@test/123456789', image = 'https://static-assets-1.truthsocial.com/a.jpg', avatar = 'https://static-assets-1.truthsocial.com/b.jpg';
   const f = await automatic({ content: url, lookup: async source => ({ source, url, title: 'Truth Social post', publisher: 'Truth Social',
     truthSocial: { url, author: { name: 'Name', handle: 'test', avatar }, text: 'Hello', image, video: false, mediaCount: 1, via: 'page',
@@ -132,9 +140,10 @@ test('an uploaded picture goes up again with the block, without the avatar only 
   assert.deepEqual(f.events, ['send', 'delete original', 'block']);
   const names = (files: unknown) => (files as { name: string }[]).map(file => file.name);
   assert.deepEqual(names(f.sends[0].files), ['truth-1.jpg', 'truth-1-avatar.jpg']);
-  assert.deepEqual(names(f.edits[0].files), ['truth-1.jpg']);
+  assert.deepEqual(names(f.edits[0].files), ['truth-1.jpg', 'truth-1-avatar.jpg']);
   assert.deepEqual(f.edits[0].attachments, []);
   assert.deepEqual(read(f.edits[0].components)[0][1], ['attachment://truth-1.jpg']);
+  assert.equal(f.edits[0].components[0].components![0].accessory?.media.url, 'attachment://truth-1-avatar.jpg');
 });
 
 test('a reply to a card block quotes the post, not its title line or footer', async () => {

@@ -25,7 +25,7 @@ const CARD: APIEmbed = {
   color: 16729344, author: { name: 'u/witness555 on r/CreditCards - ⬆️ 514 | 💬 118', url: 'https://www.reddit.com/comments/1yt3uix' },
   provider: { name: 'vxReddit', url: 'https://github.com/dylanpdx/vxReddit' },
 };
-const HEADING = `**u/witness555** in r/CreditCards\n### ${TITLE.replaceAll('-', '\\-')}`;
+const HEADING = `**u/witness555** in r/CreditCards [Post](<${SOURCE}>)\n### ${TITLE.replaceAll('-', '\\-')}`;
 const BODY = `[dailymail.com](<${ARTICLE}>)`, STATS = '-# 514 upvotes · 118 comments';
 
 const forbidden = createForbidden();
@@ -48,7 +48,7 @@ test('the reported card becomes a block with its full title and a working articl
 const PHOTO = 'https://i.dailymail.com/1s/2026/12/24/15/photo.jpg', PAGE = ARTICLE.split('?')[0];
 const NEWS: ArticlePreview = { source: ARTICLE, url: PAGE, title: 'Amex CEO accused of making racist remarks', publisher: 'Daily Mail',
   description: 'The *chief executive* is accused by @everyone.', image: PHOTO };
-const QUOTE = `> [Daily Mail](<${PAGE}>)\n> **Amex CEO accused of making racist remarks**\n> The \\*chief executive\\* is accused by @\u200beveryone.`;
+const QUOTE = `> **Daily Mail** [Article](<${PAGE}>)\n> **Amex CEO accused of making racist remarks**\n> The \\*chief executive\\* is accused by @\u200beveryone.`;
 const news = (change: Partial<ArticlePreview> = {}): ArticleLookup => async () => ({ ...NEWS, ...change });
 const pictures = (block: readonly unknown[] | null) => (block as Component[]).flatMap(part => part.components ?? [])
   .flatMap(part => part.type === ComponentType.MediaGallery ? part.items!.map(item => item.media.url) : []);
@@ -67,7 +67,7 @@ test('the poster\'s own words stay, a repeated headline shows once, and Reddit\'
   const thumbnail = { url: 'https://external-preview.redd.it/x.jpeg' };
   const card = { ...CARD, title: 'A short title', description: `${ARTICLE}\n\nMy take\n\nMore`, thumbnail };
   const block = await redditBlock(shown(card), SOURCE, '', undefined, news({ title: 'A Short Title!', description: undefined }));
-  assert.deepEqual(texts(block!), ['**u/witness555** in r/CreditCards\n### A short title\nMy take\n\nMore', `> [Daily Mail](<${PAGE}>)`, STATS]);
+  assert.deepEqual(texts(block!), [`**u/witness555** in r/CreditCards [Post](<${SOURCE}>)\n### A short title\nMy take\n\nMore`, `> **Daily Mail** [Article](<${PAGE}>)`, STATS]);
   assert.doesNotMatch(JSON.stringify(block), /external-preview/);
   const plain = await redditBlock(shown(card), SOURCE, '', undefined, news({ image: undefined }));
   assert.match(JSON.stringify(plain), /external-preview/);
@@ -128,9 +128,9 @@ test('only the requested text or link post is redrawn; pictures, videos and unkn
 test('a post without body text, a deleted author, one vote and a comment card read correctly', () => {
   const post = (card: Partial<APIEmbed>) => texts(redditPanelComponents(parseRedditCard({ ...CARD, ...card }, SOURCE)!, '')!);
   assert.deepEqual(post({ title: 'vxReddit', description: 'What is your *favourite* card?', author: { name: 'u/[deleted] on r/ask_reddit - ⬆️ 1 | 💬 1' } }),
-    ['**u/\\[deleted\\]** in r/ask\\_reddit\n### What is your \\*favourite\\* card?', '-# 1 upvote · 1 comment']);
+    [`**u/\\[deleted\\]** in r/ask\\_reddit [Post](<${SOURCE}>)\n### What is your \\*favourite\\* card?`, '-# 1 upvote · 1 comment']);
   assert.deepEqual(post({ title: 'RE: A post', description: 'Agreed', author: { name: 'u/a on u/b - ⬆️ 12345' } }),
-    ['**u/a** in u/b\n### RE: A post\nAgreed', '-# 12.3K upvotes']);
+    [`**u/a** in u/b [Post](<${SOURCE}>)\n### RE: A post\nAgreed`, '-# 12.3K upvotes']);
 });
 
 test('a link post shows its thumbnail beside the text, and text over the limit keeps the native card', () => {

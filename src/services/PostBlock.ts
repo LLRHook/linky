@@ -26,6 +26,8 @@ const GENERIC_TITLE = /^(?:Truth Social post|Mastodon post|LinkedIn (?:post|vide
 /** How an article card's author names its site, and what the link beside it is called. */
 const PUBLISHER = /^(Publisher|Site|Source|PDF document): (?=.)/;
 const PLAIN_SOURCE = / · (Article|Anime|Manga) metadata$/;
+/** Avatars Discord can load: an upload, or LinkedIn's own CDN. Truth Social's hosts refuse it, which would leave a broken tile. */
+const AVATAR = /^(?:attachment:\/\/|https:\/\/media\.licdn\.com\/)/;
 
 /** `**Name** @handle [Post](<address>)`, as on an X post. */
 function authorLine(card: APIEmbed): string {
@@ -40,7 +42,7 @@ function authorLine(card: APIEmbed): string {
 
 /**
  * Linky's own cards as the block an X or Reddit post gets: an optional lead, then one container per linked page with
- * the author line, title, text, pictures (or the given uploaded video) and a small line of counts and date. Embeds
+ * the author line beside any avatar, title, text, pictures (or the given uploaded video) and a small line of counts and date. Embeds
  * that share an address are one page's gallery. Null when a card is incomplete or the set does not fit one message.
  */
 export function cardBlocks(cards: readonly APIEmbed[], lead: string, video?: string): APIMessageTopLevelComponent[] | null {
@@ -62,9 +64,12 @@ export function cardBlocks(cards: readonly APIEmbed[], lead: string, video?: str
       .filter(Boolean).join(' · ');
     const items = video ? [{ media: { url: video }, description: 'Video from the linked post.' }]
       : pictures.map(url => ({ media: { url }, description: 'Picture from the linked page.' }));
+    const text = display([authorLine(card), ...(title && !GENERIC_TITLE.test(title) ? [`### ${title}`] : []),
+      ...(card.description ? [card.description] : [])].join('\n'));
+    const icon = card.author.icon_url;
     blocks.push({ type: ComponentType.Container, ...(card.color !== undefined ? { accent_color: card.color } : {}), components: [
-      display([authorLine(card), ...(title && !GENERIC_TITLE.test(title) ? [`### ${title}`] : []),
-        ...(card.description ? [card.description] : [])].join('\n')),
+      icon && AVATAR.test(icon) ? { type: ComponentType.Section as const, components: [text],
+        accessory: { type: ComponentType.Thumbnail as const, media: { url: icon } } } : text,
       ...(items.length ? [{ type: ComponentType.MediaGallery as const, items }] : []),
       ...(facts ? [display(`-# ${facts}`)] : []),
     ] });

@@ -197,13 +197,14 @@ test('a LinkedIn video becomes one block: linked author, title and text, the vid
   const components = articleVideoComponents([post()], 'Shared by <@1>')!;
   assert.deepEqual(components[0], { type: ComponentType.TextDisplay, content: 'Shared by <@1>' });
   const block = components[1] as { type: number; accent_color: number;
-    components: { type: number; content?: string; items?: { media: { url: string } }[] }[] };
+    components: { type: number; content?: string; components?: { content: string }[]; accessory?: { media: { url: string } }; items?: { media: { url: string } }[] }[] };
   assert.equal(block.type, ComponentType.Container);
   assert.equal(block.accent_color, 0x0a66c2);
-  const [text, gallery, footer] = block.components;
-  assert.equal(text.type, ComponentType.TextDisplay);
+  const [section, gallery, footer] = block.components;
+  assert.equal(section.type, ComponentType.Section);
+  assert.equal(section.accessory!.media.url, 'https://media.licdn.com/a.jpg');
   // Author names are plain in embeds; here they render, so markdown and mentions are made inert.
-  assert.equal(text.content, `**R\\*T\\*X @\u200beveryone** [Post](<${permalink}>)\n### Turn ideas \\*into\\* hardware\nReady to build?`);
+  assert.equal(section.components![0].content, `**R\\*T\\*X @\u200beveryone** [Post](<${permalink}>)\n### Turn ideas \\*into\\* hardware\nReady to build?`);
   assert.deepEqual(gallery.items!.map(item => item.media.url), [`attachment://${video.name}`]);
   assert.equal(footer.content, '-# LinkedIn · 12 reactions · <t:1794312000:d>');
 
