@@ -20,3 +20,19 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** fixed-pending-migration
 - **Fix:** Upgraded discord.js to 14.29.0, which no longer needs the poll's channel. A test sends both message commands through the real discord.js handler.
 - **Docs:** none
+
+### [BUG-1798331478] Reply quotes show leftover brackets from masked links
+- [x] **Severity:** low
+- **Area:** replies, presentation
+- **File(s):** src/services/ReplyContext.ts, tests/social-links.test.ts
+- **Observation:** When a reply is reposted, the quoted line hides link addresses but keeps the Markdown around them. A masked link reads [words]([link]), and a preview that is only a cut-off masked link reads [[link]]([link]...
+- **Expected:** The quote shows a masked link's words. A preview that holds only links is skipped for the next readable preview text, then for Shared a link.
+- **Req:** none (reply excerpt readability)
+- **Depends on:** none
+- **Repro / Notes:** tests/social-links.test.ts, 'a reply quote shows a masked link as its words, never as leftover brackets'.
+- **Found by:** user
+- **Class:** presentation
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** Reply quotes replace a masked link, whole or cut off, with its words, treat blank or punctuation-only words as a plain link, and skip preview text that holds only links.
+- **Docs:** none
