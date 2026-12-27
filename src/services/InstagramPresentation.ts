@@ -18,7 +18,7 @@ const ACCENT = 0xff0069;
 export interface InstagramPanel { post: InstagramPost; media: InstagramMedia[] }
 
 /**
- * One post as a single Components V2 block: an optional lead (the sharer's words or, in a reply, the credit), then a container with the
+ * One post as a single Components V2 block: an optional lead (the sharer's words, in a reply under who is answered), then a container with the
  * author and a gallery of every item. Null when the text or the gallery does not fit.
  */
 export function instagramPanelComponents(panel: InstagramPanel, lead: string): APIMessageTopLevelComponent[] | null {

@@ -202,11 +202,11 @@ function card(result: QbDimesResult, day: QbDimesDay | null | undefined): APICon
   ] };
 }
 
-/** The sharer credit and their own words, then one card per result. Null when the text does not fit one message. */
+/** The sharer's own words, then one card per result. Null when the text does not fit one message. */
 export async function qbDimesBlock(share: QbDimesShare, lead: string, lookupDay?: QbDimesDayLookup): Promise<APIMessageTopLevelComponent[] | null> {
   // The site publishes the comparison for the main daily game only.
   const cards = await Promise.all(share.results.map(async result =>
     card(result, result.game === 'dimes' && !result.primetime ? await lookupDay?.(result.day).catch(() => null) : null)));
   // Three cards of bounded text use well under half of Discord's limit; only the sharer's words can exceed it.
-  return lead.length <= MAX_COMPONENT_TEXT / 2 ? [{ type: ComponentType.TextDisplay, content: lead }, ...cards] : null;
+  return lead.length <= MAX_COMPONENT_TEXT / 2 ? [...(lead ? [{ type: ComponentType.TextDisplay as const, content: lead }] : []), ...cards] : null;
 }

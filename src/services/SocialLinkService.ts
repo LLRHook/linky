@@ -235,11 +235,11 @@ export function createLinkRepostHandler(
 
       const nonce = refresh ? randomBytes(12).toString('hex') : message.id;
       const silentFlag = message.flags.has(MessageFlags.SuppressNotifications) ? MessageFlags.SuppressNotifications : 0;
-      // Shared by is a real mention of the original poster on fresh automatic deliveries.
-      const allowedMentions = { parse: [] as never[], users: refresh || forceReply ? [] :
-        [...new Set([message.author.id, ...(!reply ? sourceMentionUsers(message) : [])])].slice(0, 100),
-        roles: [], repliedUser: false };
-      const progressNonce = allowedMentions.users.length ? randomBytes(12).toString('hex') : nonce;
+      // The sharer is named on a button, which notifies nobody; people they tagged themselves still are.
+      const fresh = !refresh && !forceReply;
+      const allowedMentions = { parse: [] as never[], users: fresh && !reply
+        ? sourceMentionUsers(message).filter(id => id !== message.author.id).slice(0, 100) : [], roles: [], repliedUser: false };
+      const progressNonce = fresh ? randomBytes(12).toString('hex') : nonce;
       let progressAttempted = false;
       progress = createDeliveryProgress(async text => {
         if (!eromeSource || !enabled() || sourceVersion(message) !== version || delivery.context.signal?.aborted) return;
@@ -356,7 +356,7 @@ export function createLinkRepostHandler(
       }
       const replyContext = await findReplyContext(message, findRepost);
       if (!enabled() || sourceVersion(message) !== version) return refresh ? 'retry' : undefined;
-      const body = formatLinkRepost(rewritten, message.author.id, replyContext);
+      const body = formatLinkRepost(rewritten, replyContext);
       const tweetPresentation = tweetDelivery.translateTweet && preferences.translateTweets !== false && activePlatforms.includes('x') &&
         !suppressPreviews
         ? await translateRepost(inputContent, activePlatforms, tweetDelivery.translateTweet,
@@ -386,7 +386,7 @@ export function createLinkRepostHandler(
             MAX_CONTENT_LENGTH - (body.length - rewritten.length)) : tweetPresentation;
       const canonical = canonicalRepostLinks(translated.content,
         { articles, community, eromeMedia: Boolean(erome || originalMedia), youtubeIds: youtube });
-      const formatted = formatLinkRepost(canonical, message.author.id, replyContext);
+      const formatted = formatLinkRepost(canonical, replyContext);
       let content = (formatted.length <= MAX_CONTENT_LENGTH ? formatted : body) + (erome ? eromeNotice(erome.videoCount, erome.kind) : '');
       const usedFormatted = content === formatted + (erome ? eromeNotice(erome.videoCount, erome.kind) : '');
       const youtubeCards = youtubeLinks.filter(link => youtube.has(link.id))
@@ -441,15 +441,13 @@ export function createLinkRepostHandler(
         log.warn(context, 'Keeping original: complete community and native preview coverage exceeds the message limits');
         return;
       }
-      // A lone post block or card names the sharer on a quiet button, except in a reply, whose line also says who is answered.
-      const sharer = !replyContext
-        ? { id: message.author.id, name: message.member?.displayName ?? message.author.displayName ?? message.author.username } : undefined;
-      const cardSharer = articles.length === 1 && expected.every(item => item.explicitEmbeds) ? sharer : undefined;
-      if (cardSharer) {
+      // Every preview names the sharer in the same place: a quiet button right of Remove.
+      const sharer = { id: message.author.id, name: message.member?.displayName ?? message.author.displayName ?? message.author.username };
+      if (articles.length === 1 && expected.every(item => item.explicitEmbeds)) {
         let links = 0;
         mapLinks(inputContent, url => { links++; return url; });
         // The card's title and the Original post button carry a lone link, so only the sharer's own words stay above it.
-        content = links === 1 ? panelLead(inputContent) : canonical;
+        content = formatLinkRepost(links === 1 ? panelLead(inputContent) : canonical, replyContext);
       }
       // A single post with its uploaded video publishes as one block with the video inside it. Copied source
       // attachments, translation files and suppressed embeds keep the card with the video as an attachment.
@@ -460,7 +458,7 @@ export function createLinkRepostHandler(
         !translated.embeds?.length && !community.length && !articles.length && !youtubeCards.length && onlyEromeLinks(inputContent) &&
         !suppressPreviews ? uploadedMediaComponents(erome.file.name, content) : null;
       // Only the result itself is shown; without its card the message stays as it was shared.
-      const inlineScore = qbDimes ? await qbDimesBlock(qbDimes, formatLinkRepost(qbDimes.rest, message.author.id, replyContext).trimEnd(),
+      const inlineScore = qbDimes ? await qbDimesBlock(qbDimes, formatLinkRepost(qbDimes.rest, replyContext),
         lookupQbDimesDay) : null;
       if (qbDimes && !inlineScore) { delivery.finish('unavailable'); return; }
       // The card has its own button to the site.
@@ -468,7 +466,7 @@ export function createLinkRepostHandler(
       const inlineBlock = inlineVideo ?? inlineErome ?? inlineScore;
       // A lone post is one block: author, text and any media together, with no card beside it.
       const instagramPanel = translated.instagramPanel;
-      const panelLeadLine = sharer ? panelLead(inputContent) : formatLinkRepost(panelLead(inputContent), message.author.id, replyContext).trimEnd();
+      const panelLeadLine = formatLinkRepost(panelLead(inputContent), replyContext);
       const hlsPosterFallback = !tweetPanel && loneTweet ? tweetPanelPosterFallback(loneTweet, panelLeadLine) : null;
       const panelMedia = tweetPanel?.media ?? hlsPosterFallback?.media ?? blueskyPanel?.media ?? instagramPanel?.media ?? [];
       let posterFallbackUsed = Boolean(hlsPosterFallback && !tweetPanel);
@@ -510,15 +508,15 @@ export function createLinkRepostHandler(
         ...(originalMedia ? {
           flags: MessageFlags.IsComponentsV2 as const,
           components: eromeMediaComponents(preparedMedia!, content,
-            repostControls(inputContent, { remove: false }).map(row => row.toJSON())),
+            repostControls(inputContent, { remove: false, sharer }).map(row => row.toJSON())),
         } : inlineBlock ? {
           flags: MessageFlags.IsComponentsV2 as const, files,
-          components: [...inlineBlock, ...repostControls(controlSource, { remove: false, sharer: cardSharer }).map(row => row.toJSON())],
+          components: [...inlineBlock, ...repostControls(controlSource, { remove: false, sharer }).map(row => row.toJSON())],
         } : inlinePost ? {
           flags: MessageFlags.IsComponentsV2 as const,
           components: [...inlinePost, ...repostControls(inputContent, { remove: false, sharer }).map(row => row.toJSON())],
         } : { content, ...(embeds ? { embeds } : {}), files,
-          components: repostControls(inputContent, { remove: false, sharer: cardSharer }) }),
+          components: repostControls(inputContent, { remove: false, sharer }) }),
         allowedMentions,
         ...(silentFlag ? {
           flags: (originalMedia || inlineBlock || inlinePost ? MessageFlags.IsComponentsV2 : 0) | silentFlag,
@@ -527,7 +525,7 @@ export function createLinkRepostHandler(
       };
       // Edits do not provide a reliable way to deliver a new mention notification.
       // A tagged replacement uses a fresh send; its quiet progress message has a separate nonce.
-      const reuseProgress = progressMessage && !allowedMentions.users.length;
+      const reuseProgress = progressMessage && !fresh;
       const send = () => reuseProgress
         ? progressMessage!.edit({ ...publicationBody, ...(preparedMedia || inlineBlock || inlinePost ? { content: null, embeds: [], attachments: [] } : {}) })
         : channel.send({ ...publicationBody, nonce, enforceNonce: true,
@@ -634,7 +632,7 @@ export function createLinkRepostHandler(
         previewWatch = native.length ? armPreview?.(channelId, native, delivery.context) : undefined;
         const fallbackStage = delivery.context.trace?.startStage('publish');
         replacement = await channel.send({ content, ...(embeds ? { embeds } : {}), files,
-          components: repostControls(inputContent, { remove: false }), allowedMentions,
+          components: repostControls(inputContent, { remove: false, sharer }), allowedMentions,
           ...(silentFlag ? { flags: silentFlag } : {}),
           nonce: randomBytes(12).toString('hex'), enforceNonce: true,
           ...(reply ? { reply: { messageReference: message.id, failIfNotExists: true } } : {}) });
@@ -801,11 +799,11 @@ export function createLinkRepostHandler(
       const commentCard = topComment && !video && articles.length === 1 && embeds?.length === 1 && expected.every(item => item.explicitEmbeds)
         ? cardWithTopComment(embeds[0], topComment) : null;
       // Remove is offered only now, after any deletion of the original has finished.
-      const finalControls = (block = Boolean(inlinePost)) => repostControls(controlSource, { sharer: block ? sharer : cardSharer });
+      const finalControls = () => repostControls(controlSource, { sharer });
       const redditPost = rememberRepost ? await pendingReddit : null;
       const redrawn = redditPost ? await publishRedditBlock(redditPost, block => replacement.edit({
         flags: MessageFlags.IsComponentsV2, content: null, embeds: [],
-        components: [...block, ...finalControls(true).map(row => row.toJSON())], allowedMentions }), { client: message.client, channelId, probeMedia })
+        components: [...block, ...finalControls().map(row => row.toJSON())], allowedMentions }), { client: message.client, channelId, probeMedia })
         .then(() => true, (err: unknown) => {
           // Only a definite refusal leaves the native card in place; after any other failure its state is unknown.
           if (!isRefusal(err)) throw err;

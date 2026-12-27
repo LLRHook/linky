@@ -258,7 +258,7 @@ test('media posts and messages with a second link keep the native card and its c
     const f = await automatic(options);
     assert.deepEqual(f.events, ['send', 'delete original', 'controls']);
     assert.match(JSON.stringify(f.edits[0]), /linky:remove/);
-    assert.doesNotMatch(JSON.stringify(f.edits[0]), /linky:shared-by/, 'the credit line above already names the sharer');
+    assert.match(JSON.stringify(f.edits[0]), /"label":"Remove"[^}]*\},\{[^}]*"label":"Shared by sharer"/, 'credited in the same place as a block');
   }
 });
 

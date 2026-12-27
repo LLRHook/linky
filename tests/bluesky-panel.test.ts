@@ -219,7 +219,7 @@ test('an unconfirmed automatic Bluesky block is replaced by the native bskx.app 
     'the block is deleted before the card is sent; the two never coexist');
   const [block, card] = f.sends;
   assert.equal(card.flags, undefined);
-  assert.equal(card.content, `> **Shared by <@${SHARER}>**\n> Look\n${FIXED}`);
+  assert.equal(card.content, `Look ${FIXED}`);
   assert.notEqual(card.nonce, block.nonce);
   assert.equal(card.enforceNonce, true);
   assert.deepEqual(checked, ['123456789012345681'], 'the card itself is verified');
@@ -235,9 +235,7 @@ test('in Reply mode an unconfirmed Bluesky block is replaced by a native reply c
   assert.deepEqual(f.events.slice(0, 4), ['send block', 'unconfirmed', 'delete block', 'send card']);
   assert(!f.events.includes('delete original'));
   assert.equal(f.sends[1].reply?.messageReference, '123456789012345679');
-  assert.equal(f.sends[1].content, `> **Shared by <@${SHARER}>**
-> Look
-${FIXED}`, 'the native card, not a Retry notice');
+  assert.equal(f.sends[1].content, `Look ${FIXED}`, 'the native card, not a Retry notice');
   assert.equal(f.sends.length, 2);
 });
 

@@ -61,7 +61,7 @@ function partText(part: BlueskyPart, quoted: boolean): string {
 }
 
 /**
- * One post as a single Components V2 block: an optional lead (the sharer's words or, in a reply, the credit), then a container with the
+ * One post as a single Components V2 block: an optional lead (the sharer's words, in a reply under who is answered), then a container with the
  * author, the post text and the quoted post's text. Each part's images follow its own text, so
  * the poster's come before the quote and the quoted person's after it. Null when the images or text do not fit.
  */

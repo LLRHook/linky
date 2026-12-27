@@ -270,3 +270,53 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** shipped-pending-migration
 - **Implementation:** src/services/RedditPost.ts looks up and lays out the linked article and checks its picture; src/services/ArticlePreview.ts parses the first 512 KiB of a longer head; src/services/SocialLinkService.ts and src/commands/fix.ts pass the lookup while Articles is on. Tests: tests/reddit-post.test.ts, tests/article-preview.test.ts.
 - **Docs:** README.md, docs/media-blocks.md, docs/article-previews.md, docs/srs/social.md, docs/srs/articles.md, docs/DATA_CONTRACTS.md, docs/ARCHITECTURE.md
+
+### [FEAT-1798353277] Credit the sharer in the same place on every preview
+- [x] **Priority:** high
+- **Area:** bot
+- **File(s):** src/services/RepostPresentation.ts, src/services/ReplyContext.ts, src/services/SocialLinkService.ts, src/services/QbDimes.ts
+- **Req:** CORE-FR-018
+- **Depends on:** none
+- **UI:** Discord — preview controls and the text above a preview
+- **Why:** X, Instagram, Bluesky and Reddit blocks name the sharer on a quiet button right of Remove, while native previews, several links and every reply still show a Shared by line above the preview. The user asked for one credit everywhere.
+- **Approach:** Always add the disabled Shared by button, in a second row when four links fill the first. Drop the credit line. In a reply, keep one line that says who is answered and the quoted excerpt.
+- **Library / dependency notes:** None.
+- **Acceptance criteria:** ['Every automatic preview names the sharer on the button right of Remove, also with several links and in replies.', "No preview has a Shared by line, and the sharer's message keeps its own layout.", "A reply shows who is answered and the excerpt above the sharer's words.", 'A reply to an old or new Linky message still names the right person and quotes only their words.', 'The credit notifies nobody; people the sharer tagged are still notified in Replace mode.']
+- **Test plan:** tests/copy-link.test.ts, tests/social-links.test.ts, tests/delivery-recovery.test.ts, tests/tweet-panel.test.ts
+- **Out of scope:** Manual /fix answers, where Discord already shows who ran the command.
+- **Bump:** minor
+- **Status:** shipped-pending-migration
+- **Implementation:** src/services/RepostPresentation.ts always adds the Shared by button, in a second row when four links fill the first, and keeps only the line that says who is answered; src/services/SocialLinkService.ts passes the sharer everywhere and no longer notifies them; src/services/ReplyContext.ts skips that line when quoting. Tests: tests/copy-link.test.ts, tests/social-links.test.ts, tests/delivery-recovery.test.ts, tests/tweet-panel.test.ts.
+- **Docs:** README.md, docs/article-previews.md, docs/delivery-reliability.md, docs/media-blocks.md, docs/srs/core.md, docs/srs/social.md
+
+### [FEAT-1798353278] Show the remaining cards as the same block as X posts
+- [ ] **Priority:** high
+- **Area:** bot
+- **File(s):** src/services/ArticlePosts.ts, src/services/SocialLinkService.ts, src/commands/fix.ts, src/services/ReplyContext.ts
+- **Req:** SOC-FR-010
+- **Depends on:** none
+- **UI:** Discord — LinkedIn, Truth Social, Mastodon, Pixiv, Leetify, YouTube community and article cards
+- **Why:** X, Instagram, Bluesky and Reddit posts are one block with the author and a Post link on the first line. The other cards are still classic embeds with their own author, title and footer style, so the bot's answers do not look alike.
+- **Approach:** Turn the prepared cards into Components V2 blocks: author and link on the first line, then title, text, pictures and a small last line. Keep the classic card as the fallback when a block does not fit or Discord refuses it, and drop a picture Discord cannot show.
+- **Library / dependency notes:** None.
+- **Acceptance criteria:** ['A message whose links are all such cards shows one block per link in the X layout, in automatic posts and in /fix.', 'A picture Discord refuses or cannot confirm is removed and the rest of the block stays.', 'A block that is too long or refused falls back to the classic card, and the original stays until something is delivered.', "Reply quotes of the new blocks show the post's words."]
+- **Test plan:** tests/card-block.test.ts and the delivery tests of the platforms
+- **Out of scope:** Native Discord previews (TikTok, Facebook, Twitch, YouTube videos, several X links), whose player and layout belong to Discord.
+- **Bump:** minor
+- **Status:** open
+
+### [FEAT-1798353279] Use the same author line on Bluesky, Instagram and Reddit posts
+- [ ] **Priority:** med
+- **Area:** bot
+- **File(s):** src/services/BlueskyPanel.ts, src/services/InstagramPresentation.ts, src/services/RedditPost.ts
+- **Req:** SOC-FR-017
+- **Depends on:** none
+- **UI:** Discord — post blocks
+- **Why:** X posts end the author line with a Post link. Bluesky and Instagram link the profile instead, and Reddit has no link.
+- **Approach:** End every author line with a link to the post itself.
+- **Library / dependency notes:** None.
+- **Acceptance criteria:** ['Bluesky, Instagram and Reddit blocks end the author line with a Post link to the shared post.', 'The article inside a Reddit post uses the same line with an Article link.']
+- **Test plan:** tests/bluesky-panel.test.ts, tests/instagram-panel.test.ts, tests/reddit-post.test.ts
+- **Out of scope:** The X block, which is the reference.
+- **Bump:** minor
+- **Status:** open

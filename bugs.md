@@ -36,3 +36,18 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** fixed-pending-migration
 - **Fix:** Reply quotes replace a masked link, whole or cut off, with its words, treat blank or punctuation-only words as a plain link, and skip preview text that holds only links.
 - **Docs:** none
+
+### [BUG-1798353278] Links in post text are replaced by [link]
+- [ ] **Severity:** med
+- **Area:** bot
+- **File(s):** src/services/LinkedIn.ts, src/services/TruthSocial.ts, src/services/Mastodon.ts, src/services/Pixiv.ts, src/services/YouTubeCommunity.ts, src/services/ArticlePreview.ts
+- **Observation:** LinkedIn, Truth Social, Mastodon, Pixiv, YouTube community and article cards replace every address in the text with the word [link], so the reader cannot see or open it.
+- **Expected:** Addresses in post text show as short working links, as in X posts.
+- **Req:** SOC-FR-032
+- **Depends on:** none
+- **Repro / Notes:** tests/post-text.test.ts and the text tests of each platform.
+- **Found by:** user
+- **Class:** functional
+- **Bump:** patch
+- **Assignee:** Victor Ivanov
+- **Status:** open
