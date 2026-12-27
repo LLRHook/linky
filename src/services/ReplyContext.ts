@@ -10,9 +10,12 @@ import type { RepostRecord } from './RepostRegistry';
 const LOOKUP_TIMEOUT_MS = 1_500;
 const MAX_EXCERPT_LENGTH = 160;
 const UNAVAILABLE = 'Original message unavailable.';
+/** The line above a repost that is itself a reply. */
+const ANSWERED = /^> \*\*Reply(?: to <@[1-9]\d{16,19}>)?\*\*\r?\n-# \*[^\r\n]*\*(?:\r?\n|$)/;
+/** The credit line of reposts made before every credit moved to the button. */
 const REPOST_CREDIT = /^> \*\*Shared by <@([1-9]\d{16,19})>\*\*( \(reply(?: to [^\r\n]+)?\))?\r?\n/;
 
-/** The greyed-out credit button of a block without a credit line: this prefix, then the sharer's user id. */
+/** The greyed-out credit button: this prefix, then the sharer's user id. */
 export const SHARER_CUSTOM_ID = 'linky:shared-by:';
 
 /** A masked link whose address is already a placeholder. A preview may be cut off before the closing bracket. */
@@ -20,6 +23,8 @@ const MASKED_LINK = /\[((?:\[[^\[\]]*\]|[^\[\]])+)\]\(<?\[link\]>?(?:(?: "[^"]*"
 /** Link words with nothing to read: blanks, invisible characters or punctuation. */
 const BLANK_LABEL = /^[\s\p{P}\p{Cf}\p{DI}\u2800]*$/u;
 
+/** The first line of a post block: a bold name and a link to the shared page. */
+const AUTHOR_LINE = /^\*\*.+\*\* .*\[[A-Za-z]+\]\(<https:[^<>\s]+>\)$/;
 /** Only X, Bluesky and Reddit blocks use these colours; their first text is the author's line, then the post. */
 const POST_ACCENTS: readonly unknown[] = [X_ACCENT, BLUESKY_ACCENT, REDDIT_ACCENT];
 
@@ -82,12 +87,13 @@ function blockText(parent: Message): BlockText {
   const container = components.find(component => component.type === ComponentType.Container);
   const first = container?.components[0];
   const text = first?.type === ComponentType.Section ? first.components[0] : first;
-  const lines = text?.type === ComponentType.TextDisplay ? text.content.split('\n').slice(1) : [];
-  return { lead, post: POST_ACCENTS.includes(container?.accent_color) ? lines.filter(line => !line.startsWith('-# ')).map(line => line.replace(/^### /, '')).join('\n') : '' };
+  const [author = '', ...lines] = text?.type === ComponentType.TextDisplay ? text.content.split('\n') : [];
+  return { lead, post: POST_ACCENTS.includes(container?.accent_color) || AUTHOR_LINE.test(author) ? lines.filter(line => !line.startsWith('-# ')).map(line => line.replace(/^### /, '')).join('\n') : '' };
 }
 
-function parentExcerpt(parent: Message, credit: RegExpExecArray | null, block: BlockText | null): string {
+function parentExcerpt(parent: Message, credit: RegExpExecArray | null, block: BlockText | null, credited: boolean): string {
   let content = block?.lead ?? parent.content ?? '';
+  if (credited) content = contentWithoutTopComment(content).replace(ANSWERED, '');
   if (credit) {
     content = contentWithoutTopComment(content.slice(credit[0].length));
     // Only the new reply layout generates this line; plain repost bodies may
@@ -144,7 +150,7 @@ export async function findReplyContext(message: Message,
     const credited = (own ? creditedSharer(parent) : undefined) ?? credit?.[1];
     return {
       authorId: knownAuthor ?? (authorId !== botId ? authorId : credited !== botId ? credited : undefined),
-      excerpt: parentExcerpt(parent, credit, block),
+      excerpt: parentExcerpt(parent, credit, block, Boolean(own && creditedSharer(parent))),
     };
   } catch {
     return fallback;

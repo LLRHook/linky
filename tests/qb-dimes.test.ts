@@ -4,7 +4,7 @@ import { ActionRowBuilder, Collection, ContainerBuilder, MessageFlags, type Atta
 import { deliveryPlatform } from '../src/services/DeliveryAttempt';
 import { createQbDimesDays, findQbDimesShare, isQbDimesUrl, qbDimesBlock, type QbDimesDay } from '../src/services/QbDimes';
 import { createLinkRepostHandler } from '../src/services/SocialLinkService';
-import { botMessage, repostSource, sendableChannel, TEST_CHANNEL_ID, TEST_USER_ID } from './support/discord';
+import { botMessage, repostSource, sendableChannel, TEST_CHANNEL_ID } from './support/discord';
 
 // The texts and links are the site's own output on 2026-12-24.
 const RESULT = 'Dimes No. 17\n🟢🟢🪙⚪🟢\n121.9 passer rating, 1 dime. Pro Bowl.\nPlayed like Caleb Williams.\nThrowback: 2011 Tony Romo.';
@@ -111,12 +111,13 @@ test('automatic fixing replaces the share with one valid block that keeps Remove
     assert.deepEqual(f.events, ['send', 'delete original'], site);
     const [sent] = f.sends, components = sent.components as { type: number }[];
     assert.equal(sent.flags, MessageFlags.IsComponentsV2); assert.equal(sent.content, undefined);
-    assert.equal(texts(components)[0], `> **Shared by <@${TEST_USER_ID}>**\ngg`);
+    assert.equal(texts(components)[0], 'gg');
     // discord.js checks the component rules Discord enforces.
     const container = components.find(component => component.type === 17)!;
     assert.deepEqual(new ContainerBuilder(container as never).toJSON(), container);
     const controls = f.edits.at(-1)!.components!;
-    assert.deepEqual(controls.slice(0, 2), components, 'the final edit keeps the card');
+    assert.deepEqual(controls.slice(0, 2), components.slice(0, 2), 'the final edit keeps the card');
+    assert.match(JSON.stringify(components[2]), /linky:shared-by/);
     assert.match(JSON.stringify(controls.slice(2)), /linky:remove/); assert.doesNotMatch(JSON.stringify(controls), /Original post/);
     assert.ok(new ActionRowBuilder(controls[2] as never).toJSON());
   }

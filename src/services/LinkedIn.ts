@@ -1,4 +1,4 @@
-import { boundedEscapedText } from './BoundedText';
+import { lineText, plainLine, postText } from './PostText';
 import type { APIEmbed } from 'discord.js';
 import type { TruthSocialFile } from './TruthSocial';
 
@@ -130,19 +130,6 @@ export function parseLinkedInPost(json: readonly unknown[], ogUrl: string | unde
   };
 }
 
-/** Inert Discord text: no mentions, markdown, masked links or invite links; line breaks are kept. */
-function literal(value: string, limit: number): string {
-  const clean = text(value).replace(/(?:https?:\/\/|www\.|\bdiscord\.gg\/|\bdiscord(?:app)?\.com\/invite\/)\S+/gi, '[link]');
-  const escaped = clean.replace(/[\\`*_{}\[\]()<>~|#+\-]/g, '\\$&').replace(/@/g, '@\u200b');
-  return boundedEscapedText(escaped, limit, true, 1);
-}
-
-/** Embed author names do not render markdown; only remove controls and bound the length. */
-function plain(value: string, limit: number): string {
-  const clean = text(value).replace(/\s+/g, ' ');
-  return clean.length <= limit ? clean : clean.slice(0, limit - 1).trimEnd() + '…';
-}
-
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 
 /**
@@ -161,10 +148,10 @@ export function formatLinkedInPost(post: LinkedInPost): APIEmbed[] {
   if (!Array.isArray(files) || files.length > 1 || files.some(file => !post.video || file?.url !== post.video ||
       file.name !== expectedName || !(file.data instanceof Uint8Array) || !file.data.byteLength)) return [];
   const uploaded = files.length === 1;
-  const name = plain(post.author.name, 200);
+  const name = plainLine(post.author.name, 200);
   if (!name) return [];
-  const parts = [literal(post.text, 3000)];
-  if (typeof post.link === 'string' && post.link) parts.push(`**Link:** ${literal(post.link, 300)}`);
+  const parts = [postText(post.text, 3000)];
+  if (typeof post.link === 'string' && post.link) parts.push(`**Link:** ${lineText(post.link, 300)}`);
   if (post.video && !uploaded) parts.push(`**[▶ Play video](${post.video})**`);
   else if (post.imageCount > 1) parts.push(`*${post.imageCount} images: open the post to see all of them.*`);
   const description = parts.filter(Boolean).join('\n\n');
@@ -173,7 +160,7 @@ export function formatLinkedInPost(post: LinkedInPost): APIEmbed[] {
   const counts = post.counts && [[post.counts.likes, 'reactions'], [post.counts.comments, 'comments']]
     .map(([value, label]) => `${compact.format(value as number)} ${label}`).join(' · ');
   const date = post.publishedAt && Number.isFinite(Date.parse(post.publishedAt)) ? new Date(post.publishedAt).toISOString() : undefined;
-  const title = typeof post.title === 'string' ? literal(post.title, 256) : '';
+  const title = typeof post.title === 'string' ? lineText(post.title, 256) : '';
   return [{
     title: title || (post.video ? 'LinkedIn video' : 'LinkedIn post'), url, color: 0x0a66c2,
     author: { name, ...(post.author.url ? { url: post.author.url } : {}), ...(post.author.avatar ? { icon_url: post.author.avatar } : {}) },

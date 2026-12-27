@@ -46,12 +46,11 @@ export async function blueskyPostPanel(original: string, platforms: readonly Rew
   return post && media ? { post, media, source: source.fixed } : undefined;
 }
 
-/** Literal author text beside a fixed profile link (or the quoted post link). */
+/** Literal author text beside a fixed link to the post, as on an X post. */
 function heading(part: BlueskyPart, quoted: boolean): string {
-  const target = quoted ? part.url : `https://bsky.app/profile/${part.author.handle}`;
   const handle = `@${escapeAuthorText(part.author.handle)}`;
   const authorText = part.author.name ? `**${escapeAuthorText(part.author.name)}** ${handle}` : `**${handle}**`;
-  const line = `${authorText} [${quoted ? 'Post' : 'Profile'}](<${target}>)`;
+  const line = `${authorText} [Post](<${part.url}>)`;
   return quoted ? `Quoting ${line}` : line;
 }
 
@@ -61,7 +60,7 @@ function partText(part: BlueskyPart, quoted: boolean): string {
 }
 
 /**
- * One post as a single Components V2 block: an optional lead (the sharer's words or, in a reply, the credit), then a container with the
+ * One post as a single Components V2 block: an optional lead (the sharer's words, in a reply under who is answered), then a container with the
  * author, the post text and the quoted post's text. Each part's images follow its own text, so
  * the poster's come before the quote and the quoted person's after it. Null when the images or text do not fit.
  */

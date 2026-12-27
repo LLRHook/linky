@@ -390,13 +390,13 @@ test('the sharer is named on a greyed-out button right of Remove, not above the 
   assert.equal(label('A\u202e\n b'), 'Shared by A b'); assert.equal(label('\u202e'), 'Shared'); assert.equal(label('x'.repeat(90)).length, 42);
 });
 
-test('a block shared in a reply keeps the line that says who is answered, without the button', async () => {
+test('a block shared in a reply says who is answered above it and credits the sharer on the button', async () => {
   const parent = '888888888888888888', id = '123456789012345677';
   const f = automatic({ source: { type: MessageType.Reply, reference: { messageId: id },
     fetchReference: async () => ({ id, channelId: CHANNEL, guildId: '987654321098765432', author: { id: parent }, content: 'What about this?' }) } });
   await f.run();
-  assert.equal(texts(published(f.sends[0]))[0], `> **Shared by <@${SHARER}>** (reply to <@${parent}>)\n-# *What about this?*\nLook`);
-  assert.doesNotMatch(JSON.stringify([f.sends, f.edits]), /linky:shared-by/);
+  assert.equal(texts(published(f.sends[0]))[0], `> **Reply to <@${parent}>**\n-# *What about this?*\nLook`);
+  assert.match(JSON.stringify(f.edits.at(-1)), /linky:shared-by/);
 });
 
 test('a text-only post is one block without a gallery, a raw link or a media wait', async () => {
@@ -447,16 +447,16 @@ test('an unconfirmed automatic block is replaced by the native card, which is ch
   const f = automatic({ ready: false, translate: false, lookup: async () => PHOTO_POST,
     verifyPreview: async (message, expected) => { checked.push(message.id); return { ok: true, missing: [], videoMetadata: false, attributed: [...expected] }; } });
   await expireBlockWait(t, f.events, f.run());
-  assert.doesNotMatch(JSON.stringify([f.sends[1], f.edits]), /linky:shared-by/, 'the card keeps its credit line instead');
+  assert.match(JSON.stringify(f.edits.at(-1)), /"label":"Remove"[^}]*\},\{[^}]*"label":"Shared by sharer"/, 'credited like a block');
   assert.deepEqual(f.events, ['send block', 'unconfirmed', 'delete block', 'send card', 'ownership', 'delete original', 'card edit'],
     'the block is deleted before the card is sent; the two never coexist');
   const [block, card] = f.sends;
   assert.equal(card.flags, undefined, 'the card is an ordinary message, not Components V2');
-  assert.equal(card.content, `> **Shared by <@${SHARER}>**\n> Look\nhttps://fixupx.com/ArcoCunnivoro/status/2124451245704261749`,
-    'today\'s card: the credit, the sharer words and the fixer link');
+  assert.equal(card.content, `Look https://fixupx.com/ArcoCunnivoro/status/2124451245704261749`,
+    'the native card: the sharer\'s words and the fixer link');
   assert.notEqual(card.nonce, block.nonce, 'a fresh nonce: Discord would otherwise return the deleted block');
   assert.equal(card.enforceNonce, true);
-  assert.deepEqual(card.allowedMentions?.users, [SHARER], 'the surviving message carries the sharer mention');
+  assert.deepEqual(card.allowedMentions?.users, []);
   assert.doesNotMatch(JSON.stringify(published(card)), /"type":17/);
   assert.deepEqual(checked, ['123456789012345681'], 'the card itself is verified');
   assert.doesNotMatch(JSON.stringify(f.edits.at(-1)), /"type":17/, 'the final controls are the card controls');

@@ -19,7 +19,7 @@ import type { InstagramPost } from '../src/services/InstagramPost';
 import { YouTubeStats, YOUTUBE_STATS_TTL } from '../src/services/YouTubeStats';
 import { createMobileShareLinkNormalizer } from '../src/services/MobileShareLinks';
 import { type YouTubeCommunityPost } from '../src/services/YouTubeCommunity';
-import { botMessage, createForbidden, diagnosticsStub, reached, repostSource, sendableChannel } from './support/discord';
+import { botMessage, createForbidden, diagnosticsStub, loadedComponents, reached, repostSource, sendableChannel } from './support/discord';
 import { capturedErrorSource, xProviderError } from './fixtures/provider-error';
 
 const GUILD = '1700000000000000001', CHANNEL = '1700000000000000002';
@@ -36,9 +36,8 @@ const videoPreview: APIEmbed = { url: NATIVE_YOUTUBE, video: { url: `https://www
 type HandlerOptions = NonNullable<Parameters<typeof createLinkRepostHandler>[3]>;
 interface SentMessage { message: Message; options: MessageCreateOptions; edits: MessageEditOptions[]; deleted: boolean }
 
-const storeComponents = (rows: MessageEditOptions['components']) => (rows ?? []).map(row => ({
-  toJSON: () => ('toJSON' in row ? row.toJSON() : row) as APIMessageTopLevelComponent,
-}));
+const storeComponents = (rows: MessageEditOptions['components']) =>
+  loadedComponents(rows ?? []) as { toJSON(): APIMessageTopLevelComponent }[];
 
 // The handler logs and swallows callback errors; forbidden callbacks are recorded and checked here.
 const forbidden = createForbidden();
@@ -87,7 +86,7 @@ function delivery(content = ORIGINAL_X) {
     },
   });
   const source = repostSource({
-    id: SOURCE, channelId: CHANNEL, guildId: GUILD, content,
+    id: SOURCE, channelId: CHANNEL, guildId: GUILD, content, client: { user: { id: BOT }, on() {}, off() {} },
     author: { id: AUTHOR, bot: false, username: 'sharer' }, guild: { members: { me: { id: BOT } } }, channel, mentions,
     fetchReference: forbidden.forbid('A source without a reply reference must not look one up'),
     delete: async () => { await state.deleteSource(); state.originalDeleted = true; events.push('delete:source'); },
@@ -317,7 +316,7 @@ test('automatic X fallback edits one output and verifies it before saving owners
   assert(!JSON.stringify(replacement.options.components).includes('linky:remove'), 'do not expose removal before delivery commits');
   assert.match(JSON.stringify(replacement.edits.at(-1)?.components), /linky:remove/);
   assert(f.events.indexOf(`edit:${replacement.message.id}:controls`) > f.events.indexOf('delete:source'));
-  assert.deepEqual(replacement.options.allowedMentions, { parse: [], users: [AUTHOR], roles: [], repliedUser: false });
+  assert.deepEqual(replacement.options.allowedMentions, { parse: [], users: [], roles: [], repliedUser: false });
   assert.deepEqual(f.remembered, [{ guildId: GUILD, channelId: CHANNEL, sourceId: SOURCE,
     replacementId: replacement.message.id, authorId: AUTHOR, mode: 'replace' }]);
 });
@@ -336,12 +335,12 @@ test('fresh replacement retains the sharer and explicit source recipients throug
     text: `Provider caption naming <@${providerUser}> and @here.` }) })(f.source);
   assert.equal(f.sent.length, 1); assert.equal(f.state.originalDeleted, true);
   const output = f.sent[0];
-  assert(output.message.content.includes(`Shared by <@${AUTHOR}>`));
-  assert(output.message.content.includes(`reply to <@${parentAuthor}>`));
+  assert.match(JSON.stringify(output.edits.at(-1)?.components), new RegExp(`linky:shared-by:${AUTHOR}`));
+  assert(output.message.content.includes(`Reply to <@${parentAuthor}>`));
   assert(output.message.content.includes(`<@${quotedUser}>`));
   assert(output.message.content.includes(`<@${providerUser}>`));
   assert(output.message.content.includes(ALTERNATE_X));
-  const expected = { parse: [], users: [AUTHOR, explicit], roles: [], repliedUser: false };
+  const expected = { parse: [], users: [explicit], roles: [], repliedUser: false };
   assert.deepEqual(output.options.allowedMentions, expected);
   assert.equal(output.edits.filter(edit => typeof edit.content === 'string').length, 1);
   assert.equal(output.edits.filter(edit => edit.components).length, 1);
@@ -350,15 +349,15 @@ test('fresh replacement retains the sharer and explicit source recipients throug
   assert.equal(output.options.enforceNonce, true);
 });
 
-test('fresh automatic Replace and Reply notify the Shared by author even without source mention metadata', async () => {
+test('fresh automatic Replace and Reply credit the sharer even without source mention metadata', async () => {
   for (const mode of ['replace', 'reply'] as const) {
     const f = delivery(); f.state.preferences = { mode };
     f.state.render = round => round === 1 ? [] : [{ ...xPreview, url: ALTERNATE_X }];
     await f.create()(f.source);
     assert.equal(f.mentions.users.size, 0);
     assert.equal(f.sent.length, 1);
-    assert(f.sent[0].message.content.includes(`Shared by <@${AUTHOR}>`));
-    const expected = { parse: [], users: [AUTHOR], roles: [], repliedUser: false };
+    assert.match(JSON.stringify(f.sent[0].edits.at(-1)?.components), new RegExp(`linky:shared-by:${AUTHOR}`));
+    const expected = { parse: [], users: [], roles: [], repliedUser: false };
     assert.deepEqual(f.sent[0].options.allowedMentions, expected, mode);
     for (const edit of f.sent[0].edits) assert.deepEqual(edit.allowedMentions, expected, mode);
     assert.equal(f.state.originalDeleted, mode === 'replace');
@@ -379,22 +378,22 @@ test('fresh Reply notifies its sharer once while body, parent and provider menti
   await f.create({ translateTweet: async () => ({ ...translatedText, text: `Caption <@${providerUser}>` }) })(f.source);
   assert.equal(f.sent.length, 1); assert.equal(f.state.originalDeleted, false);
   assert(f.sent[0].message.content.includes(`<@${explicit}>`));
-  assert(f.sent[0].message.content.includes(`reply to <@${parentAuthor}>`));
+  assert(f.sent[0].message.content.includes(`Reply to <@${parentAuthor}>`));
   assert(f.sent[0].message.content.includes(`<@${providerUser}>`));
-  const expected = { parse: [], users: [AUTHOR], roles: [], repliedUser: false };
+  const expected = { parse: [], users: [], roles: [], repliedUser: false };
   assert.deepEqual(f.sent[0].options.allowedMentions, expected);
   for (const edit of f.sent[0].edits) assert.deepEqual(edit.allowedMentions, expected);
 });
 
-test('near-limit replacement keeps author-first deduplication and cannot exceed the recipient or content caps', async () => {
+test('near-limit replacement never notifies the sharer and cannot exceed the recipient or content caps', async () => {
   const ids = Array.from({ length: 110 }, (_, index) => String(17000000000000000n + BigInt(index)));
   const f = delivery(`${ids.slice(0, 90).map(id => `<@${id}>`).join('')}<@!${AUTHOR}><@${AUTHOR}> ${ORIGINAL_X}`);
   for (const id of [...ids, AUTHOR]) f.mentions.users.set(id, { id });
   await f.create()(f.source);
   assert.equal(f.sent.length, 1); assert.equal(f.state.originalDeleted, true);
-  assert.deepEqual(f.sent[0].options.allowedMentions?.users, [AUTHOR, ...ids.slice(0, 90)]);
+  assert.deepEqual(f.sent[0].options.allowedMentions?.users, ids.slice(0, 90));
   assert(String(f.sent[0].options.content).length <= 2_000);
-  for (const edit of f.sent[0].edits) assert.deepEqual(edit.allowedMentions?.users, [AUTHOR, ...ids.slice(0, 90)]);
+  for (const edit of f.sent[0].edits) assert.deepEqual(edit.allowedMentions?.users, ids.slice(0, 90));
 
   const oversized = delivery(`${ids.map(id => `<@${id}>`).join('')} ${ORIGINAL_X}`);
   for (const id of ids) oversized.mentions.users.set(id, { id });
@@ -411,9 +410,9 @@ test('a silent source keeps its notification suppression while preserving explic
   await f.create()(f.source);
   assert.equal(f.state.originalDeleted, true);
   assert.equal(f.sent[0].options.flags, MessageFlags.SuppressNotifications);
-  assert.deepEqual(f.sent[0].options.allowedMentions?.users, [AUTHOR, recipient]);
+  assert.deepEqual(f.sent[0].options.allowedMentions?.users, [recipient]);
   for (const edit of f.sent[0].edits) {
-    assert.deepEqual(edit.allowedMentions?.users, [AUTHOR, recipient]);
+    assert.deepEqual(edit.allowedMentions?.users, [recipient]);
     assert.equal(edit.flags, undefined, 'Fallback edits do not clear the source notification-suppression flag');
   }
 });
@@ -441,7 +440,7 @@ test('failed replacement sends a quiet retry notice rather than notifying source
   await f.create()(f.source);
   assert.equal(f.state.originalDeleted, false);
   assert.equal(f.sent.length, 2); assert.equal(f.sent[0].deleted, true);
-  assert.deepEqual(f.sent[0].options.allowedMentions?.users, [AUTHOR, recipient]);
+  assert.deepEqual(f.sent[0].options.allowedMentions?.users, [recipient]);
   const notice = f.sent[1];
   assert.equal(notice.options.flags, MessageFlags.SuppressNotifications);
   assert.deepEqual(notice.options.allowedMentions, { parse: [], repliedUser: false });
@@ -529,7 +528,7 @@ test('automatic Instagram delivery verifies OGInstagram on the first replacement
   assert(verified >= 0 && saved > verified && f.events.indexOf('delete:source') > saved);
   assert.deepEqual(f.remembered, [{ guildId: GUILD, channelId: CHANNEL, sourceId: SOURCE,
     replacementId: replacement.message.id, authorId: AUTHOR, mode: 'replace' }]);
-  assert.deepEqual(replacement.options.allowedMentions, { parse: [], users: [AUTHOR], roles: [], repliedUser: false });
+  assert.deepEqual(replacement.options.allowedMentions, { parse: [], users: [], roles: [], repliedUser: false });
 });
 
 test('an OGInstagram component preview authorizes replacement only when its gallery has media', async () => {
@@ -989,7 +988,7 @@ test('Instagram images and reels use the caption-free gallery card and retain it
     assert.deepEqual(lookups, [post.sourceUrl]); assert.equal(f.sent.length, 1);
     const replacement = f.sent[0];
     assert.equal(replacement.deleted, false); assert.equal(f.state.originalDeleted, true);
-    assert.equal(replacement.message.content, `> **Shared by <@${AUTHOR}>**\n${galleryUrl()}`);
+    assert.equal(replacement.message.content, galleryUrl());
     assert.equal(replacement.edits.filter(edit => typeof edit.content === 'string').length, 0, 'the card is posted once');
     assert.equal(replacement.options.embeds, undefined, 'rich embeds must not suppress native media');
     assert.deepEqual(replacement.message.embeds.map(embed => embed.toJSON()), [preview]);

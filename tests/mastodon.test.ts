@@ -56,8 +56,8 @@ test('two instance status shapes prepare one attributed inert image card and exa
     assert.deepEqual(card.image, { url: image });
     assert.equal(card.timestamp, '2026-12-07T16:38:59.729Z');
     assert.match(card.footer!.text, new RegExp(`Mastodon · ${host} · 1 replies · 25 boosts · 48 favourites · First of 2 images`));
-    assert.equal(card.description, 'First & bold\n@\u200beveryone \\*\\*test\\*\\*\n\n\\[link\\] \\[click\\]\\(\\[link\\]');
-    assert.doesNotMatch(card.description!, /https:|@everyone|\]\(https/);
+    assert.equal(card.description, 'First & bold\n@\u200beveryone \\*\\*test\\*\\*\n\n[example.com](<https://example.com/>) \\[click\\]\\([evil.com](<https://evil.com/>)\\)');
+    assert.doesNotMatch(card.description!, /@everyone|\]\(https/);
     const expected = expectedPreviews(original, `<${original}>`, [], posts!);
     assert.equal(inspectPreviews(cards, expected).ok, true);
     assert.equal(inspectPreviews([{ ...card, description: 'wrong' }], expected).ok, false);

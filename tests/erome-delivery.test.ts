@@ -126,7 +126,7 @@ test('standalone Erome prepared video and image previews group text and media in
     assert.equal(sent.embeds, undefined);
     assert(new MessageFlagsBitField(sent.flags as number).has(MessageFlags.IsComponentsV2));
     assert.match(JSON.stringify(sent.components), new RegExp(`attachment://${file.name}`));
-    assert.match(bodyText(sent), /Shared by/);
+    assert.match(JSON.stringify(sent.components), /linky:shared-by:/);
     assert.equal(f.state.originalDeleted, true);
     assert.match(JSON.stringify(f.outputs[0].edits.at(-1)?.components), new RegExp(`attachment://${file.name}`));
     for (const context of [false, true]) {

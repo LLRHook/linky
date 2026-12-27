@@ -98,7 +98,7 @@ test('Pixiv single multi and partial galleries preserve order attribution canoni
     assert.equal(cards[0].author?.name, 'Jane_Doe - Artist (she/her)');
     assert.equal(cards[0].author?.url, source);
     assert.equal(cards[0].title, '\\*\\*Title\\*\\* & art');
-    assert.doesNotMatch(cards[0].description!, /<p>|@everyone|https:\/\/evil/);
+    assert.equal(cards[0].description, 'Hi @\u200beveryone world [evil.com](<https://evil.com/>)', 'no markup or mention, and the link shows where it goes');
     if (count > 4) assert.equal(cards[0].footer!.text, 'Pixiv \u00b7 Showing 4/12 images');
     else assert.equal(cards[0].footer!.text, 'Pixiv');
     const expected = expectedPreviews(`https://pixiv.net/en/artworks/${id}?x=1`, `<${source}>`, [], posts);

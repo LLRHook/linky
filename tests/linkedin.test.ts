@@ -78,7 +78,7 @@ test('a video post becomes an inert card with its title, text, author, counts an
   assert.equal(card.url, permalink);
   assert.equal(card.title, 'Turn bold engineering ideas into real world impact.');
   assert.deepEqual(card.author, { name: 'RTX', url: 'https://www.linkedin.com/company/rtx', icon_url: logo });
-  assert.equal(card.description, `Ready to build what’s next? Push aerospace and defense forward at Raytheon. @​everyone \\[link\\]\n\n**[▶ Play video](${mp4})**`);
+  assert.equal(card.description, `Ready to build what’s next? Push aerospace and defense forward at Raytheon. @​everyone [example.com](<https://example.com/>)\n\n**[▶ Play video](${mp4})**`);
   assert.deepEqual(card.image, { url: poster });
   assert.equal(card.footer?.text, 'LinkedIn · 1.6K reactions · 12 comments');
   assert.equal(card.timestamp, '2026-09-02T01:06:56.860Z');
@@ -188,7 +188,7 @@ test('image posts need no upload; pages without matching post JSON-LD keep the g
   assert.equal(card.footer?.text, 'www.linkedin.com · Article metadata');
 });
 
-test('a LinkedIn video becomes one block: author, linked title and text, the video, then counts and time', () => {
+test('a LinkedIn video becomes one block: linked author, title and text, the video, then counts and time', () => {
   const video = { name: `linkedin-${activity}.mp4`, url: 'https://dms.licdn.com/v.mp4', data: new Uint8Array([1]) };
   const post = (overrides: Partial<PreparedArticle['embeds'][number]> = {}, files = [video]): PreparedArticle => ({ source: 'https://lnkd.in/p/x',
     embeds: [{ url: permalink, title: 'Turn ideas \\*into\\* hardware', description: 'Ready to build?', color: 0x0a66c2,
@@ -196,18 +196,17 @@ test('a LinkedIn video becomes one block: author, linked title and text, the vid
       footer: { text: 'LinkedIn · 12 reactions' }, timestamp: '2026-11-10T12:00:00.000Z', ...overrides }], files });
   const components = articleVideoComponents([post()], 'Shared by <@1>')!;
   assert.deepEqual(components[0], { type: ComponentType.TextDisplay, content: 'Shared by <@1>' });
-  const block = components[1] as { type: number; accent_color: number; components: { type: number; content?: string;
-    components?: { content: string }[]; accessory?: { media: { url: string } }; items?: { media: { url: string } }[] }[] };
+  const block = components[1] as { type: number; accent_color: number;
+    components: { type: number; content?: string; components?: { content: string }[]; accessory?: { media: { url: string } }; items?: { media: { url: string } }[] }[] };
   assert.equal(block.type, ComponentType.Container);
   assert.equal(block.accent_color, 0x0a66c2);
   const [section, gallery, footer] = block.components;
   assert.equal(section.type, ComponentType.Section);
   assert.equal(section.accessory!.media.url, 'https://media.licdn.com/a.jpg');
   // Author names are plain in embeds; here they render, so markdown and mentions are made inert.
-  assert.equal(section.components![0].content,
-    `-# R\\*T\\*X @​everyone [Profile](<https://www.linkedin.com/company/rtx>)\n### Turn ideas \\*into\\* hardware [Post](<${permalink}>)\nReady to build?`);
+  assert.equal(section.components![0].content, `**R\\*T\\*X @\u200beveryone** [Post](<${permalink}>)\n### Turn ideas \\*into\\* hardware\nReady to build?`);
   assert.deepEqual(gallery.items!.map(item => item.media.url), [`attachment://${video.name}`]);
-  assert.equal(footer.content, '-# LinkedIn · 12 reactions · <t:1794312000:f>');
+  assert.equal(footer.content, '-# LinkedIn · 12 reactions · <t:1794312000:d>');
 
   // Anything but exactly one card and one uploaded video keeps the embed card.
   assert.equal(articleVideoComponents([post({}, [])], ''), null);
@@ -215,8 +214,6 @@ test('a LinkedIn video becomes one block: author, linked title and text, the vid
   assert.equal(articleVideoComponents([post({}, [{ ...video, name: 'linkedin-1.jpg' }])], ''), null);
   assert.equal(articleVideoComponents([post(), { ...post({ url: `${permalink}?x` }), files: [] }], ''), null);
   assert.equal(articleVideoComponents([post({ description: 'x'.repeat(3990) })], ''), null);
-  const bare = articleVideoComponents([post({ author: { name: 'RTX' } })], '')![0] as typeof block;
-  assert.equal(bare.components[0].type, ComponentType.TextDisplay);
 
   // The published block must show this video: as requested, or at its Discord CDN address.
   const shown = (url: string) => messageHasArticleVideo([{ toJSON: () => ({ type: ComponentType.Container,

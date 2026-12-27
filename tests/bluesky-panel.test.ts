@@ -68,10 +68,10 @@ test('a lone visible Bluesky post offers a block; other messages keep the native
   assert.deepEqual(calls, [], 'several links, a hidden link, a profile or a disabled platform send no lookup');
 });
 
-test('the block shows the display name, the @handle linked to the profile, the text, the quote and every image', () => {
+test('the block shows the display name, the @handle, the post link, the text, the quote and every image', () => {
   const block = blueskyPanelComponents({ post: POST, media: POST.images, source: FIXED }, '> **Shared by <@1>**')!;
   assert.equal(block.length, 2);
-  assert.deepEqual(texts(block), ['> **Shared by <@1>**', `**Linky \\*Test\\*** @${HANDLE.replace('-', '\\-')} [Profile](<https://bsky.app/profile/${HANDLE}>)\nHello from Bluesky`]);
+  assert.deepEqual(texts(block), ['> **Shared by <@1>**', `**Linky \\*Test\\*** @${HANDLE.replace('-', '\\-')} [Post](<${SOURCE}>)\nHello from Bluesky`]);
   const container = block[1] as Component;
   assert.equal(container.type, ComponentType.Container);
   assert.equal(container.accent_color, 0x1185fe);
@@ -87,7 +87,7 @@ test('the block shows the display name, the @handle linked to the profile, the t
   const { avatar: _avatar, ...plainAuthor } = POST.author;
   const noAvatar = blueskyPanelComponents({ post: { ...POST, author: plainAuthor }, media: POST.images, source: FIXED }, '')!;
   assert.equal((noAvatar[0] as Component).components![0].type, ComponentType.TextDisplay, 'no avatar section without an avatar');
-  assert.equal(texts(noAvatar)[0], `**Linky \\*Test\\*** @${HANDLE.replace('-', '\\-')} [Profile](<https://bsky.app/profile/${HANDLE}>)\nHello from Bluesky`);
+  assert.equal(texts(noAvatar)[0], `**Linky \\*Test\\*** @${HANDLE.replace('-', '\\-')} [Post](<${SOURCE}>)\nHello from Bluesky`);
   assert.equal(((quoted[0] as Component).components!.at(-1)!.items![0]).description, 'Photo from the post.');
   assert.equal(blueskyPanelComponents({ post: { ...POST, text: 'a'.repeat(4000) }, media: POST.images, source: FIXED }, ''), null,
     'text over 4000 characters keeps the card');
@@ -174,7 +174,7 @@ test('automatic repost of a Bluesky image post sends one confirmed block and kee
   assert.equal(sent.content, undefined);
   assert.equal(sent.embeds, undefined);
   assert.deepEqual(texts(published(sent)), ['Look',
-    `**Linky \\*Test\\*** @${HANDLE.replace('-', '\\-')} [Profile](<https://bsky.app/profile/${HANDLE}>)\nHello from Bluesky`], 'the post text appears once');
+    `**Linky \\*Test\\*** @${HANDLE.replace('-', '\\-')} [Post](<${SOURCE}>)\nHello from Bluesky`], 'the post text appears once');
   assert.doesNotMatch(JSON.stringify(published(sent)), /bskx|fxbsky/);
   assert.match(JSON.stringify(published(sent)), new RegExp(`"url":"${SOURCE.replaceAll('.', '\\.')}"`), 'Original post button');
   assert.match(JSON.stringify(f.edits.at(-1)), /linky:remove/);
@@ -219,7 +219,7 @@ test('an unconfirmed automatic Bluesky block is replaced by the native bskx.app 
     'the block is deleted before the card is sent; the two never coexist');
   const [block, card] = f.sends;
   assert.equal(card.flags, undefined);
-  assert.equal(card.content, `> **Shared by <@${SHARER}>**\n> Look\n${FIXED}`);
+  assert.equal(card.content, `Look ${FIXED}`);
   assert.notEqual(card.nonce, block.nonce);
   assert.equal(card.enforceNonce, true);
   assert.deepEqual(checked, ['123456789012345681'], 'the card itself is verified');
@@ -235,9 +235,7 @@ test('in Reply mode an unconfirmed Bluesky block is replaced by a native reply c
   assert.deepEqual(f.events.slice(0, 4), ['send block', 'unconfirmed', 'delete block', 'send card']);
   assert(!f.events.includes('delete original'));
   assert.equal(f.sends[1].reply?.messageReference, '123456789012345679');
-  assert.equal(f.sends[1].content, `> **Shared by <@${SHARER}>**
-> Look
-${FIXED}`, 'the native card, not a Retry notice');
+  assert.equal(f.sends[1].content, `Look ${FIXED}`, 'the native card, not a Retry notice');
   assert.equal(f.sends.length, 2);
 });
 

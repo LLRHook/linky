@@ -1,10 +1,9 @@
 import { findPixivLinks, parsePixivUrl } from './Pixiv';
-import { boundedEscapedText } from './BoundedText';
-import { AttachmentBuilder, ComponentType, type APIEmbed, type APIMessageTopLevelComponent } from 'discord.js';
+import { AttachmentBuilder, type APIEmbed, type APIMessageTopLevelComponent } from 'discord.js';
 import { findArticleLinks, formatArticlePreview, parseArticleUrl, type ArticleLookup } from './ArticlePreview';
 import type { RewritePlatform } from './LinkConfiguration';
 import { mapLinks, visibleLink } from './LinkTokens';
-import { escapeAuthorText } from './MaskedLink';
+import { cardBlocks } from './PostBlock';
 import type { TopComment } from './TopComment';
 import type { TruthSocialFile } from './TruthSocial';
 import { messageHasUploadedMedia } from './UploadedMedia';
@@ -114,29 +113,10 @@ export async function prepareArticlePosts(sources: readonly string[], lookup?: A
   return articleEmbeds(prepared).length ? prepared : null;
 }
 
-/** Markdown-inert text for a component's text display; author names are plain in embeds but rendered here. */
-function inert(value: string, limit: number): string {
-  const clean = value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f]/g, ' ').replace(/\s+/g, ' ').trim();
-  const escaped = escapeAuthorText(clean);
-  if (!escaped.includes('`')) return boundedEscapedText(escaped, limit, true, 1);
-  if (escaped.length <= limit) return escaped;
-  // Re-render the bounded source so truncation cannot leave an open code span.
-  let prefix = '';
-  for (const point of clean) {
-    if (escapeAuthorText(prefix + point).length > limit - 1) break;
-    prefix += point;
-  }
-  return escapeAuthorText(prefix.trimEnd()) + '…';
-}
-
-// Discord's limit for all text displays in one Components V2 message.
-const MAX_COMPONENT_TEXT = 4000;
-
 /**
- * One article card with its uploaded video, as a single Components V2 block: the shared-by line, then a container
- * holding the card's author, title and text, the playable video, and its counts and time. Null when the set is not
- * exactly one card with one uploaded video and its optional avatar, or the text would not fit; the embed card and
- * attachment are used then.
+ * One article card with its uploaded video, as the same Components V2 block every other card gets, with the playable
+ * video where the picture goes. Null when the set is not exactly one card with one uploaded video and at most its
+ * avatar, or the text would not fit; the embed card and attachment are used then.
  */
 export function articleVideoComponents(posts: readonly PreparedArticle[], content: string,
   controls: APIMessageTopLevelComponent[] = []): APIMessageTopLevelComponent[] | null {
@@ -144,27 +124,17 @@ export function articleVideoComponents(posts: readonly PreparedArticle[], conten
   const videos = files.filter(file => isArticleVideo(file.name));
   if (cards.length !== 1 || videos.length !== 1) return null;
   const card = cards[0];
-  // Auxiliary uploads must be used by the card's thumbnail, never left loose beside the block.
+  // Any other upload must be the card's avatar, never left loose beside the block.
   if (files.some(file => file !== videos[0] && card.author?.icon_url !== `attachment://${file.name}`)) return null;
-  if (!card.url || !card.title || card.image || !card.footer?.text) return null;
-  const author = card.author?.name ? inert(card.author.name, 200) : '';
-  const byline = author ? `-# ${card.author!.url ? `${author} [Profile](<${card.author!.url}>)` : author}\n` : '';
-  const heading = `${byline}### ${card.title.replace(/\s+/g, ' ').trim()} [Post](<${card.url}>)${card.description ? `\n${card.description}` : ''}`;
-  const time = card.timestamp && Number.isFinite(Date.parse(card.timestamp)) ? ` · <t:${Math.floor(Date.parse(card.timestamp) / 1000)}:f>` : '';
-  const footer = `-# ${card.footer.text}${time}`;
-  if (content.length + heading.length + footer.length > MAX_COMPONENT_TEXT) return null;
-  const text = { type: ComponentType.TextDisplay as const, content: heading };
-  return [
-    // Discord rejects an empty text component.
-    ...(content ? [{ type: ComponentType.TextDisplay as const, content }] : []),
-    { type: ComponentType.Container, ...(card.color !== undefined ? { accent_color: card.color } : {}), components: [
-      card.author?.icon_url ? { type: ComponentType.Section, components: [text],
-        accessory: { type: ComponentType.Thumbnail, media: { url: card.author.icon_url } } } : text,
-      { type: ComponentType.MediaGallery, items: [{ media: { url: `attachment://${videos[0].name}` }, description: 'Video from the linked post.' }] },
-      { type: ComponentType.TextDisplay, content: footer },
-    ] },
-    ...controls,
-  ];
+  if (!card.title || card.image || !card.footer?.text) return null;
+  const block = cardBlocks(cards, content, `attachment://${videos[0].name}`);
+  return block && [...block, ...controls];
+}
+
+/** The uploads a block shows. */
+export function blockAttachments(posts: readonly PreparedArticle[], block: readonly APIMessageTopLevelComponent[]): AttachmentBuilder[] {
+  const shown = JSON.stringify(block);
+  return articleAttachments(posts).filter(file => shown.includes(JSON.stringify(`attachment://${file.name}`)));
 }
 
 /** The published block shows the uploaded video, at its Discord CDN address or as the requested attachment. */

@@ -1,5 +1,5 @@
 import type { APIEmbed } from 'discord.js';
-import { boundedEscapedText, boundedPlainText } from './BoundedText';
+import { plainLine, postText } from './PostText';
 
 /** Operator-managed instance and media origins; never discover hosts from a status. */
 const INSTANCES: Readonly<Record<string, string>> = Object.freeze({
@@ -82,22 +82,6 @@ export function parseMastodonStatus(value: unknown, link: MastodonLink): Mastodo
     ...(publishedAt ? { publishedAt } : {}) };
 }
 
-/** No mentions, Markdown or injected links survive into authored text. */
-function literal(value: string, limit: number): string {
-  const clean = value.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f]/g, ' ')
-    .replace(/(?:https?:\/\/|www\.|\bdiscord\.gg\/|\bdiscord(?:app)?\.com\/invite\/)\S+/gi, '[link]')
-    .replace(/[ \t]+/g, ' ').trim();
-  return boundedEscapedText(clean.replace(/[\\`*_{}\[\]()<>~|#+\-]/g, '\\$&').replace(/@/g, '@\u200b'), limit, true);
-}
-
-/** Embed author names do not render Markdown; remove controls/links/mentions without stray backslashes. */
-function authorName(value: string, limit: number): string {
-  const clean = value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f]/g, ' ')
-    .replace(/(?:https?:\/\/|www\.|\bdiscord\.gg\/|\bdiscord(?:app)?\.com\/invite\/)\S+/gi, '[link]')
-    .replace(/\s+/g, ' ').trim().replace(/@/g, '@\u200b');
-  return boundedPlainText(clean, limit);
-}
-
 /** One confirmable card; additional approved images remain on the original post. */
 export function formatMastodonPost(post: MastodonPost): APIEmbed[] {
   const link = parseMastodonUrl(post?.url ?? '');
@@ -109,9 +93,9 @@ export function formatMastodonPost(post: MastodonPost): APIEmbed[] {
   const footer = [`Mastodon · ${link.host}`, `${compact.format(count(counts?.replies))} replies`,
     `${compact.format(count(counts?.reposts))} boosts`, `${compact.format(count(counts?.likes))} favourites`,
     post.imageCount > 1 ? `First of ${post.imageCount} images` : ''].filter(Boolean).join(' · ');
-  const name = authorName(post.author.name, 160);
-  return [{ title: 'Mastodon post', url: post.url, author: { name: `${name} (@\u200b${post.author.handle}@\u200b${link.host})`,
+  const name = plainLine(post.author.name, 160).replace(/@/g, '@\u200b');
+  return [{ title: 'Mastodon post', url: post.url, color: 0x6364ff, author: { name: `${name} (@\u200b${post.author.handle}@\u200b${link.host})`,
     url: `https://${link.host}/@${post.author.handle}` }, footer: { text: footer },
-    ...(post.text ? { description: literal(post.text, 4096) } : {}), ...(post.image ? { image: { url: post.image } } : {}),
+    ...(post.text ? { description: postText(post.text, 4096) } : {}), ...(post.image ? { image: { url: post.image } } : {}),
     ...(post.publishedAt && Number.isFinite(Date.parse(post.publishedAt)) ? { timestamp: new Date(post.publishedAt).toISOString() } : {}) }];
 }

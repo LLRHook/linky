@@ -26,6 +26,10 @@ test('an icon-only copy button sits right of Original post and leaves room for R
   for (const remove of [true, false]) assert.ok(!row(repostControls(posts(4).join(' '), { remove })).includes('🔗'), 'four links fill the row');
   assert.ok(!row(repostControls(posts(3).join(' '), { retry: true })).includes('🔗'));
   assert.deepEqual(row(repostControls('no link here')), ['Remove']);
+  const rows = repostControls(posts(4).join(' '), { sharer });
+  assert.deepEqual(rows.map(value => row([value])), [['Original post', 'Original post 2', 'Original post 3', 'Original post 4', 'Remove'], ['Shared by Ada']],
+    'a full row never drops the credit');
+  assert.deepEqual(row(repostControls('', { sharer: { id: sharer.id } })), ['Remove', 'Shared']);
 });
 
 test('the copy button answers the clicker privately with only the links of the message', async () => {

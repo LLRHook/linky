@@ -41,7 +41,7 @@ import { createArticleLookup } from '../src/services/ArticlePreview';
 import { myAnimeListHtml, myAnimeListImage, myAnimeListTitle, myAnimeListUrl } from './fixtures/myanimelist';
 import { kitpPdf, pdfResponse, pdfTitle, pdfUrl } from './fixtures/pdf';
 import { bingNewsFeed, telegraphBlocked, telegraphHeadline, telegraphThumbnail, telegraphUrl, telegraphUrlTitle } from './fixtures/telegraph';
-import { botMessage, createForbidden, diagnosticsStub, reached, repostSource, sendableChannel } from './support/discord';
+import { loadedComponents, botMessage, createForbidden, diagnosticsStub, reached, repostSource, sendableChannel } from './support/discord';
 
 // The repost handler logs and swallows callback errors, so a throwing assertion inside a
 // callback cannot fail a test. Forbidden callbacks are recorded and checked after each test.
@@ -56,76 +56,32 @@ const PARENT_AUTHOR_ID = '666666666666666666';
 const PARENT_MESSAGE_ID = '555555555555555555';
 const OTHER_MENTION_ID = '444444444444444444';
 const LINKY_ID = '1491240385031311470';
-const QUOTED_CREDIT = `> **Shared by <@${AUTHOR_ID}>**`;
 const YOUTUBE_ID = 'dQw4w9WgXcQ';
 const YOUTUBE_STATS: YouTubeStatistics = { viewCount: '12', likeCount: '0', commentCount: '3',
   topComment: { author: 'Viewer', text: 'A useful video.' } };
 
-test('quoted layout places plain leading context above a native URL', () => {
-  const body = "Discord's May patch notes. https://x.com/discord/status/1";
-  assert.equal(formatLinkRepost(rewriteSocialLinks(body), AUTHOR_ID),
-    `${QUOTED_CREDIT}\n> Discord's May patch notes.\nhttps://fixupx.com/discord/status/1`);
-  assert.equal(formatLinkRepost('https://fixupx.com/discord/status/1', AUTHOR_ID),
-    `${QUOTED_CREDIT}\nhttps://fixupx.com/discord/status/1`);
-  assert.equal(formatLinkRepost('Only context, with no URL.', AUTHOR_ID),
-    `${QUOTED_CREDIT}\nOnly context, with no URL.`);
-});
-
-test('quoted layout preserves multiline context and all text after the first URL', () => {
-  const body = 'First line\nSecond line\nhttps://x.com/a/status/1\nAfter the first link. https://x.com/b/status/1  \n';
-  assert.equal(formatLinkRepost(rewriteSocialLinks(body), AUTHOR_ID),
-    `${QUOTED_CREDIT}\n> First line\n> Second line\nhttps://fixupx.com/a/status/1\nAfter the first link. https://fixupx.com/b/status/1  \n`);
-  assert.equal(formatLinkRepost(rewriteSocialLinks('Compare https://x.com/a/status/1 with https://x.com/b/status/1 then decide.'), AUTHOR_ID),
-    `${QUOTED_CREDIT}\n> Compare\nhttps://fixupx.com/a/status/1 with https://fixupx.com/b/status/1 then decide.`);
-});
-
-test('quoted layout preserves an unrelated first URL and nested URLs in its query', () => {
-  const body = 'Read http://example.test/?next=(https://x.com/a/status/1) then https://x.com/b/status/1';
-  assert.equal(formatLinkRepost(rewriteSocialLinks(body), AUTHOR_ID),
-    `${QUOTED_CREDIT}\n> Read\nhttp://example.test/?next=(https://x.com/a/status/1) then https://fixupx.com/b/status/1`);
-});
-
-test('quoted layout leaves existing Markdown and link wrappers intact beneath the credit', () => {
-  for (const body of [
-    '**Bold context** https://x.com/a/status/1', '_Emphasis_ https://x.com/a/status/1',
-    '[Read this](https://x.com/a/status/1) and then https://x.com/b/status/1',
-    'Code sample:\n```text\nhttps://x.com/a/status/1\n```\nAfter the fence.',
-    '`https://x.com/a/status/1`', '> Existing quotation\nhttps://x.com/a/status/1',
-    '> https://x.com/a/status/1', '>>> Existing multiline quotation\nhttps://x.com/a/status/1',
-    '||Spoiler https://x.com/a/status/1||', 'Read <https://x.com/a/status/1>',
-    '- List item\nhttps://x.com/a/status/1', '1. Ordered item\nhttps://x.com/a/status/1',
-    '# Heading\nhttps://x.com/a/status/1', 'Escaped \\*asterisk https://x.com/a/status/1',
-  ]) {
-    const rewritten = rewriteSocialLinks(body);
-    assert.equal(formatLinkRepost(rewritten, AUTHOR_ID), `${QUOTED_CREDIT}\n${rewritten}`, body);
+test('a repost keeps the sharer’s own message, whatever its layout, and adds no credit line', () => {
+  for (const body of ["Discord's May patch notes. https://x.com/discord/status/1", 'Only context, with no URL.',
+    'First line\nSecond line\nhttps://x.com/a/status/1\nAfter the first link. https://x.com/b/status/1  \n',
+    '**Bold context** https://x.com/a/status/1', '[Read this](https://x.com/a/status/1) and then https://x.com/b/status/1',
+    '> Existing quotation\nhttps://x.com/a/status/1', '  Indented  https://x.com/a/status/1', '\nhttps://x.com/a/status/1']) {
+    assert.equal(formatLinkRepost(rewriteSocialLinks(body)), rewriteSocialLinks(body));
   }
 });
 
-test('quoted layout preserves complex whitespace without trimming or reordering', () => {
-  for (const body of [
-    '  Indented context https://x.com/a/status/1', 'Context  https://x.com/a/status/1',
-    'Context\n\nhttps://x.com/a/status/1', 'Context \nhttps://x.com/a/status/1',
-    'Context\t https://x.com/a/status/1', 'Context\r\nhttps://x.com/a/status/1',
-    'Context\u00a0https://x.com/a/status/1', '\nhttps://x.com/a/status/1',
-  ]) {
-    const rewritten = rewriteSocialLinks(body);
-    assert.equal(formatLinkRepost(rewritten, AUTHOR_ID), `${QUOTED_CREDIT}\n${rewritten}`, body);
-  }
-});
-
-test('reply attribution places a small literal excerpt under the sharer and referenced author', () => {
+test('a reply names who is answered and quotes a small literal excerpt above the message', () => {
   const body = 'Context https://fixupx.com/user/status/1';
-  assert.equal(formatLinkRepost(body, AUTHOR_ID, { authorId: PARENT_AUTHOR_ID, excerpt: '**hello**' }),
-    `${QUOTED_CREDIT} (reply to <@${PARENT_AUTHOR_ID}>)\n-# *\\*\\*hello\\*\\**\n> Context\nhttps://fixupx.com/user/status/1`);
-  assert.equal(formatLinkRepost(body, AUTHOR_ID, { excerpt: 'Original message unavailable.' }),
-    `${QUOTED_CREDIT} (reply)\n-# *Original message unavailable.*\n> Context\nhttps://fixupx.com/user/status/1`);
-  assert.equal(formatLinkRepost(body, AUTHOR_ID, undefined), formatLinkRepost(body, AUTHOR_ID));
+  assert.equal(formatLinkRepost(body, { authorId: PARENT_AUTHOR_ID, excerpt: '**hello**' }),
+    `> **Reply to <@${PARENT_AUTHOR_ID}>**\n-# *\\*\\*hello\\*\\**\n${body}`);
+  assert.equal(formatLinkRepost(body, { excerpt: 'Original message unavailable.' }),
+    `> **Reply**\n-# *Original message unavailable.*\n${body}`);
+  assert.equal(formatLinkRepost('', { excerpt: 'Words' }), '> **Reply**\n-# *Words*', 'no empty line without words of their own');
 });
 
 test('decoding punctuation in a reply excerpt cannot recreate a URL or expose its path', () => {
   const body = 'https://fixupx.com/user/status/2';
   for (const excerpt of [String.raw`https\://fixupx.com/user/status/1`, String.raw`www\.example.com/private-token`]) {
-    const formatted = formatLinkRepost(body, AUTHOR_ID, { excerpt });
+    const formatted = formatLinkRepost(body, { excerpt });
     assert.equal(formatted.split('\n')[1], '-# *[link]*');
     assert(!formatted.includes('private-token'));
     assert(!formatted.includes('https://fixupx.com/user/status/1'));
@@ -135,11 +91,11 @@ test('decoding punctuation in a reply excerpt cannot recreate a URL or expose it
 
 test('reply excerpts cap visible characters before Markdown escaping without splitting emoji', () => {
   const body = 'https://fixupx.com/user/status/1';
-  const escaped = formatLinkRepost(body, AUTHOR_ID, { excerpt: '*word* '.repeat(22) + 'finish' }).split('\n')[1];
+  const escaped = formatLinkRepost(body, { excerpt: '*word* '.repeat(22) + 'finish' }).split('\n')[1];
   assert.equal(escaped, `-# *${'\\*word\\* '.repeat(22)}finish*`);
-  const repeatedMarkers = formatLinkRepost(body, AUTHOR_ID, { excerpt: '*'.repeat(160) }).split('\n')[1];
+  const repeatedMarkers = formatLinkRepost(body, { excerpt: '*'.repeat(160) }).split('\n')[1];
   assert.equal(repeatedMarkers, `-# *${'\\*'.repeat(160)}*`);
-  const shortened = formatLinkRepost(body, AUTHOR_ID, { excerpt: '😀'.repeat(161) }).split('\n')[1];
+  const shortened = formatLinkRepost(body, { excerpt: '😀'.repeat(161) }).split('\n')[1];
   assert.equal(shortened, `-# *${'😀'.repeat(159)}…*`);
 });
 
@@ -341,7 +297,7 @@ function fixture(translateTweet?: (statusId: string) => Promise<TweetTranslation
     id: '123456789012345679', channelId: CHANNEL_ID, guildId: '987654321098765432',
     content: 'Look https://x.com/user/status/1?q=%2F+ok#part @everyone <@&999> <@888>',
     author: { id: '777777777777777777', bot: false, username: 'sharer' },
-    client: { user: { id: LINKY_ID } },
+    client: { user: { id: LINKY_ID }, on() {}, off() {} },
     guild: { members: { me: { id: 'bot-1' } } },
     fetchReference: async () => { referenceLookup.calls++; return referenceLookup.fetch(); },
     channel: sendableChannel({
@@ -645,9 +601,9 @@ test('Instagram shows the caption-free gallery without any caption when X transl
   };
   await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, options)(f.source as unknown as Message);
   assert.deepEqual(requests, [f.source.content]);
-  assert.equal(f.sent[0].content, `${QUOTED_CREDIT}\nhttps://g.oginstagram.com/p/DdFwAIqgncQ/`);
+  assert.equal(f.sent[0].content, `https://g.oginstagram.com/p/DdFwAIqgncQ/`);
   assert.equal(f.sent[0].embeds, undefined);
-  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [AUTHOR_ID], roles: [], repliedUser: false });
+  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [], roles: [], repliedUser: false });
   assert.ok(f.events.includes('delete original'));
 });
 
@@ -657,17 +613,17 @@ test('replacement preserves an explicit source user mention as a notification re
   f.source.mentions.users.set(OTHER_MENTION_ID, { id: OTHER_MENTION_ID });
   await f.run();
   assert(f.sent[0].content!.includes(`<@${OTHER_MENTION_ID}>`));
-  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [AUTHOR_ID, OTHER_MENTION_ID], roles: [], repliedUser: false });
+  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [OTHER_MENTION_ID], roles: [], repliedUser: false });
   assert(f.events.includes('delete original'));
 });
 
-test('Shared by notifies the source author without a self-tag while unresolved mentions stay disabled', async () => {
+test('a repost needs no self-tag from its author while unresolved mentions stay disabled', async () => {
   const f = fixture();
   await f.run();
   assert.deepEqual(f.events, ['send', 'fetch', 'delete original']);
   assert.equal(f.sent[0].content,
-    `${QUOTED_CREDIT}\n> Look\nhttps://fixupx.com/user/status/1#part @everyone <@&999> <@888>`);
-  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [AUTHOR_ID], roles: [], repliedUser: false });
+    `Look https://fixupx.com/user/status/1#part @everyone <@&999> <@888>`);
+  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [], roles: [], repliedUser: false });
   assert.equal(f.sent[0].nonce, f.source.id);
   assert.equal(f.sent[0].enforceNonce, true);
   assert.equal(f.sent[0].reply, undefined);
@@ -684,11 +640,11 @@ test('reply presentation shows the actual referenced text beneath both authors w
     guildId: f.source.guildId, author: { id: PARENT_AUTHOR_ID }, content: 'This is the message I meant.' });
   await f.run();
   assert.deepEqual(f.sent[0].content!.split('\n').slice(0, 2), [
-    `${QUOTED_CREDIT} (reply to <@${PARENT_AUTHOR_ID}>)`, '-# *This is the message I meant.*',
+    `> **Reply to <@${PARENT_AUTHOR_ID}>**`, '-# *This is the message I meant.*',
   ]);
   assert.equal(f.referenceLookup.calls, 1);
   assert(!f.sent[0].content!.includes('discord.com/channels/'));
-  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [AUTHOR_ID], roles: [], repliedUser: false });
+  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [], roles: [], repliedUser: false });
 });
 
 test('reply excerpts collapse whitespace, escape formatting and neutralize links without adding previews', async () => {
@@ -705,7 +661,7 @@ test('reply excerpts collapse whitespace, escape formatting and neutralize links
   assert(!f.sent[0].content!.includes('ParentOnly'));
   assert(!f.sent[0].content!.includes('www.example.com'));
   assert.equal(f.replacement.embeds.length, 1, 'Only the source share produces a preview');
-  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [AUTHOR_ID], roles: [], repliedUser: false });
+  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [], roles: [], repliedUser: false });
 });
 
 test('reply excerpts never expose closed, unclosed or escaped-closing spoiler content', async () => {
@@ -802,7 +758,7 @@ test('a reply to a Linky block quotes the sharer or the post, and names the shar
     await f.run();
     return f.sent[0].content!.split('\n').slice(0, 2);
   };
-  const credit = `> **Shared by <@${PARENT_AUTHOR_ID}>**`, by = `${QUOTED_CREDIT} (reply to <@${PARENT_AUTHOR_ID}>)`;
+  const credit = `> **Shared by <@${PARENT_AUTHOR_ID}>**`, by = `> **Reply to <@${PARENT_AUTHOR_ID}>**`;
   assert.deepEqual(await quote(credit, text(words)), [by, '-# *Hello \\*there\\**']);
   assert.deepEqual(await quote(credit, { type: ComponentType.Section, components: [text(words)] }), [by, '-# *Hello \\*there\\**']);
   assert.deepEqual(await quote(`${credit}\nLook here`, text(words)), [by, '-# *Look here*'], 'the sharer\'s words come first');
@@ -815,8 +771,8 @@ test('a reply to a Linky block quotes the sharer or the post, and names the shar
   assert.deepEqual(await quote('Look here', text(words), LINKY_ID, 0x637dff, button(PARENT_AUTHOR_ID)), [by, '-# *Look here*']);
   const [named] = await quote(`> **Shared by <@${OTHER_MENTION_ID}>**\nhi`, text(words), LINKY_ID, 0x637dff, button(PARENT_AUTHOR_ID));
   assert.equal(named, by, 'words that imitate a credit line do not name someone else');
-  assert.deepEqual(await quote('', text(words), '666666666666666666', 0x637dff, button(PARENT_AUTHOR_ID)), [`${QUOTED_CREDIT} (reply to <@666666666666666666>)`, '-# *Original message unavailable.*'], 'only this bot\'s buttons count');
-  assert.deepEqual(await quote(credit, text(words), '666666666666666666'), [`${QUOTED_CREDIT} (reply to <@666666666666666666>)`, '-# *Original message unavailable.*'],
+  assert.deepEqual(await quote('', text(words), '666666666666666666', 0x637dff, button(PARENT_AUTHOR_ID)), [`> **Reply to <@666666666666666666>**`, '-# *Original message unavailable.*'], 'only this bot\'s buttons count');
+  assert.deepEqual(await quote(credit, text(words), '666666666666666666'), [`> **Reply to <@666666666666666666>**`, '-# *Original message unavailable.*'],
     'another bot\'s copy of the credit is not trusted');
 });
 
@@ -829,7 +785,25 @@ test('a reply to a Linky card names the sharer from its button, not from words t
     components: [{ toJSON: () => ({ type: ComponentType.ActionRow, components: [{ type: ComponentType.Button, style: 2,
       label: 'Shared by Ada', custom_id: `linky:shared-by:${PARENT_AUTHOR_ID}`, disabled: true }] }) }] });
   await f.run();
-  assert.equal(f.sent[0].content!.split('\n')[0], `${QUOTED_CREDIT} (reply to <@${PARENT_AUTHOR_ID}>)`);
+  assert.equal(f.sent[0].content!.split('\n')[0], `> **Reply to <@${PARENT_AUTHOR_ID}>**`);
+});
+
+test('a reply to a Linky reply quotes the words, not the line above them that names who was answered', async () => {
+  const button = [{ toJSON: () => ({ type: ComponentType.ActionRow, components: [{ type: ComponentType.Button, style: 2,
+    label: 'Shared by Ada', custom_id: `linky:shared-by:${PARENT_AUTHOR_ID}`, disabled: true }] }) }];
+  for (const [content, components, expected] of [
+    [`> **Reply to <@${OTHER_MENTION_ID}>**\n-# *Older words.*\nLook https://fixupx.com/a/status/1`, button, '-# *Look [link]*'],
+    ['> **Reply**\n-# *Older words.*\nhttps://fixupx.com/a/status/1', button, '-# *Shared a link.*'],
+    ['> **Reply**\n-# *Not a header.*', [], '-# *> \\*\\*Reply\\*\\* -# \\*Not a header.\\**'],
+  ] as const) {
+    const f = fixture();
+    f.source.type = MessageType.Reply;
+    f.source.reference = { messageId: PARENT_MESSAGE_ID };
+    f.referenceLookup.fetch = async () => ({ id: PARENT_MESSAGE_ID, channelId: CHANNEL_ID, guildId: f.source.guildId,
+      author: { id: LINKY_ID }, content, components: [...components] });
+    await f.run();
+    assert.equal(f.sent[0].content!.split('\n')[1], expected);
+  }
 });
 
 test('a reply quote shows a masked link as its words, never as leftover brackets', async () => {
@@ -894,7 +868,7 @@ test('a nested Linky reply quotes its actual body once and keeps persisted human
       replacementId: PARENT_MESSAGE_ID, authorId: PARENT_AUTHOR_ID, mode: 'replace' };
     await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, { findRepost: () => record })(f.source as unknown as Message);
     assert.deepEqual(f.sent[0].content!.split('\n').slice(0, 2), [
-      `${QUOTED_CREDIT} (reply to <@${PARENT_AUTHOR_ID}>)`, '-# *Actual parent caption. [link]*',
+      `> **Reply to <@${PARENT_AUTHOR_ID}>**`, '-# *Actual parent caption. [link]*',
     ]);
     assert.equal(f.referenceLookup.calls, 1);
     assert(!f.sent[0].content!.includes('Older context'));
@@ -937,7 +911,7 @@ test('known attribution survives failed or mismatched reference fetches without 
     };
     await f.run();
     assert.deepEqual(f.sent[0].content!.split('\n').slice(0, 2), [
-      `${QUOTED_CREDIT} (reply to <@${PARENT_AUTHOR_ID}>)`, '-# *Original message unavailable.*',
+      `> **Reply to <@${PARENT_AUTHOR_ID}>**`, '-# *Original message unavailable.*',
     ]);
     assert(!f.sent[0].content!.includes('Private unrelated text'));
   }
@@ -948,8 +922,8 @@ test('retains reply context in attribution without replying to the original', as
   f.source.type = MessageType.Reply;
   f.source.reference = { messageId: 'parent-1' };
   await f.run();
-  assert.ok(f.sent[0].content?.startsWith(`${QUOTED_CREDIT} (reply)\n-# *Original message unavailable.*`));
-  assert.ok(f.sent[0].content?.includes('\n> Look\nhttps://fixupx.com/'));
+  assert.ok(f.sent[0].content?.startsWith(`> **Reply**\n-# *Original message unavailable.*`));
+  assert.ok(f.sent[0].content?.includes('\nLook https://fixupx.com/'));
   assert.equal(f.sent[0].reply, undefined);
 });
 
@@ -963,9 +937,9 @@ test('reference lookup attributes the parent author instead of the sharer or ano
     guildId: f.source.guildId, author: { id: PARENT_AUTHOR_ID } });
   await f.run();
   assert.equal(f.referenceLookup.calls, 1);
-  assert.equal(f.sent[0].content!.split('\n')[0], `${QUOTED_CREDIT} (reply to <@${PARENT_AUTHOR_ID}>)`);
+  assert.equal(f.sent[0].content!.split('\n')[0], `> **Reply to <@${PARENT_AUTHOR_ID}>**`);
   assert(f.sent[0].content!.includes(`<@${OTHER_MENTION_ID}> Look`));
-  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [AUTHOR_ID, OTHER_MENTION_ID], roles: [], repliedUser: false });
+  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [OTHER_MENTION_ID], roles: [], repliedUser: false });
   assert.equal(f.sent[0].reply, undefined);
   assert(f.events.includes('delete original'));
 });
@@ -980,8 +954,8 @@ test('Discord’s known repliedUser author still fetches the excerpt without usi
     guildId: f.source.guildId, author: { id: PARENT_AUTHOR_ID }, content: 'The actual parent text.' });
   await f.run();
   assert.equal(f.referenceLookup.calls, 1);
-  assert(f.sent[0].content!.startsWith(`${QUOTED_CREDIT} (reply to <@${PARENT_AUTHOR_ID}>)\n-# *The actual parent text.*`));
-  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [AUTHOR_ID], roles: [], repliedUser: false });
+  assert(f.sent[0].content!.startsWith(`> **Reply to <@${PARENT_AUTHOR_ID}>**\n-# *The actual parent text.*`));
+  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [], roles: [], repliedUser: false });
 });
 
 test('replying to a persisted Linky repost credits its original human author instead of Linky', async () => {
@@ -996,10 +970,10 @@ test('replying to a persisted Linky repost credits its original human author ins
     assert.equal(replacementId, PARENT_MESSAGE_ID); return record;
   } };
   await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, options)(f.source as unknown as Message);
-  assert.equal(f.sent[0].content!.split('\n')[0], `${QUOTED_CREDIT} (reply to <@${PARENT_AUTHOR_ID}>)`);
+  assert.equal(f.sent[0].content!.split('\n')[0], `> **Reply to <@${PARENT_AUTHOR_ID}>**`);
   assert.equal(f.sent[0].content!.split('\n')[1], '-# *Original message unavailable.*');
   assert.equal(f.referenceLookup.calls, 1);
-  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [AUTHOR_ID], roles: [], repliedUser: false });
+  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [], roles: [], repliedUser: false });
 });
 
 test('persisted cross-channel ownership retains attribution without copying another channel’s text', async () => {
@@ -1011,7 +985,7 @@ test('persisted cross-channel ownership retains attribution without copying anot
   f.referenceLookup.fetch = forbid('A cross-channel parent must not be fetched for an excerpt');
   await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, { findRepost: () => record })(f.source as unknown as Message);
   assert.equal(f.referenceLookup.calls, 0);
-  assert.equal(f.sent[0].content!.split('\n')[0], `${QUOTED_CREDIT} (reply to <@${PARENT_AUTHOR_ID}>)`);
+  assert.equal(f.sent[0].content!.split('\n')[0], `> **Reply to <@${PARENT_AUTHOR_ID}>**`);
   assert.equal(f.sent[0].content!.split('\n')[1], '-# *Original message unavailable.*');
 });
 
@@ -1029,7 +1003,7 @@ test('mismatched or invalid persisted parent records never replace the known rea
       mode: 'replace',
     };
     await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, { findRepost: () => record })(f.source as unknown as Message);
-    assert(f.sent[0].content!.startsWith(`${QUOTED_CREDIT} (reply to <@${OTHER_MENTION_ID}>)\n-# *`), mismatch);
+    assert(f.sent[0].content!.startsWith(`> **Reply to <@${OTHER_MENTION_ID}>**\n-# *`), mismatch);
     assert.equal(f.referenceLookup.calls, 1);
   }
 });
@@ -1040,7 +1014,7 @@ test('ordinary human replies remain attributed to that human when no ownership r
   f.source.reference = { messageId: PARENT_MESSAGE_ID };
   f.source.mentions.repliedUser = { id: PARENT_AUTHOR_ID };
   await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, { findRepost: () => undefined })(f.source as unknown as Message);
-  assert(f.sent[0].content!.startsWith(`${QUOTED_CREDIT} (reply to <@${PARENT_AUTHOR_ID}>)\n-# *`));
+  assert(f.sent[0].content!.startsWith(`> **Reply to <@${PARENT_AUTHOR_ID}>**\n-# *`));
   assert.equal(f.referenceLookup.calls, 1);
 });
 
@@ -1055,8 +1029,8 @@ test('an older same-bot repost recovers only its anchored original-author header
       content: `> **Shared by <@${PARENT_AUTHOR_ID}>**${suffix}\nhttps://fixupx.com/user/status/1` });
     await f.run();
     assert.equal(f.referenceLookup.calls, 1);
-    assert(f.sent[0].content!.startsWith(`${QUOTED_CREDIT} (reply to <@${PARENT_AUTHOR_ID}>)\n-# *`));
-    assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [AUTHOR_ID], roles: [], repliedUser: false });
+    assert(f.sent[0].content!.startsWith(`> **Reply to <@${PARENT_AUTHOR_ID}>**\n-# *`));
+    assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [], roles: [], repliedUser: false });
   }
 });
 
@@ -1073,7 +1047,7 @@ test('unknown self-bot output and untrusted header positions never invent a repl
     f.referenceLookup.fetch = async () => ({ id: PARENT_MESSAGE_ID, channelId: CHANNEL_ID,
       guildId: f.source.guildId, author: { id: LINKY_ID, bot: true }, content });
     await f.run();
-    assert(f.sent[0].content!.startsWith(`${QUOTED_CREDIT} (reply)\n-# *`), content);
+    assert(f.sent[0].content!.startsWith(`> **Reply**\n-# *`), content);
   }
 });
 
@@ -1087,8 +1061,8 @@ test('a quoted Linky-style header cannot override a human, another bot or a webh
       ...(kind === 'webhook' ? { webhookId: '222222222222222222' } : {}),
       content: `> **Shared by <@${PARENT_AUTHOR_ID}>**\nhttps://fixupx.com/user/status/1` });
     await f.run();
-    assert(f.sent[0].content!.startsWith(kind === 'webhook' ? `${QUOTED_CREDIT} (reply)\n-# *` :
-      `${QUOTED_CREDIT} (reply to <@${OTHER_MENTION_ID}>)\n-# *`), kind);
+    assert(f.sent[0].content!.startsWith(kind === 'webhook' ? `> **Reply**\n-# *` :
+      `> **Reply to <@${OTHER_MENTION_ID}>**\n-# *`), kind);
   }
 });
 
@@ -1103,7 +1077,7 @@ test('legacy header recovery rejects a fetched parent with the wrong identity', 
       guildId: mismatch === 'guild' ? '887654321098765432' : f.source.guildId, author: { id: LINKY_ID, bot: true },
       content: `> **Shared by <@${PARENT_AUTHOR_ID}>**\nhttps://fixupx.com/user/status/1` });
     await f.run();
-    assert(f.sent[0].content!.startsWith(`${QUOTED_CREDIT} (reply)\n-# *`), mismatch);
+    assert(f.sent[0].content!.startsWith(`> **Reply**\n-# *`), mismatch);
   }
 });
 
@@ -1118,9 +1092,9 @@ test('reply mode notifies the sharer while keeping parent attribution quiet', as
   await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
     serverPreferences: () => ({ mode: 'reply' }),
   })(f.source as unknown as Message);
-  assert(f.sent[0].content!.startsWith(`${QUOTED_CREDIT} (reply to <@${PARENT_AUTHOR_ID}>)\n-# *`));
+  assert(f.sent[0].content!.startsWith(`> **Reply to <@${PARENT_AUTHOR_ID}>**\n-# *`));
   assert.deepEqual(f.sent[0].reply, { messageReference: f.source.id, failIfNotExists: true });
-  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [AUTHOR_ID], roles: [], repliedUser: false });
+  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [], roles: [], repliedUser: false });
   assert(!f.events.includes('delete original'));
 });
 
@@ -1132,7 +1106,7 @@ test('deleted or inaccessible references show an unavailable excerpt and continu
     f.referenceLookup.fetch = async () => { throw { code }; };
     await f.run();
     assert.equal(f.referenceLookup.calls, 1);
-    assert(f.sent[0].content!.startsWith(`${QUOTED_CREDIT} (reply)\n-# *`));
+    assert(f.sent[0].content!.startsWith(`> **Reply**\n-# *`));
     assert(f.sent[0].content!.includes('https://fixupx.com/user/status/1'));
     assert(f.events.includes('delete original'));
   }
@@ -1151,7 +1125,7 @@ test('a stalled reference lookup times out after 1500ms and contains a late reje
   assert.equal(f.sent.length, 0);
   t.mock.timers.tick(1);
   await run;
-  assert(f.sent[0].content!.startsWith(`${QUOTED_CREDIT} (reply)\n-# *`));
+  assert(f.sent[0].content!.startsWith(`> **Reply**\n-# *`));
   assert(f.events.includes('delete original'));
   rejectReference(new Error('The timed-out reference request failed later'));
   await new Promise<void>(resolve => { setImmediate(resolve); });
@@ -1165,7 +1139,7 @@ test('a message without a reference never fetches or invents a parent author', a
   f.referenceLookup.fetch = forbid('No parent reference was supplied');
   await f.run();
   assert.equal(f.referenceLookup.calls, 0);
-  assert.equal(f.sent[0].content!.split('\n')[0], QUOTED_CREDIT);
+  assert(f.sent[0].content!.startsWith('Look https://'));
 });
 
 test('cross-channel references without known ownership never copy text or fetch another channel', async () => {
@@ -1175,7 +1149,7 @@ test('cross-channel references without known ownership never copy text or fetch 
   f.referenceLookup.fetch = forbid('The original channel may be private to readers here');
   await f.run();
   assert.equal(f.referenceLookup.calls, 0);
-  assert(f.sent[0].content!.startsWith(`${QUOTED_CREDIT} (reply)\n-# *Original message unavailable.*`));
+  assert(f.sent[0].content!.startsWith(`> **Reply**\n-# *Original message unavailable.*`));
 });
 
 test('mismatched reference messages and invalid author IDs cannot supply attribution', async () => {
@@ -1190,7 +1164,7 @@ test('mismatched reference messages and invalid author IDs cannot supply attribu
       author: { id: mismatch === 'author' ? 'not-a-discord-id' : PARENT_AUTHOR_ID },
     });
     await f.run();
-    assert(f.sent[0].content!.startsWith(`${QUOTED_CREDIT} (reply)\n-# *`), mismatch);
+    assert(f.sent[0].content!.startsWith(`> **Reply**\n-# *`), mismatch);
   }
 });
 
@@ -1202,7 +1176,7 @@ test('a declared cross-guild reference cannot provide a known or fetched parent 
   f.referenceLookup.fetch = forbid('Cross-guild author lookup is not allowed');
   await f.run();
   assert.equal(f.referenceLookup.calls, 0);
-  assert(f.sent[0].content!.startsWith(`${QUOTED_CREDIT} (reply)\n-# *`));
+  assert(f.sent[0].content!.startsWith(`> **Reply**\n-# *`));
 });
 
 for (const refresh of [false, true]) test(`a source edit during reference lookup cancels ${refresh ? 'refresh' : 'initial delivery'} before sending`, async () => {
@@ -1238,7 +1212,7 @@ test('reply mode preserves the original, references it, and never notifies menti
   await handler(f.source as unknown as Message);
   assert.deepEqual(f.events, ['send', 'fetch']);
   assert.deepEqual(f.sent[0].reply, { messageReference: f.source.id, failIfNotExists: true });
-  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [AUTHOR_ID], roles: [], repliedUser: false });
+  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [], roles: [], repliedUser: false });
   assert.match(f.sent[0].content!, /https:\/\/fixupx\.com\/user\/status\/1/);
 });
 
@@ -1300,7 +1274,7 @@ test('server platform choices take effect without overriding operator disables o
     await createLinkRepostHandler(scoped ? CHANNEL_ID : [], f.log, undefined, {
       platforms, serverPreferences: () => preferences,
     })(f.source as unknown as Message);
-    assert.equal(f.sent[0]?.content, expected ? `${QUOTED_CREDIT}\n${expected}` : undefined);
+    assert.equal(f.sent[0]?.content, expected || undefined);
   }
 });
 
@@ -1349,7 +1323,7 @@ for (const mode of ['replace', 'reply'] as const) {
       },
     })(f.source as unknown as Message);
     assert.deepEqual(f.events, ['send', 'stats', 'fetch', ...(mode === 'replace' ? ['delete original'] : [])]);
-    assert.equal(f.sent[0].content, `${QUOTED_CREDIT}\nhttps://www.youtube.com/watch?v=${YOUTUBE_ID}&t=90`);
+    assert.equal(f.sent[0].content, `https://www.youtube.com/watch?v=${YOUTUBE_ID}&t=90`);
     assert.equal(f.sent[0].embeds, undefined);
     assert.deepEqual(cards[0].fields, [
       { name: 'Views', value: '**12**', inline: true },
@@ -1381,7 +1355,7 @@ test('YouTube outage does not prevent Instagram replacement in a mixed message',
     lookupYouTube: async () => new Map(), publishYouTube: forbid('No statistics are available'),
   })(f.source as unknown as Message);
   assert.deepEqual(f.events, ['send', 'fetch', 'delete original']);
-  assert.equal(f.sent[0].content, `${QUOTED_CREDIT}\nhttps://g.oginstagram.com/p/abc/ https://youtu.be/${YOUTUBE_ID}?si=test`);
+  assert.equal(f.sent[0].content, `https://g.oginstagram.com/p/abc/ https://youtu.be/${YOUTUBE_ID}?si=test`);
 });
 
 test('hidden, disabled, inaccessible or unconfigured YouTube links make no API request', async () => {
@@ -1464,7 +1438,7 @@ test('one handler processes two exact channels in different guilds and ignores u
   assert.deepEqual(first.events, ['send', 'fetch', 'delete original']);
   assert.deepEqual(second.events, ['send', 'fetch', 'delete original']);
   assert.deepEqual(unrelated.events, []);
-  assert.ok(second.sent[0].content?.startsWith(`${QUOTED_CREDIT} (reply)\n-# *Original message unavailable.*`));
+  assert.ok(second.sent[0].content?.startsWith(`> **Reply**\n-# *Original message unavailable.*`));
 });
 
 test('both configured channels use the same quoted layout', async () => {
@@ -1477,7 +1451,7 @@ test('both configured channels use the same quoted layout', async () => {
   await handler(first.source as unknown as Message);
   await handler(second.source as unknown as Message);
   assert.equal(first.sent[0].content, second.sent[0].content);
-  assert.ok(first.sent[0].content?.startsWith(`${QUOTED_CREDIT}\n> Look\n`));
+  assert.ok(first.sent[0].content?.startsWith('Look https://'));
   assert.deepEqual(first.sent[0].allowedMentions, second.sent[0].allowedMentions);
 });
 
@@ -1600,16 +1574,16 @@ test('overlapping channel and server scopes produce only one repost', async () =
   assert.deepEqual(f.events, ['send', 'fetch', 'delete original']);
 });
 
-test('the 2000-character limit includes credit and every quote prefix', async () => {
+test('the 2000-character limit counts the whole repost', async () => {
   const url = 'https://fixupx.com/a/status/1';
-  const fixedText = `${QUOTED_CREDIT}\n> First line\n> \n${url}`;
+  const fixedText = `First line\n\n${url}`;
   const padding = 'a'.repeat(2000 - fixedText.length);
   const fitting = fixture();
   fitting.source.content = `First line\n${padding}\nhttps://x.com/a/status/1`;
   await fitting.run();
   assert.deepEqual(fitting.events, ['send', 'fetch', 'delete original']);
   assert.equal(fitting.sent[0].content?.length, 2000);
-  assert.equal(fitting.sent[0].content, `${QUOTED_CREDIT}\n> First line\n> ${padding}\n${url}`);
+  assert.equal(fitting.sent[0].content, `First line\n${padding}\n${url}`);
 
   const oversized = fixture();
   oversized.source.content = `First line\n${padding}a\nhttps://x.com/a/status/1`;
@@ -1619,8 +1593,8 @@ test('the 2000-character limit includes credit and every quote prefix', async ()
 
 test('the escaped reply excerpt is included in the message-size limit', async () => {
   const fixed = 'https://fixupx.com/user/status/1';
-  const attribution = `${QUOTED_CREDIT} (reply to <@${PARENT_AUTHOR_ID}>)\n-# *A \\*literal\\* excerpt.*`;
-  const padding = 'a'.repeat(2000 - `${attribution}\n> \n${fixed}`.length);
+  const attribution = `> **Reply to <@${PARENT_AUTHOR_ID}>**\n-# *A \\*literal\\* excerpt.*`;
+  const padding = 'a'.repeat(2000 - `${attribution}\n\n${fixed}`.length);
   for (const excess of ['', 'a']) {
     const f = fixture();
     f.source.type = MessageType.Reply;
@@ -1629,7 +1603,7 @@ test('the escaped reply excerpt is included in the message-size limit', async ()
     f.referenceLookup.fetch = async () => ({ id: PARENT_MESSAGE_ID, channelId: CHANNEL_ID,
       guildId: f.source.guildId, author: { id: PARENT_AUTHOR_ID }, content: 'A *literal* excerpt.' });
     f.source.content = `${padding}${excess}\nhttps://x.com/user/status/1`;
-    assert(formatLinkRepost(rewriteSocialLinks(f.source.content), AUTHOR_ID).length < 2000,
+    assert(formatLinkRepost(rewriteSocialLinks(f.source.content)).length < 2000,
       'the same message would fit without the reply excerpt');
     await f.run();
     if (!excess) {
@@ -1688,7 +1662,7 @@ test('a message is left alone when only a disabled platform matches', async () =
   await createLinkRepostHandler(CHANNEL_ID, enabled.log, undefined, { platforms: ['instagram'] })(
     enabled.source as unknown as Message);
   assert.deepEqual(enabled.events, ['send', 'fetch', 'delete original']);
-  assert.equal(enabled.sent[0].content, `${QUOTED_CREDIT}\n> Look\nhttps://g.oginstagram.com/p/DAbc123/`);
+  assert.equal(enabled.sent[0].content, `Look https://g.oginstagram.com/p/DAbc123/`);
 });
 
 for (const permission of ['ViewChannel', 'ReadMessageHistory', 'ManageMessages', 'SendMessages', 'EmbedLinks'] as const) {
@@ -1871,11 +1845,11 @@ test('translated cards and video captions notify the sharer while retaining a qu
     f.referenceLookup.fetch = async () => ({ id: PARENT_MESSAGE_ID, channelId: CHANNEL_ID,
       guildId: f.source.guildId, author: { id: PARENT_AUTHOR_ID }, content: 'Please translate this.' });
     await f.run();
-    assert(f.sent[0].content!.startsWith(`${QUOTED_CREDIT} (reply to <@${PARENT_AUTHOR_ID}>)\n-# *`));
+    assert(f.sent[0].content!.startsWith(`> **Reply to <@${PARENT_AUTHOR_ID}>**\n-# *`));
     assert.equal(f.sent[0].content!.split('\n')[1], '-# *Please translate this.*');
     if (hasVideo) assert(f.sent[0].content!.includes(JAPANESE.text));
     else assert.equal((f.sent[0].embeds![0] as APIEmbed).description, JAPANESE.text);
-    assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [AUTHOR_ID], roles: [], repliedUser: false });
+    assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [], roles: [], repliedUser: false });
   }
 });
 
@@ -1889,7 +1863,7 @@ test('text-only translation replaces the native card with English and a small fo
     description: JAPANESE.text, color: 0x637dff, footer: { text: 'Translated from Japanese' },
   }]);
   assert.deepEqual(f.events, ['send', 'fetch', 'delete original']);
-  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [AUTHOR_ID], roles: [], repliedUser: false });
+  assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [], roles: [], repliedUser: false });
 });
 
 test('translated photo cards preserve every photo without repeating the caption', async () => {
@@ -1916,7 +1890,7 @@ test('mixed platforms keep native previews and suppress the untranslated text-on
   f.source.content = '**Read https://x.com/u/status/123?s=20#part?detail** https://www.instagram.com/p/abc/?igsh=1. https://vm.tiktok.com/ZN8eQCMCd/?share=1';
   await f.run();
   assert.deepEqual(calls, ['123']);
-  assert.equal(f.sent[0].content, `${QUOTED_CREDIT}\n**Read <https://fixupx.com/u/status/123#part?detail>** https://g.oginstagram.com/p/abc/. https://tnktok.com/ZN8eQCMCd/\n\n${JAPANESE.text}\n-# Translated from Japanese`);
+  assert.equal(f.sent[0].content, `**Read <https://fixupx.com/u/status/123#part?detail>** https://g.oginstagram.com/p/abc/. https://tnktok.com/ZN8eQCMCd/\n\n${JAPANESE.text}\n-# Translated from Japanese`);
   assert.equal(f.sent[0].embeds, undefined);
 });
 
@@ -2072,7 +2046,7 @@ test('keeps the original when source context and every quoted video cannot fit t
   const f = fixture(async () => ({ ...JAPANESE, hasMedia: true, hasVideo: true,
     quote: { ...JAPANESE, url: 'https://x.com/quoted/status/2', hasMedia: true, hasVideo: true },
   }));
-  const original = 'a'.repeat(1900) + ' https://x.com/user/status/1';
+  const original = 'a'.repeat(1940) + ' https://x.com/user/status/1';
   f.source.content = original;
   await f.run();
   assert.deepEqual(f.events, []);
@@ -2170,7 +2144,7 @@ test('articles replace only after the complete authored card is echoed and prese
   assert.equal(f.sent[0].embeds?.length, 1);
   assert.equal(f.replacement.embeds[0].toJSON().author?.name, 'Publisher: Example publisher');
   assert.equal(f.replacement.embeds[0].toJSON().url, ARTICLE_URL);
-  assert.deepEqual(f.sent[0].allowedMentions?.users, [AUTHOR_ID]);
+  assert.deepEqual(f.sent[0].allowedMentions?.users, []);
   assert(f.events.includes('delete original'));
 });
 
@@ -2184,7 +2158,8 @@ test('a lone card names the sharer right of Remove, and a reply or a second link
       f.referenceLookup.fetch = async () => ({ id: PARENT_MESSAGE_ID, channelId: CHANNEL_ID, guildId: f.source.guildId,
         author: { id: PARENT_AUTHOR_ID }, content: 'Earlier message' });
     }
-    Object.assign(f.replacement, { edit: async (payload: { components?: unknown[] }) => { edits.push(payload); return f.replacement; } });
+    Object.assign(f.replacement, { edit: async (payload: { components?: unknown[] }) => { edits.push(payload);
+      return { ...f.replacement, components: loadedComponents(payload.components) }; } });
     await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, { platforms: ['articles'], lookupArticle: articleLookup,
       rememberRepost: async () => true })(f.source as unknown as Message);
     assert.equal(f.sent.length, 1);
@@ -2198,8 +2173,8 @@ test('a lone card names the sharer right of Remove, and a reply or a second link
   assert.equal(row.at(-1)?.disabled, true);
 
   const reply = await run(ARTICLE_URL, true);
-  assert(reply.sent.content!.startsWith(`${QUOTED_CREDIT} (reply to <@${PARENT_AUTHOR_ID}>)`));
-  assert.equal(sharerButton(reply.final), undefined);
+  assert(reply.sent.content!.startsWith(`> **Reply to <@${PARENT_AUTHOR_ID}>**`));
+  assert.equal(sharerButton(reply.final)?.custom_id, `linky:shared-by:${AUTHOR_ID}`, 'a reply credits the sharer in the same place');
 
   const second = await run(`${ARTICLE_URL} from <https://example.com/list>`);
   assert.equal(second.sent.content, `<${ARTICLE_URL}> from <https://example.com/list>`);
@@ -2479,7 +2454,8 @@ test('a LinkedIn video publishes as one block: the post card with its video insi
   assert.equal(block.type, ComponentType.Container);
   assert.equal((block as { accent_color?: number }).accent_color, 0x0a66c2);
   const inner = JSON.stringify(block.components);
-  assert(inner.includes('### LinkedIn video [Post](<https://www.linkedin.com/posts/rtx_'));
+  assert.match(inner, /^\[\{"type":10,"content":"\*\*[^"]+\*\* \[Post\]\(<https:\/\/www\.linkedin\.com\/posts\/rtx_/);
+  assert.doesNotMatch(inner, /LinkedIn video/);
   assert.match(inner, /Ready to build/);
   // The video sits inside the block, below the text and above the footer.
   const kinds = (block.components as { type: number }[]).map(component => component.type);
@@ -2584,10 +2560,10 @@ test('article replies remove stale cards when revocation races the final control
       if (reason === 'delete') f.source.fetch = async () => { throw { code: 10008 }; };
       if (reason === 'shutdown') controller.abort();
     };
-    Object.assign(f.replacement, { edit: async () => {
+    Object.assign(f.replacement, { edit: async (payload: { components?: unknown[] }) => {
       f.events.push('edit controls');
       revoke();
-      return f.replacement;
+      return { ...f.replacement, components: loadedComponents(payload.components) };
     } });
     await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
       platforms: ['articles'], lookupArticle: articleLookup, signal: controller.signal,

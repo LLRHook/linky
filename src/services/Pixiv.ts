@@ -2,7 +2,7 @@ import { resolve4 } from 'node:dns/promises';
 import type { RequestOptions } from 'node:https';
 import type { APIEmbed } from 'discord.js';
 import type { ArticleLookup, ArticlePreview } from './ArticlePreview';
-import { boundedEscapedText, boundedPlainText } from './BoundedText';
+import { lineText, plainLine, postText } from './PostText';
 import { mapLinks, strictHttpsUrl, visibleLink } from './LinkTokens';
 import { cancelRegionalResponse, connectHttps, isPublicIpv4, regionalAbortable } from './RegionalHttp';
 
@@ -72,15 +72,12 @@ export function parsePixivPost(metadata: unknown, pages: unknown, link: PixivLin
     images: (images as string[]).slice(0, PIXIV_GALLERY_LIMIT), available: images.length, ai: body.aiType === 2 };
 }
 
-function plain(value: string, limit: number): string {
+/** Pixiv captions carry HTML; only their words are kept. */
+function words(value: string): string {
   const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
-  return boundedPlainText(value.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]{0,2000}>/g, ' ')
-    .replace(/&(amp|lt|gt|quot|apos|nbsp);/gi, (_, name: string) => entities[name.toLowerCase()])
-    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f]/g, ' ')
-    .replace(/(?:https?:\/\/|www\.|\bdiscord\.gg\/)\S+/gi, '[link]').replace(/\s+/g, ' ').trim().replace(/@/g, '@\u200b'), limit);
+  return value.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]{0,2000}>/g, ' ')
+    .replace(/&(amp|lt|gt|quot|apos|nbsp);/gi, (_, name: string) => entities[name.toLowerCase()]).replace(/\s+/g, ' ');
 }
-const literal = (value: string, limit: number) => boundedEscapedText(plain(value, limit)
-  .replace(/[\\`*_{}\[\]()<>~|#+\-]/g, '\\$&'), limit, true);
 
 /** Four rich embeds sharing the canonical URL form Discord's image gallery. */
 export function formatPixivPost(post: PixivPost): APIEmbed[] {
@@ -88,12 +85,12 @@ export function formatPixivPost(post: PixivPost): APIEmbed[] {
       post.images.length > PIXIV_GALLERY_LIMIT || post.images.some(image => !pixivImage(image)) ||
       !Number.isSafeInteger(post.available) || post.available < post.images.length || post.available > 1000 ||
       typeof post.artist !== 'string' || typeof post.title !== 'string' || typeof post.caption !== 'string') return [];
-  const name = plain(post.artist, 200);
+  const name = plainLine(words(post.artist), 200).replace(/@/g, '@\u200b');
   if (!name) return [];
   const partial = post.images.length < post.available;
   return post.images.map((image, index) => ({ url: post.url, image: { url: image }, ...(index === 0 ? {
-    title: literal(post.title, 256) || 'Pixiv artwork', author: { name, url: post.url },
-    ...(post.caption ? { description: literal(post.caption, 2000) } : {}),
+    title: lineText(words(post.title), 256) || 'Pixiv artwork', color: 0x0096fa, author: { name, url: post.url },
+    ...(post.caption ? { description: postText(words(post.caption), 2000) } : {}),
     footer: { text: ['Pixiv', partial ? `Showing ${post.images.length}/${post.available} images` : '', post.ai ? 'AI-generated' : '']
       .filter(Boolean).join(' \u00b7 ') },
   } : {}) }));

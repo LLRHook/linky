@@ -98,7 +98,7 @@ test('automatic original video captures early metadata, binds ownership and keep
   assert.equal(f.sends.length, 1);
   assert.equal(f.sends[0].flags, MessageFlags.IsComponentsV2);
   assert.equal(f.sends[0].content, undefined); assert.equal(f.sends[0].files, undefined);
-  assert.deepEqual(f.sends[0].allowedMentions, { parse: [], users: [f.source.author.id], roles: [], repliedUser: false });
+  assert.deepEqual(f.sends[0].allowedMentions, { parse: [], users: [], roles: [], repliedUser: false });
   assert.equal(f.sends[0].reply, undefined);
   const components = f.replacement.components.map(component => component.toJSON());
   assert(components.some(component => component.type === ComponentType.MediaGallery));
@@ -221,7 +221,7 @@ test('hosted Erome Reply retains its source dependency while Replace preserves t
 
 test('a tagged slow Replace sends its gallery separately from quiet progress and cleans progress up', async t => {
   const f = fixture(), target = '444444444444444444', send = f.source.channel.send;
-  const mentions = { parse: [], users: [f.source.author.id, target], roles: [], repliedUser: false };
+  const mentions = { parse: [], users: [target], roles: [], repliedUser: false };
   f.source.content = `<@${target}> ${f.source.content}`;
   Object.assign(f.source, { mentions: { users: new Collection([[target, { id: target }]]) } });
   f.source.flags.add(MessageFlags.SuppressNotifications);
@@ -271,7 +271,7 @@ for (const mode of ['replace', 'reply'] as const) {
     assert.equal(f.sends[1].nonce, f.source.id, mode);
     assert.equal(f.sends[1].enforceNonce, true, mode);
     assert.deepEqual(f.sends[1].allowedMentions,
-      { parse: [], users: [f.source.author.id], roles: [], repliedUser: false }, mode);
+      { parse: [], users: [], roles: [], repliedUser: false }, mode);
     assert.equal(f.sends[1].flags, MessageFlags.IsComponentsV2, mode);
     assert.equal(f.sends[1].reply?.messageReference, mode === 'reply' ? f.source.id : undefined, mode);
     assert.equal(f.events.includes('delete original'), mode === 'replace', mode);

@@ -138,7 +138,7 @@ function postBlock(tweet: TweetTranslation, shown: readonly ShownItem[][], lead:
 }
 
 /**
- * One post as a single Components V2 block: an optional lead (the sharer's words or, in a reply, the credit), then a container holding the
+ * One post as a single Components V2 block: an optional lead (the sharer's words, in a reply under who is answered), then a container holding the
  * author and post text, each quoted post's text (translated parts labelled), and engagement stats. Each part's photos and
  * videos follow its own text, so the poster's come before the quote and the quoted person's after it.
  * Null when the media cannot be shown from X's hosts or the text does not fit.
