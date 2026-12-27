@@ -15,6 +15,11 @@ const REPOST_CREDIT = /^> \*\*Shared by <@([1-9]\d{16,19})>\*\*( \(reply(?: to [
 /** The greyed-out credit button of a block without a credit line: this prefix, then the sharer's user id. */
 export const SHARER_CUSTOM_ID = 'linky:shared-by:';
 
+/** A masked link whose address is already a placeholder. A preview may be cut off before the closing bracket. */
+const MASKED_LINK = /\[((?:\[[^\[\]]*\]|[^\[\]])+)\]\((?:<\[link\]>|\[link\])(?:(?: "[^"]*")?\)|(?=[.\u2026]*$))/g;
+/** Link words with nothing to read: blanks, invisible characters or punctuation. */
+const BLANK_LABEL = /^[\s\p{P}\p{Cf}\u2800\u3164]*$/u;
+
 /** Only X, Bluesky and Reddit blocks use these colours; their first text is the author's line, then the post. */
 const POST_ACCENTS: readonly unknown[] = [X_ACCENT, BLUESKY_ACCENT, REDDIT_ACCENT];
 
@@ -36,7 +41,12 @@ function excerptText(content: string): string {
   return mapLinks(visible, () => '[link]')
     .replace(/\bwww\.[^\s<>]+/gi, '[link]')
     .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ')
-    .replace(/\s+/g, ' ').trim();
+    .replace(/\s+/g, ' ').trim()
+    .replace(MASKED_LINK, (_, label: string) => BLANK_LABEL.test(label) ? '[link]' : label);
+}
+
+function isLinksOnly(text: string): boolean {
+  return text.includes('[link]') && /^[\s<>()\[\].,!?:;\u2026]*$/.test(text.replaceAll('[link]', ''));
 }
 
 export function formatReplyExcerpt(excerpt: string): string {
@@ -83,15 +93,15 @@ function parentExcerpt(parent: Message, credit: RegExpExecArray | null, block: B
     content = content.replace(/^> /gm, '');
   }
   const text = excerptText(content);
-  const linksOnly = text.includes('[link]') && /^[\s<>()\[\].,!?:;]*$/.test(text.replaceAll('[link]', ''));
-  if (text && !linksOnly) return text;
+  if (text && !isLinksOnly(text)) return text;
   const post = excerptText(block?.post ?? '');
   if (post) return post;
   // Use only metadata already displayed on this message, never another lookup.
-  const embed = !parent.flags?.has(MessageFlags.SuppressEmbeds) &&
-    parent.embeds?.find(embed => embed.description?.trim() || embed.title?.trim());
-  const preview = excerptText(embed ? embed.description?.trim() || embed.title?.trim() || '' : '');
-  return preview || (text ? 'Shared a link.' : parent.attachments?.size ? 'Shared an attachment.' : UNAVAILABLE);
+  const embeds = parent.flags?.has(MessageFlags.SuppressEmbeds) ? [] : parent.embeds ?? [];
+  const previews = embeds.flatMap(embed => [embed.description, embed.title])
+    .map(value => excerptText(value ?? '')).filter(Boolean);
+  const preview = previews.find(value => !isLinksOnly(value));
+  return preview || (text || previews.length ? 'Shared a link.' : parent.attachments?.size ? 'Shared an attachment.' : UNAVAILABLE);
 }
 
 /** Resolve the original sharer and a bounded excerpt from the referenced message. */
