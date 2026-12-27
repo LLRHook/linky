@@ -849,11 +849,18 @@ test('a reply quote shows a masked link as its words, never as leftover brackets
   assert.equal(await quote(`See [${link}](${link}) today`), '-# *See [link] today*');
   assert.equal(await quote(`[Notes](${link}) and [${link}](${link})`), '-# *Notes and [link]*');
   assert.equal(await quote(`Some words ${cut}`), '-# *Some words [link]...*', 'a preview cut inside the address');
+  assert.equal(await quote(`Some [words](<${link.slice(0, -2)}...`), '-# *Some words...*');
+  assert.equal(await quote(`Some [words](${link} "A ti...`), '-# *Some words*');
+  for (const joined of [`[https:]\\(${link})//example.org/hidden`, `[[https:](${link})](${link})//example.org/hidden`,
+    `https:[//example.org/hidden]\\(${link})`]) {
+    const line = await quote(`Words ${joined}`);
+    assert(!line.includes('://') && !line.includes('example'), `removing brackets must not build an address: ${line}`);
+  }
   assert.equal(await quote(link, [{ title: 'A post title', description: cut }]), '-# *A post title*');
   assert.equal(await quote(link, [{ title: link, description: cut }]), '-# *Shared a link.*');
   assert.equal(await quote(link, [{ description: cut }, { description: 'A second card.' }]), '-# *A second card.*');
   assert.equal(await quote('', [{ description: cut }]), '-# *Shared a link.*');
-  for (const blank of [' ', '\u2800', '\u200b', '.']) {
+  for (const blank of [' ', '\u2800', '\u200b', '\u034f', '.']) {
     assert.equal(await quote(`[${blank}](${link})`), '-# *Shared a link.*', 'a link hidden behind an empty label');
   }
   assert.equal(await quote(`[a] (b) [c](d) ${link}`), '-# *[a] (b) [c](d) [link]*', 'other brackets stay');
