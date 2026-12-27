@@ -41,7 +41,7 @@ import { createArticleLookup } from '../src/services/ArticlePreview';
 import { myAnimeListHtml, myAnimeListImage, myAnimeListTitle, myAnimeListUrl } from './fixtures/myanimelist';
 import { kitpPdf, pdfResponse, pdfTitle, pdfUrl } from './fixtures/pdf';
 import { bingNewsFeed, telegraphBlocked, telegraphHeadline, telegraphThumbnail, telegraphUrl, telegraphUrlTitle } from './fixtures/telegraph';
-import { botMessage, createForbidden, diagnosticsStub, reached, repostSource, sendableChannel } from './support/discord';
+import { loadedComponents, botMessage, createForbidden, diagnosticsStub, reached, repostSource, sendableChannel } from './support/discord';
 
 // The repost handler logs and swallows callback errors, so a throwing assertion inside a
 // callback cannot fail a test. Forbidden callbacks are recorded and checked after each test.
@@ -297,7 +297,7 @@ function fixture(translateTweet?: (statusId: string) => Promise<TweetTranslation
     id: '123456789012345679', channelId: CHANNEL_ID, guildId: '987654321098765432',
     content: 'Look https://x.com/user/status/1?q=%2F+ok#part @everyone <@&999> <@888>',
     author: { id: '777777777777777777', bot: false, username: 'sharer' },
-    client: { user: { id: LINKY_ID } },
+    client: { user: { id: LINKY_ID }, on() {}, off() {} },
     guild: { members: { me: { id: 'bot-1' } } },
     fetchReference: async () => { referenceLookup.calls++; return referenceLookup.fetch(); },
     channel: sendableChannel({
@@ -2158,7 +2158,8 @@ test('a lone card names the sharer right of Remove, and a reply or a second link
       f.referenceLookup.fetch = async () => ({ id: PARENT_MESSAGE_ID, channelId: CHANNEL_ID, guildId: f.source.guildId,
         author: { id: PARENT_AUTHOR_ID }, content: 'Earlier message' });
     }
-    Object.assign(f.replacement, { edit: async (payload: { components?: unknown[] }) => { edits.push(payload); return f.replacement; } });
+    Object.assign(f.replacement, { edit: async (payload: { components?: unknown[] }) => { edits.push(payload);
+      return { ...f.replacement, components: loadedComponents(payload.components) }; } });
     await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, { platforms: ['articles'], lookupArticle: articleLookup,
       rememberRepost: async () => true })(f.source as unknown as Message);
     assert.equal(f.sent.length, 1);
@@ -2453,7 +2454,8 @@ test('a LinkedIn video publishes as one block: the post card with its video insi
   assert.equal(block.type, ComponentType.Container);
   assert.equal((block as { accent_color?: number }).accent_color, 0x0a66c2);
   const inner = JSON.stringify(block.components);
-  assert(inner.includes('### LinkedIn video [Post](<https://www.linkedin.com/posts/rtx_'));
+  assert.match(inner, /^\[\{"type":10,"content":"\*\*[^"]+\*\* \[Post\]\(<https:\/\/www\.linkedin\.com\/posts\/rtx_/);
+  assert.doesNotMatch(inner, /LinkedIn video/);
   assert.match(inner, /Ready to build/);
   // The video sits inside the block, below the text and above the footer.
   const kinds = (block.components as { type: number }[]).map(component => component.type);
@@ -2558,10 +2560,10 @@ test('article replies remove stale cards when revocation races the final control
       if (reason === 'delete') f.source.fetch = async () => { throw { code: 10008 }; };
       if (reason === 'shutdown') controller.abort();
     };
-    Object.assign(f.replacement, { edit: async () => {
+    Object.assign(f.replacement, { edit: async (payload: { components?: unknown[] }) => {
       f.events.push('edit controls');
       revoke();
-      return f.replacement;
+      return { ...f.replacement, components: loadedComponents(payload.components) };
     } });
     await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
       platforms: ['articles'], lookupArticle: articleLookup, signal: controller.signal,

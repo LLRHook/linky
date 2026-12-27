@@ -94,7 +94,7 @@ export function formatMastodonPost(post: MastodonPost): APIEmbed[] {
     `${compact.format(count(counts?.reposts))} boosts`, `${compact.format(count(counts?.likes))} favourites`,
     post.imageCount > 1 ? `First of ${post.imageCount} images` : ''].filter(Boolean).join(' · ');
   const name = plainLine(post.author.name, 160).replace(/@/g, '@\u200b');
-  return [{ title: 'Mastodon post', url: post.url, author: { name: `${name} (@\u200b${post.author.handle}@\u200b${link.host})`,
+  return [{ title: 'Mastodon post', url: post.url, color: 0x6364ff, author: { name: `${name} (@\u200b${post.author.handle}@\u200b${link.host})`,
     url: `https://${link.host}/@${post.author.handle}` }, footer: { text: footer },
     ...(post.text ? { description: postText(post.text, 4096) } : {}), ...(post.image ? { image: { url: post.image } } : {}),
     ...(post.publishedAt && Number.isFinite(Date.parse(post.publishedAt)) ? { timestamp: new Date(post.publishedAt).toISOString() } : {}) }];

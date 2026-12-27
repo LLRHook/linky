@@ -290,7 +290,7 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Docs:** README.md, docs/article-previews.md, docs/delivery-reliability.md, docs/media-blocks.md, docs/srs/core.md, docs/srs/social.md
 
 ### [FEAT-1798353278] Show the remaining cards as the same block as X posts
-- [ ] **Priority:** high
+- [x] **Priority:** high
 - **Area:** bot
 - **File(s):** src/services/ArticlePosts.ts, src/services/SocialLinkService.ts, src/commands/fix.ts, src/services/ReplyContext.ts
 - **Req:** SOC-FR-010
@@ -303,7 +303,9 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Test plan:** tests/card-block.test.ts and the delivery tests of the platforms
 - **Out of scope:** Native Discord previews (TikTok, Facebook, Twitch, YouTube videos, several X links), whose player and layout belong to Discord.
 - **Bump:** minor
-- **Status:** open
+- **Status:** shipped-pending-migration
+- **Implementation:** src/services/PostBlock.ts lays out Linky's cards like an X post and publishes the block without pictures Discord does not confirm; src/services/SocialLinkService.ts and src/commands/fix.ts redraw the confirmed embeds with it in the final edit; src/services/ReplyContext.ts quotes the new blocks. Tests: tests/card-block.test.ts, tests/manual-fix.test.ts, tests/article-video.test.ts.
+- **Docs:** README.md, docs/article-previews.md, docs/media-blocks.md, docs/srs/social.md, docs/srs/articles.md, docs/ARCHITECTURE.md
 
 ### [FEAT-1798353279] Use the same author line on Bluesky, Instagram and Reddit posts
 - [ ] **Priority:** med

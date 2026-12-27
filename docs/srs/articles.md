@@ -25,7 +25,7 @@ The system shall prepare a public article card only from a usable title and Open
 - Traces: API-043, CMP-006
 
 #### ART-FR-002 — Compact attributed article card
-The system shall display the linked headline with Publisher attribution, a metadata excerpt of at most 300 characters, and an eligible image and valid publication date when supplied.
+The system shall display the headline with the publisher and a link to the page, a metadata excerpt of at most 300 characters, and an eligible image and valid publication date when supplied.
 
 - Priority: Must
 - Rationale: Shows the publisher material and its provenance
@@ -33,9 +33,9 @@ The system shall display the linked headline with Publisher attribution, a metad
 - Verification: Test
 - Status: Approved
 - Delivery: Implemented (code: src/services/ArticlePreview.ts (formatArticlePreview))
-- UI: Discord — article embed
+- UI: Discord — article block
 - Acceptance:
-  - Given metadata with headline, publisher, excerpt, image and valid date, when formatted, then the attributed card contains those fields with the excerpt limited to 300 characters.
+  - Given metadata with headline, publisher, excerpt, image and valid date, when formatted, then the card contains those fields with the excerpt limited to 300 characters.
 - Traces: API-043, CMP-006, CMP-005
 
 #### ART-FR-003 — MyAnimeList catalogue exception
@@ -54,7 +54,7 @@ The system shall accept MyAnimeList anime or manga entry metadata only when requ
 - Traces: API-043, CMP-006
 
 #### ART-FR-004 — Catalogue presentation
-The system shall label a MyAnimeList card Source with Anime or Manga metadata and display the synopsis and cover when available.
+The system shall link a MyAnimeList card as Anime or Manga and display the synopsis and cover when available.
 
 - Priority: Must
 - Rationale: Distinguishes catalogue metadata from journalism
@@ -62,7 +62,7 @@ The system shall label a MyAnimeList card Source with Anime or Manga metadata an
 - Verification: Test
 - Status: Approved
 - Delivery: Implemented (code: src/services/ArticlePreview.ts (formatArticlePreview))
-- UI: Discord — MyAnimeList embed
+- UI: Discord — MyAnimeList block
 - Acceptance:
   - Given a prepared manga or anime entry, when formatted, then its source and catalogue type are labelled and available synopsis and cover are included.
 - Traces: API-043, CMP-006
@@ -382,3 +382,4 @@ The Telegraph fallback is a labelled news-index or URL-derived card, not evidenc
 |---|---|---|---|---|
 | 1 | 2026-11-26T15:36:20-05:00 | 1e31f3615c9c | ADOPT | ART-FR-001 through ART-FR-015; ART-NFR-001 through ART-NFR-002; ART-IR-001 through ART-IR-002; ART-CON-001 |
 | 2 | 2026-11-26T15:40:08-05:00 | a71774b33b88 | ADOPT | Unicode separators lost in the rev 1 content commit restored, and trailing whitespace trimmed; no requirement change |
+| 3 | 2026-12-27 | FEAT-1798353278 | REVISION | ART-FR-002 and ART-FR-004 describe the block layout |

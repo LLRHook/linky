@@ -7,8 +7,9 @@ import type { Config } from '../src/config';
 import type { RewritePlatform } from '../src/services/LinkConfiguration';
 import { createArticleLookup, type ArticleLookup, type ArticlePreview } from '../src/services/ArticlePreview';
 import { inspectPreviews, type ExpectedPreview, type PublishedPreview } from '../src/services/PreviewRecovery';
-import { createRedditTitleLookup, parseRedditCard, publishRedditBlock, redditBlock, redditPanelComponents, redditText, REDDIT_ACCENT,
+import { createRedditTitleLookup, parseRedditCard, redditBlock, redditPanelComponents, redditText, REDDIT_ACCENT,
   type RedditTitleLookup } from '../src/services/RedditPost';
+import { publishPostBlock } from '../src/services/PostBlock';
 import { createLinkRepostHandler } from '../src/services/SocialLinkService';
 import { botMessage, commandInteraction, createForbidden, repostSource, sendableChannel, TEST_CHANNEL_ID, TEST_USER_ID,
   type InteractionEvent } from './support/discord';
@@ -177,7 +178,7 @@ type Loaded = { proxy_url?: string; loading_state?: number; content_type?: strin
 async function published({ loaded = {} as Loaded, served = 200, refuse = [] as unknown[], block = undefined as APIMessageTopLevelComponent[] | undefined } = {}) {
   const sent: APIMessageTopLevelComponent[][] = [], probed: string[] = [];
   const client = { user: { id: '1491240385031311470' }, on() {}, off() {} } as unknown as Client;
-  const outcome = await publishRedditBlock(block ?? (await redditBlock(shown(CARD), SOURCE, '', fullTitle, news()))!, async part => {
+  const outcome = await publishPostBlock(block ?? (await redditBlock(shown(CARD), SOURCE, '', fullTitle, news()))!, async part => {
     sent.push(part);
     const error = refuse[sent.length - 1];
     if (error) throw error;

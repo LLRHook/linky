@@ -19,7 +19,8 @@ import type { InstagramPost } from './InstagramPost';
 import type { BlueskyLookup } from './BlueskyPost';
 import { blueskyPanelComponents, blueskyPostPanel } from './BlueskyPanel';
 import { addInstagramMedia, instagramPanelComponents, type InstagramPanel } from './InstagramPresentation';
-import { isRefusal, publishRedditBlock, redditBlock, type RedditTitleLookup } from './RedditPost';
+import { cardBlocks, isRefusal, publishPostBlock } from './PostBlock';
+import { redditBlock, type RedditTitleLookup } from './RedditPost';
 import type { ServerPreferences } from './ServerSettings';
 import type { StatsPublication } from './YouTubeStats';
 import { findYouTubeLinks, formatYouTubeStatistics, type YouTubeStatistics, type YouTubeDisplay } from './YouTube';
@@ -52,7 +53,7 @@ import { sourceMentionUsers } from './SourceMentions';
 import { hasDirectMobileLinks, hasMobileShareLinks, type MobileShareLinkNormalizer } from './MobileShareLinks';
 import { type ArticleLookup } from './ArticlePreview';
 import { ARTICLE_MIXED_GUIDANCE, findAuthoredLinks, articleAttachments, articleEmbeds, fitArticleFiles, hasMixedArticleLinks,
-  articleVideoComponents, isArticleVideo, messageHasArticleVideo, prepareArticlePosts } from './ArticlePosts';
+  articleVideoComponents, blockAttachments, isArticleVideo, messageHasArticleVideo, prepareArticlePosts } from './ArticlePosts';
 import { bypassLinky, canCopy, roleExclusion, sourceChanges, sourceVersion } from './RepostEligibility';
 import { canonicalRepostLinks, instagramShortcodes, repostExpectations, requiredRepostPermissions } from './RepostDelivery';
 import { hideReplySourceEmbeds, singleSourceLink } from './ReplyEmbeds';
@@ -800,9 +801,17 @@ export function createLinkRepostHandler(
         ? cardWithTopComment(embeds[0], topComment) : null;
       // Remove is offered only now, after any deletion of the original has finished.
       const finalControls = () => repostControls(controlSource, { sharer });
-      const redditPost = rememberRepost ? await pendingReddit : null;
-      const redrawn = redditPost ? await publishRedditBlock(redditPost, block => replacement.edit({
+      // Linky's own cards become the block an X post gets, once they are confirmed and saved. It needs the message to
+      // hold nothing else, and a card stays as it is whenever the block does not fit or Discord refuses it.
+      const cardPost = rememberRepost && explicitCards.length && embeds?.length === explicitCards.length && !inlineBlock &&
+        !youtubeCards.length && files.length === articleUploads.length && !suppressPreviews && expected.every(item => item.explicitEmbeds)
+        ? cardBlocks(embeds, singleSourceLink(inputContent) || !panelLead(inputContent) ? panelLeadLine
+          : formatLinkRepost(canonical, replyContext)) : null;
+      const redrawnPost = (rememberRepost ? await pendingReddit : null) ?? (cardPost && withComment(cardPost));
+      const redrawn = redrawnPost ? await publishPostBlock(redrawnPost, block => replacement.edit({
         flags: MessageFlags.IsComponentsV2, content: null, embeds: [],
+        // Only the uploads the block shows are sent again; the card's own go with it.
+        ...(articleUploads.length ? { attachments: [], files: blockAttachments(articles, block) } : {}),
         components: [...block, ...finalControls().map(row => row.toJSON())], allowedMentions }), { client: message.client, channelId, probeMedia })
         .then(() => true, (err: unknown) => {
           // Only a definite refusal leaves the native card in place; after any other failure its state is unknown.

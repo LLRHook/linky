@@ -1,8 +1,8 @@
 import { findPixivLinks, parsePixivUrl } from '../services/Pixiv';
 import type { BlueskyPost } from '../services/BlueskyPost';
 import type { ReplyCleanupTarget } from '../services/ReplyThreads';
-import { cardWithTopComment, findTopComment, topCommentInTime, type TopCommentSources } from '../services/TopComment';
-import { ApplicationCommandType, ApplicationIntegrationType, ContextMenuCommandBuilder, InteractionContextType, MessageFlags,
+import { blockWithTopComment, cardWithTopComment, findTopComment, topCommentInTime, type TopCommentSources } from '../services/TopComment';
+import { ApplicationCommandType, ApplicationIntegrationType, ComponentType, ContextMenuCommandBuilder, InteractionContextType, MessageFlags,
   PermissionFlagsBits, SlashCommandBuilder,
   type ButtonInteraction, type ChatInputCommandInteraction, type InteractionEditReplyOptions, type Message,
   type MessageContextMenuCommandInteraction } from 'discord.js';
@@ -13,7 +13,7 @@ import { parseYouTubeUrl } from '../services/YouTube';
 import { parseArticleUrl, type ArticleLookup } from '../services/ArticlePreview';
 import { parseLeetifyUrl } from '../services/Leetify';
 import { ARTICLE_MIXED_GUIDANCE, findAuthoredLinks, articleAttachments, articleEmbeds, fitArticleFiles, hasMixedArticleLinks,
-  articleVideoComponents, isArticleVideo, messageHasArticleVideo, prepareArticlePosts } from '../services/ArticlePosts';
+  articleVideoComponents, blockAttachments, isArticleVideo, messageHasArticleVideo, prepareArticlePosts } from '../services/ArticlePosts';
 import { COMMUNITY_MIXED_GUIDANCE, hasMixedYouTubeCommunityLinks, communityEmbedBudget, findYouTubeCommunityLinks, parseYouTubeCommunityUrl, prepareYouTubeCommunityPosts,
   type YouTubeCommunityLookup } from '../services/YouTubeCommunity';
 import { originalPostUrl } from '../services/RepostPresentation';
@@ -33,7 +33,8 @@ import { EROME_UNAVAILABLE, isEromeAvailable } from '../services/EromeAvailabili
 import { hasMobileShareLinks, type MobileShareLinkNormalizer } from '../services/MobileShareLinks';
 import { addInstagramMedia, instagramPanelComponents } from '../services/InstagramPresentation';
 import type { InstagramPost } from '../services/InstagramPost';
-import { publishRedditBlock, redditBlock, type RedditTitleLookup } from '../services/RedditPost';
+import { cardBlocks, publishPostBlock } from '../services/PostBlock';
+import { redditBlock, type RedditTitleLookup } from '../services/RedditPost';
 import type { BlueskyLookup } from '../services/BlueskyPost';
 import { blueskyPanelComponents, blueskyPostPanel } from '../services/BlueskyPanel';
 import { translateRepost, tweetPostPanel } from '../services/TweetPresentation';
@@ -251,8 +252,14 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     const { buttons, rows: buttonRows } = manualButtons(links);
     // After an unconfirmed post block the card is a follow-up message; later edits go to it.
     let cardReply: string | undefined;
-    const respond = (payload: InteractionEditReplyOptions) =>
-      interaction.editReply(cardReply ? { ...payload, message: cardReply } : payload);
+    // Once the cards are a Components V2 block, Discord accepts later text only as a component.
+    let drawn = false;
+    const respond = (payload: InteractionEditReplyOptions) => {
+      const current: InteractionEditReplyOptions = drawn && payload.content ? { flags: MessageFlags.IsComponentsV2, content: null, embeds: [], attachments: [],
+        components: [{ type: ComponentType.TextDisplay, content: payload.content }, ...buttonRows().map(row => row.toJSON())],
+        allowedMentions: { parse: [] } } : payload;
+      return interaction.editReply(cardReply ? { ...current, message: cardReply } : current);
+    };
     const stopChangedPreferences = async () => {
       if (preferencesCurrent()) return false;
       attempt.finish('disabled');
@@ -523,6 +530,9 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
       ...(erome && !eromeVerified ? { attachments: [] } : {}), allowedMentions: { parse: [] } });
     // Discord draws previews below the message text, so only a card, which holds the comment inside, gets one here.
     const topComment = preview.ok && articles.length === 1 && embeds.length === 1 ? await topCommentInTime(pendingComment, context.signal) : null;
+    // Linky's own cards become the block an X post gets, when the reply holds nothing else.
+    const cardPost = preview.ok && embeds.length && !presentation.embeds?.length && files.length === articleUploads.length &&
+      expected.every(item => item.explicitEmbeds) ? cardBlocks(embeds, '') : null;
     const commentCard = topComment ? cardWithTopComment(embeds[0], topComment) : null;
     const redditPost = preview.ok && links.length === 1 && expected.length === 1 && expected[0].platform === 'reddit' && !files.length && !embeds.length
       ? await redditBlock(reply(message), expected[0].source, '', lookupRedditTitle,
@@ -530,10 +540,17 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     if (await stopChangedPreferences()) return;
     if (await stopChangedSource()) return;
     // The confirmed card stays as it is when Discord refuses this optional edit.
-    if (redditPost) await publishRedditBlock(redditPost, block => respond({ flags: MessageFlags.IsComponentsV2, content: null, embeds: [],
+    const redrawn = redditPost ?? (cardPost && topComment ? blockWithTopComment(cardPost, topComment) : cardPost);
+    if (redrawn) await publishPostBlock(redrawn, block => respond({ flags: MessageFlags.IsComponentsV2, content: null, embeds: [],
+      ...(articleUploads.length ? { attachments: [], files: blockAttachments(articles, block) } : {}),
       components: [...block, ...buttonRows().map(row => row.toJSON())], allowedMentions: { parse: [] } }),
-    { client: interaction.client, channelId: interaction.channelId, probeMedia, refetch: reply(message).fetch }).catch(() => {});
-    if (commentCard) {
+    { client: interaction.client, channelId: interaction.channelId, probeMedia, refetch: reply(message).fetch }).then(() => { drawn = true; }, () => {});
+    // The cards may have gone up again after their source or settings changed.
+    if (cardPost && drawn) {
+      if (await stopChangedPreferences()) return;
+      if (await stopChangedSource()) return;
+    }
+    if (commentCard && !drawn) {
       await respond({ components: buttonRows(), embeds: [commentCard], allowedMentions: { parse: [] } });
       if (await stopChangedPreferences()) return;
       if (await stopChangedSource()) return;

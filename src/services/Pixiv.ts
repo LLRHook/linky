@@ -89,7 +89,7 @@ export function formatPixivPost(post: PixivPost): APIEmbed[] {
   if (!name) return [];
   const partial = post.images.length < post.available;
   return post.images.map((image, index) => ({ url: post.url, image: { url: image }, ...(index === 0 ? {
-    title: lineText(words(post.title), 256) || 'Pixiv artwork', author: { name, url: post.url },
+    title: lineText(words(post.title), 256) || 'Pixiv artwork', color: 0x0096fa, author: { name, url: post.url },
     ...(post.caption ? { description: postText(words(post.caption), 2000) } : {}),
     footer: { text: ['Pixiv', partial ? `Showing ${post.images.length}/${post.available} images` : '', post.ai ? 'AI-generated' : '']
       .filter(Boolean).join(' \u00b7 ') },

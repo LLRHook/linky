@@ -1,20 +1,19 @@
-import { ComponentType, type APIEmbed, type APIMessageTopLevelComponent, type Client, type Message } from 'discord.js';
+import { ComponentType, type APIEmbed, type APIMessageTopLevelComponent } from 'discord.js';
 import type { ArticleLookup, ArticlePreview } from './ArticlePreview';
 import { readBoundedJson } from './BoundedJson';
 import { boundedPlainText } from './BoundedText';
 import { record } from './JsonFields';
 import { escapeAuthorText, escapePlainText, inlineLink } from './MaskedLink';
-import { galleryItems, watchMessageMedia, type MediaMessage } from './MediaWatch';
 import type { PublishedPreview } from './PreviewRecovery';
 import { parseProviderUrl, parseSocialUrl } from './SocialProviders';
-import { MAX_COMPONENT_TEXT, panelMediaFailed, panelMediaReady, panelMediaServed } from './TweetPanel';
+import { MAX_COMPONENT_TEXT } from './TweetPanel';
 
 /** The full title of the post with this community (`r/name` or `u/name`) and id, or null. */
 export type RedditTitleLookup = (community: string, postId: string) => Promise<string | null>;
 
 // Reddit's brand orange, which vxReddit's own card also uses.
 export const REDDIT_ACCENT = 0xff4500;
-const TITLE_TIMEOUT = 3_000, ARTICLE_TIMEOUT = 5_000, PICTURE_TIMEOUT = 10_000, MAX_TITLE_BYTES = 32 * 1024, MAX_TITLE = 300;
+const TITLE_TIMEOUT = 3_000, ARTICLE_TIMEOUT = 5_000, MAX_TITLE_BYTES = 32 * 1024, MAX_TITLE = 300;
 const COMMUNITY = /^[ru]\/[A-Za-z0-9_.-]{1,64}$/;
 
 // vxReddit's stats line: https://github.com/dylanpdx/vxReddit/blob/main/utils.py
@@ -185,37 +184,4 @@ export async function redditBlock(message: PublishedPreview, source: string, lea
     }
     return redditPanelComponents(post, lead);
   } catch { return null; }
-}
-
-/** Discord answered that it did not accept the message, so what was there before still stands. */
-export const isRefusal = (err: unknown): boolean => {
-  const status = (err as { status?: unknown } | null)?.status;
-  return typeof status === 'number' && status >= 400 && status < 500;
-};
-
-const withoutPicture = (block: readonly APIMessageTopLevelComponent[]): APIMessageTopLevelComponent[] => block.map(part =>
-  part.type === ComponentType.Container ? { ...part, components: part.components.filter(item => item.type !== ComponentType.MediaGallery) } : part);
-
-/**
- * Publish the block, then make sure Discord can show the article's picture: one it refuses or does not confirm would
- * leave a broken tile, so the block is published again without it. Rejects only when the block itself was not published.
- */
-export async function publishRedditBlock<T extends Message>(block: APIMessageTopLevelComponent[],
-  publish: (block: APIMessageTopLevelComponent[]) => Promise<T>,
-  { client, channelId, probeMedia, refetch }: { client: Client; channelId: string; probeMedia?: typeof fetch; refetch?: () => Promise<Message> }): Promise<void> {
-  const media = galleryItems(block).map(item => ({ type: 'photo' as const, url: String(item.media?.url) }));
-  if (!media.length) { await publish(block); return; }
-  const watcher = watchMessageMedia(client, channelId, value => panelMediaReady(value, media), { timeoutMs: PICTURE_TIMEOUT,
-    failed: value => panelMediaFailed(value, media),
-    ...(probeMedia ? { served: (value: MediaMessage) => panelMediaServed(value, media, probeMedia) } : {}) });
-  try {
-    let message: T;
-    try { message = await publish(block); } catch (err) {
-      if (!isRefusal(err)) throw err;
-      await publish(withoutPicture(block));
-      return;
-    }
-    // The block already stands, so a failure to tidy it, such as after Remove, changes nothing.
-    if (!await watcher.verify(message, refetch)) await publish(withoutPicture(block)).catch(() => {});
-  } finally { watcher.close(); }
 }

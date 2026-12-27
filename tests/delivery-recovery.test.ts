@@ -19,7 +19,7 @@ import type { InstagramPost } from '../src/services/InstagramPost';
 import { YouTubeStats, YOUTUBE_STATS_TTL } from '../src/services/YouTubeStats';
 import { createMobileShareLinkNormalizer } from '../src/services/MobileShareLinks';
 import { type YouTubeCommunityPost } from '../src/services/YouTubeCommunity';
-import { botMessage, createForbidden, diagnosticsStub, reached, repostSource, sendableChannel } from './support/discord';
+import { botMessage, createForbidden, diagnosticsStub, loadedComponents, reached, repostSource, sendableChannel } from './support/discord';
 import { capturedErrorSource, xProviderError } from './fixtures/provider-error';
 
 const GUILD = '1700000000000000001', CHANNEL = '1700000000000000002';
@@ -36,9 +36,8 @@ const videoPreview: APIEmbed = { url: NATIVE_YOUTUBE, video: { url: `https://www
 type HandlerOptions = NonNullable<Parameters<typeof createLinkRepostHandler>[3]>;
 interface SentMessage { message: Message; options: MessageCreateOptions; edits: MessageEditOptions[]; deleted: boolean }
 
-const storeComponents = (rows: MessageEditOptions['components']) => (rows ?? []).map(row => ({
-  toJSON: () => ('toJSON' in row ? row.toJSON() : row) as APIMessageTopLevelComponent,
-}));
+const storeComponents = (rows: MessageEditOptions['components']) =>
+  loadedComponents(rows ?? []) as { toJSON(): APIMessageTopLevelComponent }[];
 
 // The handler logs and swallows callback errors; forbidden callbacks are recorded and checked here.
 const forbidden = createForbidden();
@@ -87,7 +86,7 @@ function delivery(content = ORIGINAL_X) {
     },
   });
   const source = repostSource({
-    id: SOURCE, channelId: CHANNEL, guildId: GUILD, content,
+    id: SOURCE, channelId: CHANNEL, guildId: GUILD, content, client: { user: { id: BOT }, on() {}, off() {} },
     author: { id: AUTHOR, bot: false, username: 'sharer' }, guild: { members: { me: { id: BOT } } }, channel, mentions,
     fetchReference: forbidden.forbid('A source without a reply reference must not look one up'),
     delete: async () => { await state.deleteSource(); state.originalDeleted = true; events.push('delete:source'); },

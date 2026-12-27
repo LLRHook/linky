@@ -88,13 +88,21 @@ export function repostSource<O extends { channel: object }>(overrides: O) {
   return source;
 }
 
+/** Components as Discord returns them once it has loaded their external gallery items as pictures. */
+export function loadedComponents(components: readonly unknown[] = []): { toJSON(): any }[] {
+  const load = (value: any): any => value.type === 17 ? { ...value, components: value.components.map(load) }
+    : value.type === 12 ? { ...value, items: value.items.map((item: any) => ({ ...item, media: { ...item.media,
+      proxy_url: 'https://media.discordapp.net/x', loading_state: 2, content_type: 'image/jpeg' } })) } : value;
+  return components.map((component: any) => ({ toJSON: () => load(component.toJSON?.() ?? component) }));
+}
+
 /** A message Linky sent (replacement, progress or notice) that it may edit, fetch and delete. */
 export function botMessage<O extends object>(overrides: O) {
   const message = merge({
     id: '123456789012345680', channelId: TEST_CHANNEL_ID, author: { id: TEST_BOT_ID, bot: true }, content: '',
     attachments: new Collection<string, Attachment>(), embeds: [] as { toJSON(): APIEmbed }[],
     fetch: async (): Promise<unknown> => message,
-    edit: async (_payload: unknown): Promise<unknown> => message,
+    edit: async (payload: { components?: readonly unknown[] }): Promise<unknown> => ({ ...message, components: loadedComponents(payload.components) }),
     delete: async (): Promise<void> => {},
   }, overrides);
   return message;
@@ -122,7 +130,7 @@ export function commandInteraction<P = any, O extends object = object>(events: I
 export function buttonInteraction<P = any, O extends object = object>(events: InteractionEvent<P>[], overrides: O) {
   return merge({
     customId: '', inGuild: (): boolean => true, user: { id: TEST_USER_ID },
-    client: { user: { id: TEST_BOT_ID } }, applicationId: TEST_BOT_ID,
+    client: { user: { id: TEST_BOT_ID }, on() {}, off() {} }, applicationId: TEST_BOT_ID,
     memberPermissions: new PermissionsBitField(0n),
     reply: async (payload: P): Promise<unknown> => { events.push({ name: 'reply', payload }); return undefined; },
     deferUpdate: async (): Promise<unknown> => { events.push({ name: 'defer' }); return undefined; },

@@ -102,16 +102,16 @@ test('a slow comment is given up after 1.5 seconds and a cancelled delivery neve
 
 for (const [replies, shown] of [[true, true], [false, false], [undefined, false]] as const) test(`automatic LinkedIn card shows its comment only with the setting on: ${replies}`, async () => {
   const url = golden.ld['@id'], post = parseLinkedInPost([golden.ld], url)!;
-  const edits: { content?: string; embeds?: { description?: string }[]; allowedMentions?: { parse?: string[] } }[] = [], sends: { content?: string; embeds?: { description?: string }[] }[] = [];
+  const edits: { components?: { components?: { content?: string }[] }[]; allowedMentions?: { parse?: string[] } }[] = [], sends: unknown[] = [];
   const card = botMessage({ embeds: formatLinkedInPost(post).map(embed => ({ ...embed, toJSON: () => embed })), edit: async (payload: typeof edits[number]) => { edits.push(payload); return card; } });
-  const source = repostSource({ content: url, channel: sendableChannel({ send: async (payload: { content?: string }) => { sends.push(payload); return card; } }) });
+  const source = repostSource({ content: url, channel: sendableChannel({ send: async (payload: unknown) => { sends.push(payload); return card; } }) });
   await createLinkRepostHandler([TEST_CHANNEL_ID], { info() {}, warn() {}, error() {} }, undefined, {
     platforms: ['articles'], serverPreferences: () => replies === undefined ? {} : { replies }, rememberRepost: async () => true,
     lookupArticle: async raw => ({ source: raw, url, title: 'LinkedIn post', publisher: 'LinkedIn', linkedIn: post, topComment: { name: 'Lin', text: 'Well said', likes: 2 } }),
     verifyPreview: async (_message, expected) => ({ ok: true, missing: [], videoMetadata: false, attributed: [...expected] }),
   })(source as unknown as Message);
   assert.doesNotMatch(JSON.stringify(sends), /Top comment/);
-  assert.ok(edits.length); assert.ok(edits.every(edit => edit.content === undefined), 'nothing is added above the card');
-  if (shown) { assert.deepEqual(edits.at(-1)!.embeds, [{ ...sends[0].embeds![0], description: `${sends[0].embeds![0].description}\n\n-# 💬 Top comment · **Lin** · 2 likes\n> Well said` }]); assert.deepEqual(edits.at(-1)!.allowedMentions!.parse, []); }
-  else assert.ok(edits.every(edit => edit.embeds === undefined));
+  const [text, comment] = [edits.at(-1)!.components![0].components!.at(0)!.content!, edits.at(-1)!.components![0].components!.at(-1)!.content!];
+  assert.equal(edits.length, 1); assert.match(text, /^\*\*.+\*\* \[Post\]\(</); assert.deepEqual(edits[0].allowedMentions!.parse, []);
+  assert.equal(comment === '-# 💬 Top comment · **Lin** · 2 likes\n> Well said', shown);
 });

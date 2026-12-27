@@ -23,6 +23,8 @@ const MASKED_LINK = /\[((?:\[[^\[\]]*\]|[^\[\]])+)\]\(<?\[link\]>?(?:(?: "[^"]*"
 /** Link words with nothing to read: blanks, invisible characters or punctuation. */
 const BLANK_LABEL = /^[\s\p{P}\p{Cf}\p{DI}\u2800]*$/u;
 
+/** The first line of a post block: a bold name and a link to the shared page. */
+const AUTHOR_LINE = /^\*\*.+\*\* .*\[[A-Za-z]+\]\(<https:[^<>\s]+>\)$/;
 /** Only X, Bluesky and Reddit blocks use these colours; their first text is the author's line, then the post. */
 const POST_ACCENTS: readonly unknown[] = [X_ACCENT, BLUESKY_ACCENT, REDDIT_ACCENT];
 
@@ -85,8 +87,8 @@ function blockText(parent: Message): BlockText {
   const container = components.find(component => component.type === ComponentType.Container);
   const first = container?.components[0];
   const text = first?.type === ComponentType.Section ? first.components[0] : first;
-  const lines = text?.type === ComponentType.TextDisplay ? text.content.split('\n').slice(1) : [];
-  return { lead, post: POST_ACCENTS.includes(container?.accent_color) ? lines.filter(line => !line.startsWith('-# ')).map(line => line.replace(/^### /, '')).join('\n') : '' };
+  const [author = '', ...lines] = text?.type === ComponentType.TextDisplay ? text.content.split('\n') : [];
+  return { lead, post: POST_ACCENTS.includes(container?.accent_color) || AUTHOR_LINE.test(author) ? lines.filter(line => !line.startsWith('-# ')).map(line => line.replace(/^### /, '')).join('\n') : '' };
 }
 
 function parentExcerpt(parent: Message, credit: RegExpExecArray | null, block: BlockText | null, credited: boolean): string {
