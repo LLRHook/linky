@@ -209,7 +209,7 @@ test('public statuses become one inert card with author, text, first image, coun
   assert.equal(card.url, source);
   assert.equal(card.title, 'Truth Social post');
   assert.deepEqual(card.author, { name: 'Donald J. Trump (@realDonaldTrump)', url: 'https://truthsocial.com/@realDonaldTrump', icon_url: avatar });
-  assert.equal(card.description, 'First & bold line\nsecond @​here\n\nSee \\[link\\]');
+  assert.equal(card.description, 'First & bold line\nsecond @​here\n\nSee [example.com/a](<https://example.com/a>)');
   assert.deepEqual(card.image, { url: photo });
   assert.equal(card.footer?.text, 'Truth Social · 1.8K replies · 5.2K ReTruths · 17.7K likes');
   assert.equal(card.timestamp, '2026-10-24T18:32:17.473Z');

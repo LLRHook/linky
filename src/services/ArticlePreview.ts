@@ -1,7 +1,7 @@
 import { formatPixivPost, parsePixivUrl, type PixivPost } from './Pixiv';
 import { formatMastodonPost, isMastodonHost, parseMastodonStatus, parseMastodonUrl, type MastodonPost } from './Mastodon';
 import { formatLeetifyMatch, LEETIFY_API_HOST, parseLeetifyMatch, parseLeetifyUrl, type LeetifyMatch } from './Leetify';
-import { boundedEscapedText, boundedPlainText } from './BoundedText';
+import { lineText, plainLine, postText } from './PostText';
 import { parseLinkedInComments } from './LinkedInComments';
 import type { TopComment } from './TopComment';
 import { lookup as lookupDns } from 'node:dns/promises';
@@ -767,13 +767,6 @@ export function createArticleLookup(options: ArticleLookupOptions = {}) {
   };
 }
 
-function literal(value: string, limit: number): string {
-  const escaped = metadataText(value)
-    .replace(/(?:https?:\/\/|www\.|\bdiscord\.gg\/)\S+/gi, '[link]')
-    .replace(/[\\`*_{}\[\]()<>~|#+\-]/g, '\\$&').replace(/@/g, '@\u200b');
-  return boundedEscapedText(escaped, limit, false, 1);
-}
-
 /** Attribute publisher metadata, name the index or document part a title came from, or label a readable URL when metadata was refused. */
 export function formatArticlePreview(article: ArticlePreview): APIEmbed[] {
   if (article.pixiv) return parsePixivUrl(article.source)?.url === article.url && article.pixiv.url === article.url
@@ -791,8 +784,7 @@ export function formatArticlePreview(article: ArticlePreview): APIEmbed[] {
   // A Truth Social permalink renders only from its verified status; its placeholder page metadata never does.
   if (parseTruthSocialUrl(source)) return article.truthSocial?.url === url ? formatTruthSocialPost(article.truthSocial) : [];
   if (article.linkedIn) return article.linkedIn.url === url ? formatLinkedInPost(article.linkedIn) : [];
-  const title = literal(article.title, 256), publisher = boundedPlainText(metadataText(article.publisher)
-    .replace(/(?:https?:\/\/|www\.|\bdiscord\.gg\/)\S+/gi, '[link]'), 180);
+  const title = lineText(metadataText(article.title), 256), publisher = plainLine(metadataText(article.publisher), 180);
   if (!title || !publisher) return [];
   const host = new URL(url).hostname;
   if (article.pdf) {
@@ -800,14 +792,14 @@ export function formatArticlePreview(article: ArticlePreview): APIEmbed[] {
     if (!(pdf.titleSource in sources)) return [];
     const facts = [pdf.pages && Number.isInteger(pdf.pages) ? `${pdf.pages} page${pdf.pages === 1 ? '' : 's'}` : '',
       pdf.bytes && Number.isInteger(pdf.bytes) ? formatPdfSize(pdf.bytes) : ''].filter(Boolean).join(' · ');
-    const author = typeof pdf.author === 'string' ? literal(pdf.author, 200) : '';
+    const author = typeof pdf.author === 'string' ? lineText(metadataText(pdf.author), 200) : '';
     const description = [author ? `By ${author}` : '', facts].filter(Boolean).join('\n');
     const created = pdf.createdAt && Number.isFinite(Date.parse(pdf.createdAt)) ? new Date(pdf.createdAt).toISOString() : undefined;
     return [{ title, url, author: { name: `PDF document: ${host}`, url: new URL(url).origin },
       footer: { text: `${host} · ${sources[pdf.titleSource]}` }, ...(description ? { description } : {}),
       ...(created ? { timestamp: created } : {}) }];
   }
-  const description = typeof article.description === 'string' ? literal(article.description, 300) : '';
+  const description = typeof article.description === 'string' ? postText(metadataText(article.description), 300) : '';
   const indexed = article.indexedBy === 'Bing News';
   const image = article.image && (indexed ? bingThumbnail(article.image) : imageUrl(article.image, new URL(url)));
   const date = article.publishedAt && Number.isFinite(Date.parse(article.publishedAt)) ? new Date(article.publishedAt).toISOString() : undefined;

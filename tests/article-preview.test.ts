@@ -282,8 +282,8 @@ test('large PDFs are read only to a 4 MiB prefix and keep their declared size', 
 test('PDF card text is literal and labels where its title came from', () => {
   const [card] = formatArticlePreview({ source: pdfUrl, url: pdfUrl, title: '**Notice** @everyone https://evil.com', publisher: 'www.kitp.ucsb.edu',
     pdf: { title: 'ignored', titleSource: 'metadata', author: '@here [x](https://evil.com)', pages: 1, bytes: 900 } });
-  assert.equal(card.title, '\\*\\*Notice\\*\\* @\u200beveryone \\[link\\]');
-  assert.equal(card.description, 'By @\u200bhere \\[x\\]\\(\\[link\\]\n1 page · 900 bytes');
+  assert.equal(card.title, '\\*\\*Notice\\*\\* @\u200beveryone evil.com');
+  assert.equal(card.description, 'By @\u200bhere \\[x\\]\\(evil.com\\)\n1 page · 900 bytes');
   assert.equal(card.footer?.text, 'www.kitp.ucsb.edu · Title from document metadata'); assert.equal(card.timestamp, undefined);
   assert.equal(formatArticlePreview({ source: pdfUrl, url: pdfUrl, title: 'Report.pdf', publisher: 'www.kitp.ucsb.edu',
     pdf: { title: 'Report.pdf', titleSource: 'file name' } })[0].footer?.text, 'www.kitp.ucsb.edu · Title from file name');
@@ -643,7 +643,7 @@ test('formatted metadata is literal, mentions cannot ping, and descriptions stay
   const [embed] = formatArticlePreview({ source, url: source, title: '**hello** @everyone', publisher: 'A [publisher](https://evil.com)',
     description: '<b>Title</b> @here ' + 'A'.repeat(600) });
   assert.equal(embed.title, '\\*\\*hello\\*\\* @\u200beveryone');
-  assert.equal(embed.author?.name, 'Publisher: A [publisher]([link]');
+  assert.equal(embed.author?.name, 'Publisher: A [publisher](evil.com)');
   assert.ok(embed.description!.length <= 300); assert.ok(embed.description?.endsWith('…'));
   assert.ok(embed.description?.includes('@\u200bhere')); assert.ok(!embed.description?.includes('<b>'));
   assert.deepEqual(formatArticlePreview({ source: 'https://x.com/a', url: source, title: 'Title', publisher: 'Publisher' }), []);

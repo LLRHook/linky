@@ -110,7 +110,7 @@ Logical source modules below are not separate processes. The nine `api/` wrapper
 | CMP-059 | [RepostAttachments](../src/services/RepostAttachments.ts) | Discord.js URL uploads do not check HTTP status, so download and verify first. | §4.1 bot | none (stateless or memory-only) | API-057 | Runtime / external services |
 | CMP-060 | [RepostDelivery](../src/services/RepostDelivery.ts) | Publish and reconcile repost delivery | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-005, CMP-020, CMP-032, CMP-036, CMP-046, CMP-006, CMP-069, CMP-078, CMP-080 |
 | CMP-061 | [RepostEligibility](../src/services/RepostEligibility.ts) | Own bypassLinky, canCopy, sourceVersion | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-059 |
-| CMP-062 | [RepostPresentation](../src/services/RepostPresentation.ts) | Quote plain leading context without pulling apart existing Markdown or URLs. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-036, CMP-069, CMP-078, CMP-080, CMP-020, CMP-006, CMP-055, CMP-111 |
+| CMP-062 | [RepostPresentation](../src/services/RepostPresentation.ts) | Build the preview controls with the sharer credit, and the line that says who a reply answers. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-036, CMP-069, CMP-078, CMP-080, CMP-020, CMP-006, CMP-055, CMP-111 |
 | CMP-063 | [RepostRegistry](../src/services/RepostRegistry.ts) | Persist ownership and removal/refresh intents | §4.1 bot | ENT-004, ENT-005 | API-011 | CMP-007, CMP-013, CMP-035 |
 | CMP-064 | [ServerScope](../src/services/ServerScope.ts) | Supply only for a thread; categories do not implicitly match a channel preference. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-065 |
 | CMP-065 | [ServerSettings](../src/services/ServerSettings.ts) | Persist enablement, server scope and preferences | §4.1 bot | ENT-001 | Module exports / workflow entry | CMP-007, CMP-035 |
@@ -166,6 +166,7 @@ Logical source modules below are not separate processes. The nine `api/` wrapper
 | CMP-115 | [LeetifyKeys](../src/services/LeetifyKeys.ts) | Keep each server's own Leetify key and check a new one with Leetify | §4.1 bot | ENT-015 | API-070 | CMP-007, CMP-035 |
 | CMP-116 | [report](../src/commands/report.ts) | Take a one-tap problem report with a message copy, then optional details, and answer privately | §4.1 bot | none (stateless or memory-only) | API-068, API-069 | CMP-114 |
 | CMP-117 | [leetify](../src/commands/leetify.ts) | Private panel and form for a server's Leetify key | §4.1 bot | none (stateless or memory-only) | API-067 | CMP-115 |
+| CMP-118 | [PostText](../src/services/PostText.ts) | Show a linked post's words, names and titles literally, with addresses as short working links | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-074 |
 
 ### 4.1 Stack decision
 Source: stack-detection Stack Profile refreshed at `7a2c0ff`, 2026-11-26 from manifests/lockfile, tsconfigs, Dockerfile, Compose, workflows and source. The cached earlier profile contained stale TypeScript/version/instruction/health facts; the detected source values below take precedence. ADR-001 records the existing choice. Layout: root application plus `api/` regional entries and `workers/truth-social-relay/`. Root runner: npm, no workspaces. Lockfile owns exact package versions; manifest major.minor values follow.
@@ -451,3 +452,4 @@ Consequences: Only one comment is visible, chosen from the provider's first page
 | 9 | 2026-12-26 | FEAT-1798320753, FEAT-1798320754 | REVISION | CMP-114–CMP-117 added |
 | 10 | 2026-12-26 | FEAT-1798323120 | REVISION | CMP-114 and CMP-116 cover message copies and screenshots |
 | 11 | 2026-12-26 | FEAT-1798325733 | REVISION | CMP-113 adds the linked article |
+| 12 | 2026-12-27 | BUG-1798353278 | REVISION | CMP-118 added |

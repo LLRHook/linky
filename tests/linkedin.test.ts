@@ -78,7 +78,7 @@ test('a video post becomes an inert card with its title, text, author, counts an
   assert.equal(card.url, permalink);
   assert.equal(card.title, 'Turn bold engineering ideas into real world impact.');
   assert.deepEqual(card.author, { name: 'RTX', url: 'https://www.linkedin.com/company/rtx', icon_url: logo });
-  assert.equal(card.description, `Ready to build what’s next? Push aerospace and defense forward at Raytheon. @​everyone \\[link\\]\n\n**[▶ Play video](${mp4})**`);
+  assert.equal(card.description, `Ready to build what’s next? Push aerospace and defense forward at Raytheon. @​everyone [example.com](<https://example.com/>)\n\n**[▶ Play video](${mp4})**`);
   assert.deepEqual(card.image, { url: poster });
   assert.equal(card.footer?.text, 'LinkedIn · 1.6K reactions · 12 comments');
   assert.equal(card.timestamp, '2026-09-02T01:06:56.860Z');

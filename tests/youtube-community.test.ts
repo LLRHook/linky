@@ -118,15 +118,14 @@ test('media validation rejects hostile URLs, dimensions, incomplete galleries an
   } } }), url()), null);
 });
 
-test('presentation escapes Discord markup, bounds text and suppresses mentions and untrusted links', () => {
+test('presentation escapes Discord markup, bounds text and suppresses mentions and disguised links', () => {
   const post = parseYouTubeCommunityHtml(html(), url())!;
   post.author.name = '@everyone **Creator**';
   post.text = '> header\n-# heading <@123> ||spoiler|| [link](https://evil.test) discord.gg/invite\n' + '*'.repeat(5000);
   const card = formatYouTubeCommunityPost(post)[0];
   assert.equal(card.author?.name, '@everyone **Creator**', 'embed authors are plain text');
   assert(!card.description?.includes('<@123>'));
-  assert(!card.description?.includes('https://evil.test'));
-  assert(!card.description?.includes('discord.gg/'));
+  assert(card.description?.includes('\\[link\\]\\([evil.test](<https://evil.test/>)\\) [discord.gg/invite](<https://discord.gg/invite>)'), 'a link shows where it goes, never the words chosen for it');
   assert(card.description!.length <= 3500);
   assert(card.description!.startsWith('\\> header\n\\-\\#'));
   assert.equal(formatYouTubeCommunityPost({ ...post, url: 'https://evil.test' }).length, 0);
