@@ -2,10 +2,14 @@ import { ComponentType, type APIEmbed, type APIMessageTopLevelComponent } from '
 import type { BlueskyPost } from './BlueskyPost';
 import { sanitizeReplyText } from './ReplyText';
 import { MAX_COMPONENT_TEXT } from './TweetPanel';
-import { tweetSensitivity, type TweetTranslation } from './TweetTranslation';
+import { tweetSensitivity, type TweetMedia, type TweetTranslation } from './TweetTranslation';
 
+/** A photo or GIF of a comment, at the address Discord loads. */
+export interface CommentMedia { type: Exclude<TweetMedia['type'], 'video'>; url: string }
 /** One public reply or comment, as its provider returned it; only `formatTopComment` makes it safe to show. */
-export interface TopComment { name: string; handle?: string; text: string; likes?: number }
+export interface TopComment { name: string; handle?: string; text: string; likes?: number; media?: CommentMedia[] }
+/** A comment ready to show: its inert lines, and the photos and GIFs that go under them in a post block. */
+export interface ShownComment { text: string; media: CommentMedia[] }
 export type TopCommentLookup = (id: string) => Promise<TopComment | null>;
 export interface TopCommentSources { lookupXReply?: TopCommentLookup; lookupBlueskyReply?: TopCommentLookup }
 
@@ -22,14 +26,20 @@ const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFra
 // The two lines `formatTopComment` writes, at the end of a message.
 const SHOWN = /\n-# 💬 Top (?:reply|comment|YouTube comment) · [^\n]*\n> [^\n]*$/u;
 
-/** Two inert lines: who wrote it, then the comment. Null when nothing readable is left. */
+/** Two inert lines: who wrote it, then the comment; only the first for a comment of only photos or GIFs. Null when nothing is left to show. */
 export function formatTopComment(comment: TopComment, label: 'reply' | 'comment' | 'YouTube comment'): string | null {
   const text = sanitizeReplyText(comment.text, MAX_TEXT, true);
   const name = sanitizeReplyText(comment.name, MAX_NAME, true);
-  if (!name || !text || LINKS_ONLY.test(text)) return null;
+  const readable = text && !LINKS_ONLY.test(text);
+  if (!name || !readable && !comment.media?.length) return null;
   const handle = comment.handle ? ` ${sanitizeReplyText(`@${comment.handle}`, MAX_NAME, true)}` : '';
   const likes = comment.likes ? ` · ${compact.format(comment.likes)} ${comment.likes === 1 ? 'like' : 'likes'}` : '';
-  return `-# 💬 Top ${label} · **${name}**${handle}${likes}\n> ${text}`;
+  return `-# 💬 Top ${label} · **${name}**${handle}${likes}${readable ? `\n> ${text}` : ''}`;
+}
+
+function shown(comment: TopComment | null, label: 'reply' | 'comment'): ShownComment | null {
+  const text = comment && formatTopComment(comment, label);
+  return text ? { text, media: comment.media ?? [] } : null;
 }
 
 /** Add the comment at the end of a lone card's text, or null when it does not fit. */
@@ -59,13 +69,15 @@ function textLength(components: readonly unknown[]): number {
   }, 0);
 }
 
-/** Add the comment as the last line of a post block, or leave the block alone when it does not fit. */
-export function blockWithTopComment(block: APIMessageTopLevelComponent[], comment: string): APIMessageTopLevelComponent[] {
+/** Add the comment, then its photos and GIFs, at the end of a post block, or leave the block alone when its text does not fit. */
+export function blockWithTopComment(block: APIMessageTopLevelComponent[], { text, media }: ShownComment): APIMessageTopLevelComponent[] {
   const index = block.findIndex(component => component.type === ComponentType.Container);
   const container = block[index];
-  if (container?.type !== ComponentType.Container || textLength(block) + comment.length > MAX_COMPONENT_TEXT) return block;
+  if (container?.type !== ComponentType.Container || textLength(block) + text.length > MAX_COMPONENT_TEXT) return block;
   return block.map((component, position) => position === index ? { ...container,
-    components: [...container.components, { type: ComponentType.TextDisplay, content: comment }] } : component);
+    components: [...container.components, { type: ComponentType.TextDisplay, content: text },
+      ...(media.length ? [{ type: ComponentType.MediaGallery as const,
+        items: media.map(({ type, url }) => ({ media: { url }, description: `${type === 'gif' ? 'GIF' : 'Photo'} from the top reply.` })) }] : [])] } : component);
 }
 
 /**
@@ -73,27 +85,25 @@ export function blockWithTopComment(block: APIMessageTopLevelComponent[], commen
  * replies; a LinkedIn comment came with its page. Never rejects: the comment is optional.
  */
 export async function findTopComment(post: { tweet?: TweetTranslation; bluesky?: BlueskyPost; linkedIn?: TopComment | null },
-  { lookupXReply, lookupBlueskyReply }: TopCommentSources): Promise<string | null> {
+  { lookupXReply, lookupBlueskyReply }: TopCommentSources): Promise<ShownComment | null> {
   try {
     if (post.tweet) {
       const id = /\/status\/(\d{1,20})$/.exec(post.tweet.url ?? '')?.[1];
       if (!id || !lookupXReply || !((post.tweet.replies ?? 0) > 0) || tweetSensitivity(post.tweet) === 'sensitive') return null;
-      const reply = await lookupXReply(id);
-      return reply && formatTopComment(reply, 'reply');
+      return shown(await lookupXReply(id), 'reply');
     }
     if (post.bluesky) {
       const key = post.bluesky.url.split('/post/')[1];
       if (!key || !lookupBlueskyReply || !((post.bluesky.replyCount ?? 0) > 0)) return null;
-      const reply = await lookupBlueskyReply(`${post.bluesky.author.did}/${key}`);
-      return reply && formatTopComment(reply, 'reply');
+      return shown(await lookupBlueskyReply(`${post.bluesky.author.did}/${key}`), 'reply');
     }
-    return post.linkedIn ? formatTopComment(post.linkedIn, 'comment') : null;
+    return shown(post.linkedIn ?? null, 'comment');
   } catch { return null; }
 }
 
 /** The comment if it is ready within the wait; a slow lookup or a cancelled delivery publishes without it. */
-export async function topCommentInTime(pending: Promise<string | null> | undefined, signal?: AbortSignal,
-  waitMs = TOP_COMMENT_WAIT_MS): Promise<string | null> {
+export async function topCommentInTime(pending: Promise<ShownComment | null> | undefined, signal?: AbortSignal,
+  waitMs = TOP_COMMENT_WAIT_MS): Promise<ShownComment | null> {
   if (!pending || signal?.aborted) return null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {

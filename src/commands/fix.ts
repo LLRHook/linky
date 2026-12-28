@@ -38,7 +38,7 @@ import { redditBlock, type RedditTitleLookup } from '../services/RedditPost';
 import type { BlueskyLookup } from '../services/BlueskyPost';
 import { blueskyPanelComponents, blueskyPostPanel } from '../services/BlueskyPanel';
 import { translateRepost, tweetPostPanel } from '../services/TweetPresentation';
-import { tweetPanelComponents, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed } from '../services/TweetPanel';
+import { tweetPanelComponents, tweetPanelFallback, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed } from '../services/TweetPanel';
 import { watchMessageMedia } from '../services/MediaWatch';
 import type { TweetLookup, TweetTranslation } from '../services/TweetTranslation';
 import { prepareTweetDelivery, sensitiveTweetNotice, withTweetSensitivity, type TweetSources } from '../services/TweetSensitivity';
@@ -422,7 +422,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
           videoMetadata: panelMedia.length > 0 && !(hlsPosterFallback && !tweetPanel) }) === 'unconfirmed';
       } finally { watcher.close(); }
       if (blockUnconfirmed && tweetPanel) {
-        const posterFallback = tweetPanelPosterFallback(tweetPanel.tweet, '');
+        const posterFallback = tweetPanelFallback(tweetPanel.tweet, '');
         if (posterFallback) {
           const posterWatcher = watchMessageMedia(interaction.client, interaction.channelId,
             value => panelMediaReady(value, posterFallback.media), { timeoutMs: 10_000,
@@ -533,7 +533,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     // Linky's own cards become the block an X post gets, when the reply holds nothing else.
     const cardPost = preview.ok && embeds.length && !presentation.embeds?.length && files.length === articleUploads.length &&
       expected.every(item => item.explicitEmbeds) ? cardBlocks(embeds, '') : null;
-    const commentCard = topComment ? cardWithTopComment(embeds[0], topComment) : null;
+    const commentCard = topComment ? cardWithTopComment(embeds[0], topComment.text) : null;
     const redditPost = preview.ok && links.length === 1 && expected.length === 1 && expected[0].platform === 'reddit' && !files.length && !embeds.length
       ? await redditBlock(reply(message), expected[0].source, '', lookupRedditTitle,
         activeConfig.rewritePlatforms.includes('articles') ? lookupArticle : undefined) : null;
