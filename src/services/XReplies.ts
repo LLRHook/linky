@@ -1,11 +1,24 @@
 import { record, count } from './JsonFields';
 import { readBoundedJson } from './BoundedJson';
 import { X_HANDLE } from './SocialProviders';
-import type { TopComment, TopCommentLookup } from './TopComment';
+import { gifAddress, onHost } from './TweetPanel';
+import type { CommentMedia, TopComment, TopCommentLookup } from './TopComment';
 
 const id = (value: unknown): value is string => typeof value === 'string' && /^\d{1,20}$/.test(value);
-// X puts the handles a reply answers in front of its words.
-const ADDRESSEES = /^(?:@[A-Za-z0-9_]{1,15}\s+)+/;
+// X puts the handles a reply answers in front of its words; a reply of only photos or a GIF holds nothing else.
+const ADDRESSEES = /^(?:@[A-Za-z0-9_]{1,15}(?:\s+|$))+/;
+const MAX_MEDIA = 4;
+
+/** A reply's photos and GIFs from X's own media hosts, in order; a video is left out. */
+function replyMedia(value: unknown): CommentMedia[] {
+  const all = record(value).all, media: CommentMedia[] = [];
+  for (const { type, url: address } of (Array.isArray(all) ? all : []).map(record)) {
+    if (typeof address !== 'string' || type !== 'photo' && type !== 'gif') continue;
+    const url = type === 'gif' ? gifAddress(address) : onHost(address, 'pbs.twimg.com') ? address : undefined;
+    if (url && !media.some(item => item.url === url)) media.push({ type, url });
+  }
+  return media.slice(0, MAX_MEDIA);
+}
 
 /** The most liked direct reply by someone else, newest first on a tie. Unliked and sensitive replies are never picked. */
 export function parseXReplies(value: unknown, statusId: string): TopComment | null {
@@ -21,10 +34,11 @@ export function parseXReplies(value: unknown, statusId: string): TopComment | nu
         typeof author.screen_name !== 'string' || !X_HANDLE.test(author.screen_name) ||
         author.screen_name.toLowerCase() === poster ||
         !count(reply.likes) || reply.likes < 1 || !count(reply.created_timestamp)) continue;
-    const text = reply.text.replace(ADDRESSEES, '').trim();
-    if (!text || best && (reply.likes < best.likes || reply.likes === best.likes && reply.created_timestamp <= best.time)) continue;
+    const text = reply.text.replace(ADDRESSEES, '').trim(), media = replyMedia(reply.media);
+    if (!text && !media.length || best && (reply.likes < best.likes || reply.likes === best.likes && reply.created_timestamp <= best.time)) continue;
     best = { likes: reply.likes, time: reply.created_timestamp,
-      reply: { name: author.name.slice(0, 256), handle: author.screen_name, text: text.slice(0, 501), likes: reply.likes } };
+      reply: { name: author.name.slice(0, 256), handle: author.screen_name, text: text.slice(0, 501), likes: reply.likes,
+        ...(media.length ? { media } : {}) } };
   }
   return best?.reply ?? null;
 }

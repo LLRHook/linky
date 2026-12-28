@@ -31,6 +31,27 @@ test('unusable X replies are never picked, however many likes they have', () => 
   for (const value of [null, [], { status: fixture.status }, { ...fixture, replies: {} }]) assert.equal(parseXReplies(value, ID), null);
 });
 
+test('a reply of only photos or a GIF keeps them and never shows the handle it answers', () => {
+  const photo = (name: string, host = 'pbs.twimg.com') => ({ type: 'photo', url: `https://${host}/media/${name}.jpg?name=orig` });
+  const pick = (extra: Record<string, unknown>) => parseXReplies(conversation([reply({ likes: 29, ...extra }), reply({ id: '9', likes: 12, text: '@NASA In words' })]), ID)!;
+  // FxTwitter returns the addressed handle alone, with nothing after it.
+  const only = pick({ text: '@NASA', media: { all: [photo('A')] } });
+  assert.equal(only.text, ''); assert.equal(only.likes, 29); assert.deepEqual(only.media, [photo('A')]);
+  const gif = (path: string) => ({ type: 'gif', url: `https://video.twimg.com/${path}` });
+  const animated = pick({ text: '@NASA', media: { all: [gif('tweet_video/Ab-1_c.mp4')] } });
+  assert.equal(animated.text, ''); assert.equal(animated.likes, 29);
+  assert.deepEqual(animated.media, [{ type: 'gif', url: 'https://gif.fxtwitter.com/tweet_video/Ab-1_c.gif' }], 'the real GIF, not X\'s MP4');
+  const both = pick({ text: '@NASA @ESA Look', media: { all: [photo('A'), photo('A'), ...'BCDE'.split('').map(name => photo(name))] } });
+  assert.equal(both.text, 'Look'); assert.deepEqual(both.media, 'ABCD'.split('').map(name => photo(name)), 'four different photos at most');
+  for (const [reason, media] of Object.entries({ 'no media': {}, 'another host': { all: [photo('A', 'evil.test')] }, 'a lookalike host': { all: [photo('A', 'pbs.twimg.com.evil.test')] },
+    'plain HTTP': { all: [{ type: 'photo', url: 'http://pbs.twimg.com/media/A.jpg' }] }, 'a video': { all: [{ type: 'video', url: 'https://video.twimg.com/a.mp4' }] },
+    'a GIF on another host': { all: [{ type: 'gif', url: 'https://evil.test/tweet_video/a.mp4' }] }, 'a GIF at another path': { all: [gif('other/a.mp4')] },
+    malformed: { all: [null, { type: 'photo' }, { type: 'photo', url: 'x' }] }, 'not a list': { all: {} } })) {
+    assert.equal(pick({ text: '@NASA', media }).text, 'In words', reason);
+    assert.equal(pick({ text: '@NASA Look', media }).media, undefined, reason);
+  }
+});
+
 test('the X lookup asks one fixed public address without credentials and shares and caches its answer', async () => {
   let now = 0, calls = 0;
   const lookup = createXReplies(async (url, options) => {

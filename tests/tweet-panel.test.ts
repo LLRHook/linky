@@ -13,7 +13,7 @@ import { execute } from '../src/commands/fix';
 import type { Config } from '../src/config';
 import { createLinkRepostHandler } from '../src/services/SocialLinkService';
 import { repostControls } from '../src/services/RepostPresentation';
-import { formatTweetStatCounts, formatTweetStats, formatVideoDuration, panelLead, tweetPanelComponents, tweetPanelMedia, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed, MEDIA_PROBE_TIMEOUT } from '../src/services/TweetPanel';
+import { formatTweetStatCounts, formatTweetStats, formatVideoDuration, panelLead, tweetPanelComponents, tweetPanelMedia, tweetPanelFallback, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed, MEDIA_PROBE_TIMEOUT } from '../src/services/TweetPanel';
 import type { ExpectedPreview, PreviewResult } from '../src/services/PreviewRecovery';
 import { translationEmbeds, tweetPostPanel } from '../src/services/TweetPresentation';
 import type { TweetLookup, TweetMedia, TweetTranslation } from '../src/services/TweetTranslation';
@@ -99,11 +99,60 @@ test('a quoted video post becomes one block with its author, translated text and
   assert.doesNotMatch(JSON.stringify(block), /fixupx|vxtwitter|fxtwitter/);
 });
 
+const GIF_MP4 = 'https://video.twimg.com/tweet_video/HamSz-Ywa_Y.mp4', GIF = 'https://gif.fxtwitter.com/tweet_video/HamSz-Ywa_Y.gif';
+const GIF_TWEET: TweetTranslation = { ...TWEET, quote: undefined, media: [{ type: 'gif', url: GIF_MP4 }, { type: 'photo', url: PHOTO }], hasMedia: true, hasVideo: true };
+
+test('an X GIF is shown as a real GIF and is ready only when Discord loaded an image', () => {
+  const media = tweetPanelMedia(GIF_TWEET)!, block = tweetPanelComponents(GIF_TWEET, '')!;
+  assert.deepEqual(media, [{ type: 'gif', url: GIF }, { type: 'photo', url: PHOTO }]);
+  assert.match(JSON.stringify(block), /"url":"https:\/\/gif\.fxtwitter\.com\/tweet_video\/HamSz-Ywa_Y\.gif"\},"description":"GIF from the post\."/);
+  const typed = (content_type: string) => ({ components: proxying(block, item => ({ ...item, loading_state: 2, content_type: item.url === GIF ? content_type : 'image/jpeg' })) });
+  assert.equal(panelMediaReady(typed('image/gif'), media), true); assert.equal(panelMediaReady(typed('video/mp4'), media), false);
+  // Anything but X's own GIF address keeps the file it has.
+  for (const item of [{ type: 'video', url: GIF_MP4 }, { type: 'gif', url: 'https://video.twimg.com/other/clip.mp4' }, { type: 'gif', url: 'https://video.twimg.com/tweet_video/a/b.mp4' }] as TweetMedia[]) {
+    assert.deepEqual(tweetPanelMedia({ ...GIF_TWEET, media: [item] }), [item]);
+  }
+});
+
+test('the fallback block shows a GIF as X\'s own MP4, and exists only when it would differ', () => {
+  const fallback = tweetPanelFallback(GIF_TWEET, '')!;
+  assert.deepEqual(fallback.media, GIF_TWEET.media); assert.match(JSON.stringify(fallback.components), /tweet_video\/HamSz-Ywa_Y\.mp4/);
+  assert.doesNotMatch(JSON.stringify(fallback.components), /gif\.fxtwitter/);
+  assert.equal(tweetPanelFallback(TWEET, ''), null);
+  assert.deepEqual(tweetPanelFallback(LONG_TWEET, ''), tweetPanelPosterFallback(LONG_TWEET, ''));
+});
+
+for (const mode of ['automatic', 'manual'] as const) test(`${mode}: a GIF Discord cannot load is switched in place to X's MP4`, async () => {
+  const answer = (components: APIMessageTopLevelComponent[]) => JSON.stringify(components).includes(GIF)
+    ? proxying(components, item => ({ ...item, loading_state: 3 })) : loaded(components);
+  let last: string;
+  if (mode === 'automatic') {
+    const f = automatic({ ready: false, translate: false, lookup: async () => GIF_TWEET });
+    const emit = (id: string, components: APIMessageTopLevelComponent[]) => f.client.emit(Events.Raw, { t: 'MESSAGE_UPDATE',
+      d: { id, channel_id: CHANNEL, author: { id: BOT }, components: answer(components) } });
+    const send = f.source.channel.send, edit = f.replacement.edit;
+    f.source.channel.send = async (payload: MessageCreateOptions) => { const sent = await send(payload); emit(sent.id, published(payload) as APIMessageTopLevelComponent[]); return sent; };
+    f.replacement.edit = async (payload: { components: APIMessageTopLevelComponent[] }) => { const edited = await edit(payload); emit(edited.id, payload.components); return edited; };
+    await f.run();
+    assert.equal(f.sends.length, 1, 'no native card'); assert.match(JSON.stringify(published(f.sends[0])), /HamSz-Ywa_Y\.gif/);
+    last = JSON.stringify(f.edits.at(-1));
+  } else {
+    const f = manual({ ready: false }), edit = f.interaction.editReply.bind(f.interaction);
+    f.interaction.editReply = (async (payload: Payload) => {
+      const edited = await edit(payload as never);
+      if (payload.components) f.client.emit(Events.Raw, { t: 'MESSAGE_UPDATE', d: { id: edited.id, channel_id: 'channel', author: { id: BOT }, components: answer(payload.components) } });
+      return edited;
+    }) as typeof f.interaction.editReply;
+    await execute(f.interaction, config, { lookupTweet: async () => GIF_TWEET, verifyPreview: forbidden.forbid('The MP4 block needs no native card') });
+    last = JSON.stringify(f.events.filter(event => event.name === 'edit').at(-1));
+  }
+  assert.match(last, /tweet_video\/HamSz-Ywa_Y\.mp4/); assert.doesNotMatch(last, /gif\.fxtwitter|could not be confirmed/); assert.match(last, /linky:remove/);
+});
+
 test('with a quote, each person\'s media follows their own words', () => {
-  const GIF = 'https://video.twimg.com/tweet_video/clip.mp4';
   const shown = (tweet: TweetTranslation) => (tweetPanelComponents(tweet, '') as unknown as Component[])[0].components!.map(component =>
     component.type === ComponentType.MediaGallery ? component.items!.map(item => item.media.url) : texts([component])[0].split('\n').at(-1));
-  const gif: TweetMedia[] = [{ type: 'gif', url: GIF }], photo: TweetMedia[] = [{ type: 'photo', url: PHOTO }];
+  const gif: TweetMedia[] = [{ type: 'gif', url: GIF_MP4 }], photo: TweetMedia[] = [{ type: 'photo', url: PHOTO }];
   const post = (own: TweetMedia[], quoted: TweetMedia[]) => ({ ...TWEET, media: own, hasMedia: own.length > 0, quote: { ...QUOTED, language: null, media: quoted, hasMedia: quoted.length > 0 } });
   assert.deepEqual(shown(post(gif, [])), ['The outer post.', [GIF], '> The translated quote.'], 'the poster\'s media comes before the quote');
   assert.deepEqual(shown(post([], gif)), ['The outer post.', '> The translated quote.', [GIF]], 'the quoted media comes after it');
@@ -661,6 +710,23 @@ for (const post of [PHOTO_POST, TEXT_POST]) test(`an automatic block of ${post.t
   assert.equal(last.content, undefined); assert.equal(texts(last.components).at(-1), SHOWN_REPLY);
   assert.deepEqual(last.allowedMentions.parse, []); assert.match(JSON.stringify(last), /linky:remove/); assert.doesNotMatch(JSON.stringify(last), /linky:replies/);
   assert(f.events.indexOf('ownership') < f.events.lastIndexOf('controls')); assert(f.events.includes('delete original'));
+});
+
+for (const mode of ['automatic', 'manual'] as const) for (const [type, url, description] of [['photo', 'https://pbs.twimg.com/media/Reply.jpg?name=orig', 'Photo from the top reply.'],
+  ['gif', 'https://gif.fxtwitter.com/tweet_video/Reply.gif', 'GIF from the top reply.']] as const) test(`${mode}: a top reply of only a ${type} shows it last, under its writer`, async () => {
+  const lookup = async () => ({ ...PHOTO_POST, replies: 47 }), lookupXReply = async () => ({ ...REPLY, text: '', media: [{ type, url }] });
+  let last: { components?: unknown[] };
+  if (mode === 'automatic') {
+    const f = automatic({ replies: true, translate: false, lookup, wiring: { lookupXReply } });
+    await f.run(); last = f.edits.at(-1) as typeof last;
+  } else {
+    const f = manual();
+    await execute(f.interaction, config, { serverPreferences: () => ({ replies: true }), lookupTweet: lookup, lookupXReply });
+    last = f.events.filter(event => event.name === 'edit').at(-1)!.payload as typeof last;
+  }
+  const container = (last.components as { type: number; components: unknown[] }[]).find(component => component.type === ComponentType.Container)!;
+  assert.deepEqual(container.components.slice(-2), [{ type: ComponentType.TextDisplay, content: SHOWN_REPLY.split('\n')[0] },
+    { type: ComponentType.MediaGallery, items: [{ media: { url }, description }] }]);
 });
 
 for (const replies of [false, undefined]) test(`replies ${replies}: an automatic post sends no reply lookup and stays as it was`, async () => {

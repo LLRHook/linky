@@ -8,7 +8,7 @@ import type { EromeAlbumSessions } from '../services/EromeAlbumSessions';
 import { eromeMediaComponents, messageHasEromeMedia, sendEromeMedia, watchEromeMedia,
   type EromeMedia, type EromeMediaBinding } from '../services/EromeMedia';
 import { preparePrivateMedia, privateMediaSource, type PrivateMediaPreparer } from '../services/PrivateMedia';
-import { blockWithTopComment, topCommentInTime } from '../services/TopComment';
+import { blockWithTopComment, topCommentInTime, type ShownComment } from '../services/TopComment';
 import type { ExpectedPreview, PreviewResult } from '../services/PreviewRecovery';
 
 interface ManualMediaBlockDelivery {
@@ -26,7 +26,7 @@ interface ManualMediaBlockDelivery {
   /** The caller can publish a card in place of a block whose media is not confirmed. */
   fallback?: boolean;
   /** Added to the block after its media is confirmed, when it is ready in time. */
-  pendingComment?: Promise<string | null>;
+  pendingComment?: Promise<ShownComment | null>;
   /** Reported to `observePreview` on success; false for poster-thumbnail fallbacks. */
   videoMetadata?: boolean;
 }

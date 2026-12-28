@@ -32,7 +32,7 @@ import { evaluateScope } from './ServerScope';
 import type { RepostRecord, RepostRefreshResult } from './RepostRegistry';
 import { verifyPublishedPreviews, nextProviderContent, waitForPreviews, type PreviewResult, type ExpectedPreview } from './PreviewRecovery';
 import { translateRepost, tweetPostPanel } from './TweetPresentation';
-import { panelLead, tweetPanelComponents, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed } from './TweetPanel';
+import { panelLead, tweetPanelComponents, tweetPanelFallback, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed } from './TweetPanel';
 import { watchMessageMedia } from './MediaWatch';
 import { findReplyContext } from './ReplyContext';
 import { parseEromeUrl } from './Erome';
@@ -591,10 +591,10 @@ export function createLinkRepostHandler(
       let postVerified = inlinePost ? !panelMedia.length || await mediaWatcher!.verify(replacement) : false;
       mediaPreviewStage?.finish(eromeVerified || postVerified ? 'ok' : 'unavailable');
       // When a long X video cannot play inline in Discord, switch the Components V2 block in place to its pbs.twimg.com
-      // poster thumbnail with an explicit duration note before falling back to native cards.
+      // poster thumbnail with an explicit duration note before falling back to native cards. A GIF switches to X's MP4.
       if (inlinePost && !postVerified && tweetPanel && !posterFallbackUsed && enabled() && !delivery.context.signal?.aborted &&
           sourceVersion(message) === version) {
-        const posterFallback = tweetPanelPosterFallback(tweetPanel.tweet, panelLeadLine);
+        const posterFallback = tweetPanelFallback(tweetPanel.tweet, panelLeadLine);
         if (posterFallback) {
           mediaWatcher?.close();
           mediaWatcher = watchMessageMedia(message.client, channelId, value => panelMediaReady(value, posterFallback.media), {
@@ -614,7 +614,7 @@ export function createLinkRepostHandler(
           if (postVerified) {
             inlinePost = posterFallback.components;
             posterFallbackUsed = true;
-            log.info(resultContext, 'Post block video unconfirmed; published thumbnail fallback block instead');
+            log.info(resultContext, 'Post block media unconfirmed; published its fallback block instead');
           }
         }
       }
@@ -792,13 +792,13 @@ export function createLinkRepostHandler(
       // A YouTube comment is shown only while its cleanup record exists, and leaves with the other YouTube data.
       const video = publication && preferences.replies === true && youtubeLinks.length === 1
         ? youtube.get(youtubeLinks[0].id)?.topComment : undefined;
-      const topComment = video ? formatTopComment({ name: video.author, text: video.text }, 'YouTube comment')
-        : rememberRepost ? await topCommentInTime(pendingComment, delivery.context.signal) : null;
+      const videoComment = video ? formatTopComment({ name: video.author, text: video.text }, 'YouTube comment') : null;
+      const topComment = !video && rememberRepost ? await topCommentInTime(pendingComment, delivery.context.signal) : null;
       const withComment = (block: NonNullable<typeof inlineBlock>) => topComment ? blockWithTopComment(block, topComment) : block;
       // Discord draws previews below the message text, so a card carries its comment inside, and a native X or Bluesky
       // preview goes without one. A YouTube player cannot be moved into a card.
-      const commentCard = topComment && !video && articles.length === 1 && embeds?.length === 1 && expected.every(item => item.explicitEmbeds)
-        ? cardWithTopComment(embeds[0], topComment) : null;
+      const commentCard = topComment && articles.length === 1 && embeds?.length === 1 && expected.every(item => item.explicitEmbeds)
+        ? cardWithTopComment(embeds[0], topComment.text) : null;
       // Remove is offered only now, after any deletion of the original has finished.
       const finalControls = () => repostControls(controlSource, { sharer });
       // Linky's own cards become the block an X post gets, once they are confirmed and saved. It needs the message to
@@ -819,7 +819,7 @@ export function createLinkRepostHandler(
           return false;
         }) : false;
       if (rememberRepost && !redrawn) await replacement.edit({
-        ...(originalMedia || inlineBlock || inlinePost ? {} : video && topComment ? { content: contentWithTopComment(content, topComment) }
+        ...(originalMedia || inlineBlock || inlinePost ? {} : videoComment ? { content: contentWithTopComment(content, videoComment) }
           : commentCard ? { embeds: [commentCard] } : {}),
         components: originalMedia ? eromeMediaComponents(originalMedia, content,
           finalControls().map(row => row.toJSON()).concat(albumControl ? [albumControl] : []))
