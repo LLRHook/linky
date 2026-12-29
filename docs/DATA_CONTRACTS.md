@@ -360,6 +360,10 @@ Auth: Own guild preference. Request: Optional enabled: boolean.
 
 Response: Private current choice/saved opt-out. Errors / idempotency / pagination / rate limits: Repeated choice no-op; no old scan; full/failed store explained. Source: owning module in Architecture §4.
 
+#### Private preview preferences
+
+`/personal` is available in DMs and group DMs. The caller can read, update or reset their DM preview settings privately. `direct-preferences.json` stores only the caller’s Discord ID and deviations from the enabled defaults for supported platforms, translation, top replies and YouTube display. No conversation or channel is stored in that file. A reset or restoring defaults removes the entry. No automatic expiry. The store rejects invalid keys or values and limits writes to 10,000 users and 4 MiB. This file is independent of the server opt-out store.
+
 ### API-005 — Diagnose (v1.0.0)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `/diagnose`. Owner/consumer: CMP-086.
 
@@ -370,9 +374,11 @@ Response: Private scope/permission/support observations. Errors / idempotency / 
 ### API-006 — Manual preview (v1.0.0)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `/fix`. Owner/consumer: CMP-087.
 
-Auth: Guild/user install, permissions/upload allowance/Erome policy. Request: Required link: string<=1500;up to 3 supported links or5 community posts within shared card limits.
+Auth: Guild/user install, permissions/upload allowance/Erome policy. Request: A required link or score share up to 1,500 characters, with up to three supported links or five community posts within shared card limits. Optional `media_only` and `replies` flags apply to one request. A positive reply override cannot bypass a server setting.
 
 Response: Preview or private failure/guidance. Errors / idempotency / pagination / rate limits: Always keep source; requester owns Remove; mixed unsupported sets explained. Source: owning module in Architecture §4.
+
+Both manual commands use the same preview settings. A single eligible video can have public, journaled YouTube details in an enabled server. In DMs the requester receives a private snapshot. A button in the shared message can request another private snapshot for up to 24 hours. The handler checks the original application message and video, viewer preferences and expiry. No persistent DM interaction token or DM video metadata record is needed.
 
 ### API-007 — Message context action (v1.0.0)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `Fix with Linky`. Owner/consumer: CMP-087.

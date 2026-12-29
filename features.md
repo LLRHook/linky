@@ -324,3 +324,26 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** shipped-pending-migration
 - **Implementation:** src/services/BlueskyPanel.ts, src/services/InstagramPresentation.ts and src/services/RedditPost.ts end the author line with a Post link, and Reddit's linked article uses the same line with an Article link; src/services/PostBlock.ts shows an avatar beside the text as X posts do. Tests: tests/bluesky-panel.test.ts, tests/instagram-panel.test.ts, tests/reddit-post.test.ts, tests/literal-text.test.ts, tests/card-block.test.ts.
 - **Docs:** README.md, docs/article-previews.md, docs/media-blocks.md, docs/srs/social.md
+
+### [FEAT-1798526794] Show top replies in DMs and enrich manual YouTube previews
+- [x] **Priority:** high
+- **Area:** commands, previews, personal settings
+- **File(s):** src/bot.ts, src/commands/fix.ts, src/commands/fixYouTube.ts, src/commands/personal.ts, src/services/DirectPreferences.ts
+- **Req:** CMD-FR-019, RPL-FR-024
+- **Depends on:** none (existing public post and video providers)
+- **UI:** Discord /fix replies, Apps > Fix with Linky, /personal and private video details
+- **Why:** DM fixes omitted available replies and manual videos lacked the details offered by automatic previews.
+- **Approach:** Use caller-scoped DM preferences, share supported post rendering, journal visible video details in enabled servers, and return private snapshots in DMs.
+- **Library / dependency notes:** Existing discord.js and provider adapters only.
+- **Acceptance criteria:**
+  - Single supported DM posts show available top replies by default, with a one-request override and no server bypass.
+  - Personal choices are private, isolated, persistent, and resettable without changing automatic server opt-outs.
+  - Manual videos preserve the player and add eligible controls and comments with expiry or private DM details. Failures preserve native playback.
+  - DM and group DM actions handle supported result cards and retain original messages.
+- **Test plan:** Offline interaction, provider, source race, expiry, restart and deployment checks, then production command and process checks.
+- **Out of scope:** Monitoring DM traffic, overriding operator policy, new OAuth scopes, or changing server defaults.
+- **Bump:** minor
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** Default eligible DM previews on, support per-request and /personal overrides, and give confirmed manual videos tracked server details or a private DM snapshot. Score cards and account-install source checks are covered by offline regression fixtures.
+- **Docs:** README.md, docs/DATA_CONTRACTS.md, docs/srs/commands.md, docs/srs/replies.md and the separate linky-web privacy and guides change.

@@ -27,6 +27,7 @@ test('only the listed commands reach personal installs and DMs; every other comm
   assert.deepEqual(Object.fromEntries(body.map(command => [command.name, { type: command.type ?? ChatInput,
     installs: command.integration_types, contexts: command.contexts, permission: command.default_member_permissions ?? undefined }])), {
     help: { type: ChatInput, ...everywhere },
+    personal: { type: ChatInput, ...everywhere, contexts: [InteractionContextType.BotDM, InteractionContextType.PrivateChannel] },
     fix: { type: ChatInput, ...everywhere },
     report: { type: ChatInput, ...everywhere },
     'Fix with Linky': { type: Message, ...everywhere },

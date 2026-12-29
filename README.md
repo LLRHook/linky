@@ -17,7 +17,7 @@ The [dated preview support observations](docs/provider-checks.md#dated-preview-s
 
 **[Add Linky to your server](https://discord.com/oauth2/authorize?client_id=1491240385031311470&permissions=277025516544&integration_type=0&scope=bot+applications.commands)**
 
-**[Add Linky to your account](https://discord.com/oauth2/authorize?client_id=1491240385031311470&integration_type=1&scope=applications.commands)** to use `/fix link:` and a message's **Apps → Fix with Linky** action in servers or DMs. Both installs also offer private `/help`, `/report` and **Apps → Report to Linky**. An account install works in DMs, group DMs and servers without a bot installation where Discord allows the command. If a server channel is unavailable to Linky, a public fix requires both regular and thread send permission. Each fix handles up to three supported links, or five YouTube community posts together within Discord's shared card limits. Share community posts separately from other supported links and YouTube videos. It keeps the source message; YouTube videos use native previews without API statistics. Personal installation does not watch your DMs or enable automatic fixing in servers.
+**[Add Linky to your account](https://discord.com/oauth2/authorize?client_id=1491240385031311470&integration_type=1&scope=applications.commands)** to use `/fix link:` and a message's **Apps → Fix with Linky** action in servers or DMs. Both installs also offer private `/help`, `/report` and **Apps → Report to Linky**. An account install works in DMs, group DMs and servers without a bot installation where Discord allows the command. If a server channel is unavailable to Linky, a public fix requires both regular and thread send permission. Each fix handles up to three supported links, or five YouTube community posts together within Discord's shared card limits. Share community posts separately from other supported links and YouTube videos. It keeps the source message; single YouTube videos keep the native player and can include [video details](#personal-previews). Personal installation does not watch your DMs or enable automatic fixing in servers.
 
 You must be the server owner or have **Administrator** or **Manage Server** permission in that server to enable Linky.
 
@@ -170,16 +170,27 @@ python .cycle\trackers.py install
 ```
 <!-- cycle:tracker-setup end -->
 
+### Personal previews
+
+Use `/personal` in a DM or group DM to see your choices. Supported platforms, English X translation, top comments and YouTube details are on by default wherever the operator enables them. Both `/fix` and **Apps → Fix with Linky** use the invoking account’s preferences. For QB Dimes, select a shared result or supply the challenge link. Linky renders only the score from the selected text.
+
+- `/fix replies:false` skips a comment once. In DMs, `replies:true` can show one without changing your saved settings.
+- `/personal replies:false`, `/personal translate_tweets:false` and platform switches change future DM requests.
+- `/personal youtube_display` selects **Preview only**, **Counts only** or **Counts and top comment**. A single video can give the requester a private snapshot. Other participants can press **YouTube details** for a private snapshot for 24 hours. The shared button contains no counts or comment text and can remain visible after expiry.
+- `/personal reset:true` deletes your saved choices. Linky stores the user ID and differences from defaults in `direct-preferences.json` next to server settings, limited to 10,000 accounts and 4 MiB. Choices last until changed or reset. Backups are separate.
+
+Personal previews keep the source. They do not monitor DMs, change server preferences or enable server-only features such as age-restricted media. Server settings apply to requests made in servers. A confirmed manual video can show server controls in an enabled channel with message history access, a configured API key and working cleanup.
+
 ### Top comment
 
-Off by default. Server admins turn it on with `/settings replies:true` and off with `replies:false`. Linky then adds one line of attribution and one comment, trimmed to 200 characters, inside its own post when a message or `/fix` request holds a single X, Bluesky, LinkedIn or YouTube post:
+On by default in DMs. Off by default in servers. Server admins turn it on with `/settings replies:true` and off with `replies:false`. For one eligible X, Bluesky or LinkedIn post, or a server YouTube video, Linky can add an attributed comment of up to 200 characters. DM YouTube snapshots are private. An X reply looks like this.
 
 ```
 💬 Top reply · Ada @ada · 1.2K likes
 Nice post
 ```
 
-No extra permission is needed and no thread is opened. The post is published and checked first; the comment is added in the edit that adds Linky's buttons. It comes after the post: last in an X or Bluesky block, last in the LinkedIn block too. Photos and GIFs in an X reply, up to four, come right under it; a reply of only photos or a GIF shows its writer and that media. Discord loads photos from `pbs.twimg.com` and GIFs from `gif.fxtwitter.com`. Videos in a reply are not shown. Only a YouTube comment sits above the preview, because Discord draws a native video player below the message text. An X or Bluesky post that keeps the native preview gets no comment. If the comment is not ready within 1.5 seconds, or its source fails, the post stays without one.
+No extra permission is needed and no thread is opened. Linky confirms the preview before adding the comment. Public YouTube comments require a saved cleanup record. It comes after the post: last in an X or Bluesky block, last in the LinkedIn block too. Photos and GIFs in an X reply, up to four, come right under it; a reply of only photos or a GIF shows its writer and that media. Discord loads photos from `pbs.twimg.com` and GIFs from `gif.fxtwitter.com`. Videos in a reply are not shown. Only a YouTube comment sits above the preview, because Discord draws a native video player below the message text. An X or Bluesky post that keeps the native preview gets no comment. X and Bluesky wait up to 1.5 seconds for a reply after confirmation. A lookup failure leaves the post without a comment.
 
 | Platform | Which comment | Where it comes from |
 | --- | --- | --- |
@@ -188,6 +199,6 @@ No extra permission is needed and no thread is opened. The post is published and
 | LinkedIn | Most liked comment on the signed-out page, first on a tie | The page already read for the card |
 | YouTube | First comment in YouTube's relevance order | The lookup already made for **Top comment**; needs `YOUTUBE_API_KEY` and `/settings youtube_display:counts-and-comment` |
 
-X and Bluesky replies by the poster, without likes, or marked sensitive, labelled or hidden are never chosen. The choice comes from the replies the provider returns on its first page, so it can miss a more popular one. Mentions, links and formatting in the comment are made inert. X and Bluesky requests carry no cookies or credentials, refuse redirects, stop after five seconds and accept at most 256 KiB (X) or 1 MiB (Bluesky). Answers stay in memory for five minutes and failures for 30 seconds; comment text is never saved to disk. The comment is a snapshot and is not refreshed. A YouTube comment is removed with Linky's other YouTube data after 24 hours; if Discord refuses that edit, removal is retried for up to seven more days.
+X and Bluesky replies by the poster, without likes, or marked sensitive, labelled or hidden are never chosen. The choice comes from the replies the provider returns on its first page, so it can miss a more popular one. Mentions, links and formatting in the comment are made inert. X and Bluesky requests carry no cookies or credentials, refuse redirects, stop after five seconds and accept at most 256 KiB (X) or 1 MiB (Bluesky). Answers stay in memory for five minutes and failures for 30 seconds; comment text is never saved to disk. The comment is a snapshot and is not refreshed. A public YouTube comment is removed with Linky's other YouTube data after 24 hours; if Discord refuses that edit, removal is retried for up to seven more days.
 
 Earlier versions copied replies into public threads instead. Linky no longer opens them: their old buttons answer privately, and Remove, Retry, source changes and YouTube expiry still delete Linky's copied pages, then rename the thread **Replies removed** and archive it. Members' messages stay. See [cleanup of old reply threads](docs/self-hosting.md#cleanup-of-old-reply-threads).

@@ -69,6 +69,7 @@ export async function publishManualMediaBlock({ interaction, attempt, verifyMedi
       // The confirmed preview stays as it is when Discord refuses this optional edit.
       await interaction.editReply({ components: [...blockWithTopComment(block, topComment), ...buttonRows().map(row => row.toJSON())],
         allowedMentions: { parse: [] } }).catch(() => {});
+      if (!await current()) { await rollback(); return undefined; }
     }
     observePreview?.(expected, { ok: true, missing: [], videoMetadata });
     attempt.finish('confirmed');
@@ -84,7 +85,8 @@ export function manualButtons(links: readonly { source: string }[]): {
   buttons: ButtonBuilder[]; rows: () => ActionRowBuilder<ButtonBuilder>[];
 } {
   const buttons = links.map((link, index) => originalPostButton(link.source, index));
-  buttons.push(copyLinkButton(), new ButtonBuilder().setStyle(ButtonStyle.Secondary).setLabel('Remove').setCustomId('linky:remove-manual'));
+  if (links.length) buttons.push(copyLinkButton());
+  buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Secondary).setLabel('Remove').setCustomId('linky:remove-manual'));
   const rows = () => [0, 5].filter(start => buttons.length > start)
     .map(start => new ActionRowBuilder<ButtonBuilder>().addComponents(buttons.slice(start, start + 5)));
   return { buttons, rows };

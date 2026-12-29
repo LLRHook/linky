@@ -319,7 +319,9 @@ test('settings and help apply operator Erome restrictions per server without adv
     const f = interaction({}, guildId); await help(f.command, restricted, servers);
     const content = f.events[0].payload.content;
     assert.doesNotMatch(content, /Supported platforms:[^\n]*Erome|erome_channels|Automatic Erome/);
-    assert.match(content, /self-host/); assert(content.length <= 2000);
+    if (guildId) assert.match(content, /self-host/);
+    else assert.doesNotMatch(content, /Erome|\/settings/);
+    assert(content.length <= 2000);
   }
   assert.equal(effectivePreferences(restricted, { platforms: { erome: true } }, SERVER).platforms.includes('erome'), false);
   assert.equal(effectivePreferences(restricted, {}, other).platforms.includes('erome'), true);

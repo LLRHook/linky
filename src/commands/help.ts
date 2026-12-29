@@ -1,6 +1,8 @@
 import { SlashCommandBuilder, MessageFlags, ApplicationIntegrationType, InteractionContextType, type ChatInputCommandInteraction } from 'discord.js';
 import type { Config } from '../config';
-import type { ServerSettings } from '../services/ServerSettings';
+import type { ServerPreferences, ServerSettings } from '../services/ServerSettings';
+import { DIRECT_DEFAULTS, type DirectPreferences } from '../services/DirectPreferences';
+import { directSummary } from './personal';
 import { effectivePreferences, PLATFORM_NAMES } from './settings';
 import { evaluateScope } from '../services/ServerScope';
 import { EROME_UNAVAILABLE, isEromeAvailable } from '../services/EromeAvailability';
@@ -11,13 +13,38 @@ export const data = new SlashCommandBuilder()
   .setIntegrationTypes(ApplicationIntegrationType.GuildInstall, ApplicationIntegrationType.UserInstall)
   .setContexts(InteractionContextType.Guild, InteractionContextType.BotDM, InteractionContextType.PrivateChannel);
 
-export async function execute(interaction: ChatInputCommandInteraction, settings: Config, servers: ServerSettings): Promise<void> {
-  const override = interaction.guildId ? servers.get(interaction.guildId) : undefined;
-  const saved = interaction.guildId ? servers.getPreferences(interaction.guildId) : {};
-  const scope = evaluateScope({ guildId: interaction.guildId ?? '', channelId: interaction.channelId,
+const support = [
+  'For bugs use Apps → Report to Linky or /report. For abuse, rule violations, copyright, or data correction or deletion, email the hosted operator privately at victor.n.ivanov@gmail.com.',
+  '[Privacy](<https://linkybot.dev/privacy>) · [Terms](<https://linkybot.dev/terms>) · [Support](<https://linkybot.dev/support>). Self-hosted? Contact that bot’s operator.',
+];
+
+export async function execute(interaction: ChatInputCommandInteraction, settings: Config, servers: ServerSettings,
+  directPreferences?: DirectPreferences): Promise<void> {
+  if (!interaction.guildId) {
+    const saved: ServerPreferences = directPreferences && interaction.user ? directPreferences.get(interaction.user.id) : DIRECT_DEFAULTS;
+    await interaction.reply({
+      content: [
+        '**Linky in DMs and group DMs**',
+        'Use /fix link: or Apps → Fix with Linky to request a preview. Linky keeps the original message and does not monitor DMs.',
+        ...directSummary(settings, saved),
+        'Top comments are on by default for single X, Bluesky, LinkedIn and YouTube posts when available. Use /fix replies:false to hide the comment for one request.',
+        'Use /personal to view or change your DM defaults privately. Try /personal replies:false or /personal reset:true.',
+        ...(settings.rewritePlatforms.includes('bluesky') && saved.platforms?.bluesky !== false
+          ? ['Use /fix media_only:true for private image files from one public Bluesky image post.'] : []),
+        'Preview availability and playback depend on Discord and the provider.',
+        ...support,
+      ].join('\n\n'),
+      flags: MessageFlags.Ephemeral,
+      allowedMentions: { parse: [] },
+    });
+    return;
+  }
+  const override = servers.get(interaction.guildId);
+  const saved = servers.getPreferences(interaction.guildId);
+  const scope = evaluateScope({ guildId: interaction.guildId, channelId: interaction.channelId,
     threadParentId: interaction.channel?.isThread() ? interaction.channel.parentId : undefined,
     serverEnabled: override, preferences: saved, operatorChannelIds: settings.channelIds, operatorServerIds: settings.serverIds });
-  const enabled = interaction.guildId !== null && scope.enabled;
+  const enabled = scope.enabled;
   const serverEnabled = enabled && saved.channelIds === undefined && ['server', 'operator-server'].includes(scope.source);
   const preferences = effectivePreferences(settings, saved, interaction.guildId);
   const platforms = preferences.platforms.map(platform => PLATFORM_NAMES[platform]);
@@ -38,8 +65,7 @@ export async function execute(interaction: ChatInputCommandInteraction, settings
       preferences.translateTweets ? 'Non-English tweets show in English with a small source-language label when available.' : 'X translation is currently disabled.',
       `Top comment: ${preferences.replies ? 'On for single X, Bluesky, LinkedIn and YouTube posts.' : 'Off. Admins: /settings replies:true.'}`,
       'Instagram posts show their media without the caption. 🔗 privately sends a post’s link to copy.',
-      'For bugs use Apps → Report to Linky or /report. For abuse, rule violations, copyright, or data correction or deletion, email the hosted operator privately at victor.n.ivanov@gmail.com.',
-      '[Privacy](<https://linkybot.dev/privacy>) · [Terms](<https://linkybot.dev/terms>) · [Support](<https://linkybot.dev/support>). Self-hosted? Contact that bot’s operator.',
+      ...support,
       'Use !nolinky anywhere to skip a message. Links in <angle brackets>, code or spoilers are left alone.',
       '/autofix enabled:false privately skips your messages in this server; enabled:true restores it. Manual commands still work.',
       'Use /fix media_only:true for private Bluesky image files, /fix link: or Apps → Fix with Linky for an explicit preview. Personal installs run commands only; no DM monitoring.',

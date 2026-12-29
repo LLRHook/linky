@@ -259,17 +259,19 @@ The system shall use an ephemeral manual response when a guild requester lacks t
 - Traces: API-006, API-007, API-012, CMP-087
 
 ### CMD-FR-019 — Manual video statistics boundary
-The system shall retain native YouTube video previews without Data API statistics for manual requests.
+The system shall keep the native YouTube player on manual requests and optionally enrich one confirmed video.
 
 - Priority: Must
-- Rationale: Preserve the documented manual video statistics boundary behavior and failure boundary.
-- Source: README.md §Add to Discord: “YouTube videos use native previews without API statistics”; src/commands/fix.ts
+- Rationale: Give manual users the video details available to automatic previews while limiting public API data to messages Linky can clean up.
+- Source: README.md §Personal previews, src/commands/fix.ts and src/commands/fixYouTube.ts
 - Verification: Inspection
 - Status: Approved
 - Delivery: Implemented (source: `src/commands/fix.ts`)
 - UI: Discord — Manual video statistics boundary response and controls
 - Acceptance:
-  - Given a manual video request, when published, then the native link is retained without video-statistics lookup; community/presentation behavior is in docs/srs/social.md. (derived, confirm)
+  - A confirmed single video in an enabled server channel can receive journaled controls and an inline comment under the server preferences. Missing access, missing configuration, a failed provider or unavailable cleanup keeps the player.
+  - A DM or group DM receives a private snapshot and a shared details button that expires after 24 hours. The shared message includes no API counts or comment text. Preview only skips the lookup. Counts only skips comments.
+  - Both manual entry points use the caller’s DM choices. The default enables all supported previews. The optional replies flag on /fix overrides the DM choice once and cannot enable a disabled server feature. /personal privately views, changes or resets DM preferences independently of /autofix.
 - Traces: API-006, API-007, CMP-087, CMP-078
 
 ### CMD-FR-020 — Private diagnosis
