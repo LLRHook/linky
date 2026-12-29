@@ -18,7 +18,7 @@ export function effectivePreferences(config: Config, preferences: ServerPreferen
     platforms,
     translateTweets: config.translateTweets && preferences.translateTweets !== false && platforms.includes('x'),
     youtubeDisplay: preferences.youtubeDisplay ?? 'counts-and-comment',
-    eromeChannels: preferences.eromeChannels ?? 'age-restricted',
+    eromeChannels: 'age-restricted' as const,
   };
 }
 
@@ -42,9 +42,7 @@ export const data = new SlashCommandBuilder()
   .addBooleanOption(option => option.setName('articles').setDescription('Preview public articles, PDFs and supported publisher link cards in this server.'))
   .addBooleanOption(option => option.setName('pixiv').setDescription('Pilot public all-ages static Pixiv galleries; always keep the source.'))
   .addBooleanOption(option => option.setName('qbdimes').setDescription('Show shared QB Dimes results as one card in this server.'))
-  .addBooleanOption(option => option.setName('erome').setDescription('Preview Erome albums when available from the bot operator.'))
-  .addStringOption(option => option.setName('erome_channels').setDescription('Choose where this server permits Erome previews.')
-    .addChoices({ name: 'Age-restricted channels', value: 'age-restricted' }, { name: 'All enabled channels', value: 'all' }))
+  .addBooleanOption(option => option.setName('erome').setDescription('Preview Erome albums in age-restricted channels when available from the bot operator.'))
   .addBooleanOption(option => option.setName('replies').setDescription('Show the top comment under X, Bluesky, LinkedIn and YouTube posts (off by default).'))
   .addBooleanOption(option => option.setName('translate_tweets').setDescription('Translate non-English tweets when enabled by the bot operator.'))
   .addStringOption(option => option.setName('youtube_display').setDescription('Choose the extra details shown with YouTube previews.')
@@ -75,8 +73,6 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
   if (translateTweets !== null) patch.translateTweets = translateTweets;
   const youtubeDisplay = interaction.options.getString('youtube_display');
   if (youtubeDisplay !== null) patch.youtubeDisplay = youtubeDisplay as ServerPreferences['youtubeDisplay'];
-  const eromeChannels = interaction.options.getString('erome_channels');
-  if (eromeChannels !== null && eromeAvailable) patch.eromeChannels = eromeChannels as ServerPreferences['eromeChannels'];
   const changed = Object.keys(patch).length > 0;
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   if (changed) {
@@ -104,7 +100,7 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
       `Hide native previews in Reply: ${effective.replySuppressEmbeds ? 'On (needs Manage Messages)' : preferences.replySuppressEmbeds ? 'Off (saved on; requires Reply mode)' : 'Off'}. Stays hidden after Remove. No Linky undo; repost with this off for a new preview.`,
       ...REWRITE_PLATFORMS.map(platform => `${PLATFORM_NAMES[platform]}: ${effective.platforms.includes(platform) ? 'On' :
         !config.rewritePlatforms.includes(platform) || platform === 'erome' && !eromeAvailable ? 'Off (disabled by the bot operator)' : 'Off'}.`),
-      eromeAvailable ? `Erome channels: ${effective.eromeChannels === 'all' ? 'All enabled channels (chosen by a server admin).' : 'Age-restricted channels only.'}` : EROME_UNAVAILABLE,
+      eromeAvailable ? 'Erome channels: Age-restricted channels only.' : EROME_UNAVAILABLE,
       `English tweet translation: ${effective.translateTweets ? 'On when translation is available' :
         !config.translateTweets ? 'Off (disabled by the bot operator)' :
           !effective.platforms.includes('x') ? 'Off (X link fixing is disabled)' : 'Off'}.`,

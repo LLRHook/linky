@@ -14,8 +14,9 @@ import { cancelRegionalResponse, connectHttps, isPublicIpv4, regionalAbortable }
 import { formatLinkedInPost, isLinkedInPostUrl, linkedInVideoName, parseLinkedInPost, type LinkedInPost } from './LinkedIn';
 import { formatPdfSize, isPdf, parsePdf, type PdfDocument } from './PdfPreview';
 import { RETIRED_PROVIDERS, SOCIAL_PROVIDERS } from './SocialProviders';
-import { formatTruthSocialPost, parseTruthArchiveFeed, parseTruthSocialPage, parseTruthSocialStatus, parseTruthSocialUrl,
-  TRUTH_ARCHIVE, TRUTH_SOCIAL_HOST, truthSocialFileName, type TruthSocialFile, type TruthSocialLink, type TruthSocialPost } from './TruthSocial';
+import { classifyTruthSocialStatus, formatTruthSocialPost, parseTruthArchiveFeed, parseTruthSocialPage, parseTruthSocialUrl,
+  TRUTH_ARCHIVE, TRUTH_SOCIAL_HOST, truthSocialFileName, type TruthSocialFile, type TruthSocialLink,
+  type TruthSocialPost } from './TruthSocial';
 
 export interface ArticlePreview {
   pixiv?: PixivPost;
@@ -165,10 +166,30 @@ function attributes(tag: string): Record<string, string> {
   return values;
 }
 
-type HeadMetadata = { meta: Map<string, string>; canonical?: string; title?: string; json: unknown[] };
+const ADULT_RATING_VALUE = /^(?:rta(?:-5042-1996-1400-1577-rta)?|adult(?:s)?(?:\s+(?:only|content|audiences?))?|mature(?:\s+(?:only|content|audiences?|1[78]\+))?|restricted(?:\s+to\s+adults)?|nsfw|explicit|xxx|x-rated|nc-17|r-?18\+?|18\+|21\+|over\s+18)$|\brta-5042-1996-1400-1577-rta\b/i;
+
+function isAdultRatingValue(value: unknown): boolean {
+  const normalized = metadataText(value, 8192).toLowerCase();
+  return Boolean(normalized) && normalized.split(/[,;]/).some(part => ADULT_RATING_VALUE.test(part.trim()));
+}
+
+function isAdultMetaRating(key: string, content: string): boolean {
+  if (key === 'rating' || key === 'content-rating' || key === 'age-rating') return isAdultRatingValue(content);
+  const normalized = metadataText(content, 8192).toLowerCase();
+  if (!normalized) return false;
+  if (key === 'rta') return /^(?:rta(?:-5042-1996-1400-1577-rta)?|true|yes|1|adult|mature)$/i.test(normalized);
+  if (key === 'og:restrictions:age') {
+    const age = /^(\d{1,3})\+?$/.exec(normalized);
+    return age ? Number(age[1]) >= 18 : isAdultRatingValue(normalized);
+  }
+  if (key === 'adult' || key === 'og:adult' || key === 'nsfw') return /^(?:true|yes|1)$/.test(normalized);
+  return false;
+}
+
+type HeadMetadata = { meta: Map<string, string>; canonical?: string; title?: string; json: unknown[]; adultRated: boolean };
 /** A small inert head scanner: comments, scripts and templates cannot masquerade as meta tags. */
 function headMetadata(html: string): HeadMetadata {
-  const result: HeadMetadata = { meta: new Map(), json: [] };
+  const result: HeadMetadata = { meta: new Map(), json: [], adultRated: false };
   const tagName = /\/?([a-z][a-z\d:-]*)/iy;
   let inHead = false, count = 0, cursor = 0;
   while (cursor < html.length && ++count <= 1000) {
@@ -212,6 +233,12 @@ function headMetadata(html: string): HeadMetadata {
       }
       cursor = end.lastIndex;
     } else if (name === 'meta') {
+      if (attrs.content !== undefined) {
+        const keys = [attrs.property, attrs.name, attrs['http-equiv']]
+          .filter((value): value is string => Boolean(value))
+          .map(value => value.toLowerCase());
+        if (keys.some(key => isAdultMetaRating(key, attrs.content))) result.adultRated = true;
+      }
       const key = (attrs.property ?? attrs.name ?? '').toLowerCase();
       if (key && attrs.content !== undefined && !result.meta.has(key) && result.meta.size < 128) result.meta.set(key, attrs.content);
     } else if (name === 'link' && attrs.rel?.toLowerCase().split(/\s+/).includes('canonical') && !result.canonical) result.canonical = attrs.href;
@@ -262,6 +289,45 @@ function structuredArticle(data: unknown[], current: URL, canonical: string): Re
     return item;
   }
   return null;
+}
+
+function isAdultStructuredData(data: unknown[], current: URL, canonical: string): boolean {
+  const normalize = (url: string) => { const value = new URL(url); return value.origin + value.pathname.replace(/\/$/, '') + value.search; };
+  const allowed = [normalize(current.href), normalize(canonical)];
+  let visited = 0;
+  const pending = data.map(value => ({ value, schema: false, depth: 0 }));
+  while (pending.length) {
+    if (++visited > 500) return false;
+    const { value, schema, depth } = pending.shift()!;
+    if (depth > 8) continue;
+    if (Array.isArray(value)) {
+      if (value.length > 100) continue;
+      for (const item of value) pending.push({ value: item, schema, depth: depth + 1 });
+      continue;
+    }
+    const item = object(value), context = item['@context'];
+    const validContext = schema || typeof context === 'string' && /^https?:\/\/schema\.org\/?$/.test(context);
+    if (!validContext) continue;
+    if (Array.isArray(item['@graph'])) pending.push({ value: item['@graph'], schema: true, depth: depth + 1 });
+    const types = Array.isArray(item['@type']) ? item['@type'] : [item['@type']];
+    if (!types.some(type => ['Article', 'NewsArticle', 'BlogPosting', 'WebPage', 'SocialMediaPosting', 'VideoObject'].includes(String(type)))) continue;
+    const identity = item.url ?? object(item.mainEntityOfPage)['@id'] ??
+      (typeof item.mainEntityOfPage === 'string' ? item.mainEntityOfPage : undefined) ?? item['@id'];
+    if (identity !== undefined && identity !== null) {
+      let resolved: string | null = null;
+      if (typeof identity === 'string' && identity.length <= 2048 && !/[\\\s\u0000-\u001f\u007f]/.test(identity)) {
+        try { resolved = parseArticleUrl(resolveUrl(identity, current)); } catch { resolved = null; }
+      }
+      if (!resolved || !allowed.includes(normalize(resolved))) continue;
+    }
+    const familyFriendly = item.isFamilyFriendly;
+    if (familyFriendly === false || typeof familyFriendly === 'string' && /^(?:false|https?:\/\/schema\.org\/false)$/i.test(familyFriendly.trim())) {
+      return true;
+    }
+    const ratings = Array.isArray(item.contentRating) ? item.contentRating.slice(0, 10) : [item.contentRating];
+    if (ratings.some(isAdultRatingValue)) return true;
+  }
+  return false;
 }
 
 function imageUrl(value: unknown, current: URL): string | null {
@@ -338,7 +404,9 @@ function parseBingNewsFeed(xml: string, link: ArticlePreview): ArticlePreview | 
 
 function parseMetadata(html: string, source: string, current: URL): ArticlePreview | null {
   const head = headMetadata(html), get = (key: string) => head.meta.get(key);
+  if (head.adultRated) return null;
   const canonical = sameOriginUrl(head.canonical, current) ?? sameOriginUrl(get('og:url'), current) ?? current.href;
+  if (isAdultStructuredData(head.json, current, canonical)) return null;
   const type = get('og:type')?.toLowerCase().trim();
   const entry = myAnimeListEntry(current.href);
   // MAL labels catalogue records video.tv_show/video.movie/books.book without providing a player.
@@ -546,9 +614,17 @@ export function createArticleLookup(options: ArticleLookupOptions = {}) {
    */
   async function requestTruthSocial(source: string, link: TruthSocialLink, signal: AbortSignal,
     deadline: number, extend: (ms: number) => void): Promise<ArticlePreview | null> {
-    const fromStatus = (value: unknown) => value === null ? null : parseTruthSocialStatus(value, link);
-    const post = fromStatus(await statusJson(TRUTH_SOCIAL_HOST, `/api/v1/statuses/${link.id}`, signal)) ??
-      (relay ? fromStatus(await statusJson(relay.hostname, `/status/${link.id}`, signal, `Bearer ${relay.token}`)) : null) ?? await attempt(async () => {
+    const direct = await statusJson(TRUTH_SOCIAL_HOST, `/api/v1/statuses/${link.id}`, signal);
+    const directStatus = direct === null ? null : classifyTruthSocialStatus(direct, link);
+    if (directStatus?.kind === 'restricted') return null;
+    let post = directStatus?.kind === 'post' ? directStatus.post : null;
+    if (!post && relay) {
+      const relayed = await statusJson(relay.hostname, `/status/${link.id}`, signal, `Bearer ${relay.token}`);
+      const relayStatus = relayed === null ? null : classifyTruthSocialStatus(relayed, link);
+      if (relayStatus?.kind === 'restricted') return null;
+      post = relayStatus?.kind === 'post' ? relayStatus.post : null;
+    }
+    post ??= await attempt(async () => {
       const xml = link.handle.toLowerCase() === TRUTH_ARCHIVE.handle ? await readArchiveFeed(signal) : null;
       return xml ? parseTruthArchiveFeed(xml, link) : null;
     }, signal) ?? await attempt(async () => {
@@ -565,6 +641,7 @@ export function createArticleLookup(options: ArticleLookupOptions = {}) {
         if (visit) await delay(pageRetry, undefined, { signal });
         const html = await fetchText(TRUTH_SOCIAL_HOST, `/@${link.handle}/${link.id}`, 'text/html', /^text\/html(?:\s*;|$)/i, signal);
         const head = html ? headMetadata(html) : null, get = (key: string) => head?.meta.get(key);
+        if (head?.adultRated) return null;
         const meta = head && { url: get('og:url'), title: get('og:title'), description: get('og:description'), image: get('og:image') };
         if (meta && parseTruthSocialPage(meta, link)) return parseTruthSocialPage(meta, link, await author ?? undefined);
       }
@@ -707,8 +784,11 @@ export function createArticleLookup(options: ArticleLookupOptions = {}) {
           }
           const html = await readHead(response, signal);
           if (isLinkedInPostUrl(current.href)) {
-            const head = headMetadata(html), post = parseLinkedInPost(head.json, head.meta.get('og:url'));
+            const head = headMetadata(html);
+            if (head.adultRated) return null;
+            const post = parseLinkedInPost(head.json, head.meta.get('og:url'));
             if (post) {
+              if (isAdultStructuredData(head.json, current, post.url)) return null;
               const topComment = parseLinkedInComments(head.json, head.meta.get('og:url'));
               const article = await requestLinkedIn(source, post, signal, extend);
               return article && topComment ? { ...article, topComment } : article;

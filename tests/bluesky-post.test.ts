@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { blueskyText, createBlueskyLookup, fetchBlueskyPost, parseBlueskyThread } from '../src/services/BlueskyPost';
+import { blueskyText, createBlueskyLookup, fetchBlueskyPost, parseBlueskyThread, type BlueskyPost, type BlueskyResult } from '../src/services/BlueskyPost';
 
 // Synthetic AppView payloads in the documented app.bsky.feed.getPostThread shape; no network is used.
 const DID = 'did:plc:abcdefghijklmnopqrstuvwx', QUOTE_DID = 'did:plc:bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -38,6 +38,8 @@ const threadFor = (url: unknown) => {
   const value = thread({ uri: `at://${DID}/app.bsky.feed.post/${rkey}` });
   return new Response(JSON.stringify(value));
 };
+/** A lookup result that must be a post. */
+const found = (value: BlueskyResult): BlueskyPost => { assert(value && typeof value !== 'string'); return value; };
 const parse = (value: unknown, actor = HANDLE, rkey = RKEY) => parseBlueskyThread(value, actor, rkey);
 
 test('a post lookup sends only the post identity to the public AppView, bounded and without credentials', async () => {
@@ -170,13 +172,13 @@ test('link facets become masked links by UTF-8 byte offset; malformed facets lea
   assert.equal(blueskyText('[x](y)', [link(0, 6, 'https://e.example/')]), '\\[x\\]\\(y\\) [Link](<https://e.example/>)', 'labels cannot close the link');
 });
 
-test('a post lookup reads at most 256 KiB and treats an HTTP error or a refused request as no post', async () => {
+test('a post lookup reads at most 256 KiB and treats an HTTP error, a refused request or malformed JSON as unverified', async () => {
   const sized = (bytes: number) => {
     const base = JSON.stringify({ ...thread(), padding: '' });
     return async () => new Response(JSON.stringify({ ...thread(), padding: 'x'.repeat(bytes - base.length) }));
   };
   assert.ok(await fetchBlueskyPost(`${HANDLE}/${RKEY}`, sized(256 * 1024)), 'a 256 KiB body is read');
-  assert.equal(await fetchBlueskyPost(`${HANDLE}/${RKEY}`, sized(256 * 1024 + 1)), null, 'one byte more keeps the native card');
+  assert.equal(await fetchBlueskyPost(`${HANDLE}/${RKEY}`, sized(256 * 1024 + 1)), null, 'one byte more is not verified');
   assert.equal(await fetchBlueskyPost(`${HANDLE}/${RKEY}`, jsonFetch({ error: 'NotFound', message: 'Post not found' }, { status: 400 })), null);
   assert.equal(await fetchBlueskyPost(`${HANDLE}/${RKEY}`, async () => { throw new TypeError('redirect refused'); }), null);
   assert.equal(await fetchBlueskyPost(`${HANDLE}/${RKEY}`, async () => new Response('not json')), null);
@@ -192,9 +194,9 @@ test('the post lookup caches five minutes (30 s after a failure), at most 100 po
   });
   const [first, second] = await Promise.all([lookup(`${HANDLE}/${RKEY}`), lookup(`${HANDLE}/${RKEY}`)]);
   assert.equal(requests.length, 1, 'concurrent callers share one request');
-  first!.text = 'changed by a caller';
-  assert.equal(second!.text, 'Hello from Bluesky');
-  assert.equal((await lookup(`${HANDLE}/${RKEY}`))!.text, 'Hello from Bluesky', 'each caller gets its own copy');
+  found(first).text = 'changed by a caller';
+  assert.equal(found(second).text, 'Hello from Bluesky');
+  assert.equal(found(await lookup(`${HANDLE}/${RKEY}`)).text, 'Hello from Bluesky', 'each caller gets its own copy');
   t.mock.timers.tick(5 * 60_000 - 1);
   await lookup(`${HANDLE}/${RKEY}`);
   assert.equal(requests.length, 1, 'a post is kept for five minutes');
@@ -234,5 +236,5 @@ test('the post lookup keeps at most 100 posts and refuses a ninth concurrent req
   assert.equal(await slow(`${HANDLE}/ninth`), null);
   assert.equal(requests, 8, 'at most eight lookups are in flight');
   gates.forEach(open => open());
-  assert((await Promise.all(waiting)).every(post => post?.text === 'Hello from Bluesky'));
+  assert((await Promise.all(waiting)).every(post => found(post).text === 'Hello from Bluesky'));
 });

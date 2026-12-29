@@ -648,3 +648,101 @@ test('formatted metadata is literal, mentions cannot ping, and descriptions stay
   assert.ok(embed.description?.includes('@\u200bhere')); assert.ok(!embed.description?.includes('<b>'));
   assert.deepEqual(formatArticlePreview({ source: 'https://x.com/a', url: source, title: 'Title', publisher: 'Publisher' }), []);
 });
+
+test('HTML pages that explicitly self-rate adult, mature or RTA are withheld across article, catalogue and LinkedIn metadata', async () => {
+  const base = '<meta property="og:type" content="article"><meta property="og:title" content="A story">';
+  for (const tag of [
+    '<meta name="rating" content="adult">',
+    '<meta name="rating" content="ADULT">',
+    '<meta name="rating" content="adults only">',
+    '<meta name="rating" content="adult content">',
+    '<meta name="rating" content="mature">',
+    '<meta name="rating" content="Mature Audiences">',
+    '<meta name="rating" content="restricted">',
+    '<meta name="rating" content="restricted to adults">',
+    '<meta name="RATING" content="RTA-5042-1996-1400-1577-RTA">',
+    '<meta name="rating" content="rta-5042-1996-1400-1577-rta">',
+    '<meta name="rating" content="RTA">',
+    '<meta name="rating" content="18+">',
+    '<meta name="rating" content="R-18">',
+    '<meta name="rating" content="NSFW">',
+    '<meta name="rating" content="explicit">',
+    '<meta name="rating" content="NC-17">',
+    '<meta name="rating" content="XXX">',
+    '<meta name="rating" content="&#82;TA-5042-1996-1400-1577-RTA">',
+    '<meta name="rating" content="general, adult">',
+    '<meta property="rating" content="adult">',
+    '<meta http-equiv="rating" content="RTA-5042-1996-1400-1577-RTA">',
+    '<meta name="content-rating" content="mature">',
+    '<meta name="age-rating" content="18+">',
+    '<meta name="rta" content="RTA-5042-1996-1400-1577-RTA">',
+    '<meta property="og:restrictions:age" content="18+">',
+    '<meta property="og:restrictions:age" content="21+">',
+    '<meta name="adult" content="true">',
+    '<meta property="og:adult" content="true">',
+    '<meta name="nsfw" content="1">',
+    '<meta name="rating" content="general"><meta name="rating" content="RTA-5042-1996-1400-1577-RTA">',
+    Array.from({ length: 130 }, (_, i) => `<meta name="extra-${i}" content="v">`).join('') + '<meta name="rating" content="adult">',
+  ]) {
+    assert.equal(await fixture(async () => response(html(base + tag))).lookup(source), null, tag);
+  }
+  const malAdult = myAnimeListHtml.replace('</head>', '<meta name="RATING" content="RTA-5042-1996-1400-1577-RTA"></head>');
+  assert.equal(await fixture(async () => response(malAdult)).lookup(myAnimeListUrl), null);
+
+  for (const jsonLd of [
+    { '@context': 'https://schema.org', '@type': 'Article', headline: 'Rated', url: source, isFamilyFriendly: false },
+    { '@context': 'https://schema.org', '@type': 'NewsArticle', headline: 'Rated', url: source, isFamilyFriendly: 'false' },
+    { '@context': 'https://schema.org', '@type': 'Article', headline: 'Rated', url: source, contentRating: 'adult' },
+    { '@context': 'https://schema.org', '@type': 'Article', headline: 'Rated', url: source, contentRating: 'RTA-5042-1996-1400-1577-RTA' },
+    { '@context': 'https://schema.org', '@graph': [{ '@type': 'WebPage', '@id': `${source}#webpage`, isFamilyFriendly: false }] },
+  ]) {
+    const page = html(`${base}<script type="application/ld+json">${JSON.stringify(jsonLd)}</script>`);
+    assert.equal(await fixture(async () => response(page)).lookup(source), null, JSON.stringify(jsonLd));
+  }
+
+  const linkedInUrl = 'https://www.linkedin.com/posts/author_slug-activity-7000000000000000001-AbCd';
+  const linkedInLd = { '@context': 'https://schema.org', '@type': 'SocialMediaPosting', '@id': linkedInUrl,
+    author: { '@type': 'Person', name: 'Author' }, articleBody: 'A post' };
+  const linkedInMeta = html(`<meta property="og:url" content="${linkedInUrl}"><meta name="rating" content="adult">
+    <script type="application/ld+json">${JSON.stringify(linkedInLd)}</script>`);
+  assert.equal(await fixture(async () => response(linkedInMeta)).lookup(linkedInUrl), null);
+  const linkedInUnfriendly = html(`<meta property="og:url" content="${linkedInUrl}">
+    <script type="application/ld+json">${JSON.stringify({ ...linkedInLd, isFamilyFriendly: false })}</script>`);
+  assert.equal(await fixture(async () => response(linkedInUnfriendly)).lookup(linkedInUrl), null);
+});
+
+test('general ratings, non-head inert text and reviewed-item ratings keep normal article previews working', async () => {
+  const base = '<meta property="og:type" content="article"><meta property="og:title" content="How websites use RTA-5042-1996-1400-1577-RTA">';
+  for (const extra of [
+    '<meta name="rating" content="general">',
+    '<meta name="rating" content="General">',
+    '<meta name="rating" content="safe for kids">',
+    '<meta name="rating" content="all">',
+    '<meta name="rating" content="14 years">',
+    '<meta name="rating" content="PG-13">',
+    '<meta property="og:restrictions:age" content="13+">',
+    '<meta name="adult" content="false">',
+    '<meta name="nsfw" content="0">',
+    '<!-- <meta name="rating" content="adult"> -->',
+    '<script>const x = \'<meta name="rating" content="RTA-5042-1996-1400-1577-RTA">\';</script>',
+    '<template><meta name="rating" content="mature"></template>',
+    '<noscript><meta name="rating" content="adult"></noscript>',
+  ]) {
+    const result = await fixture(async () => response(html(base + extra))).lookup(source);
+    assert.equal(result?.title, 'How websites use RTA-5042-1996-1400-1577-RTA', extra);
+  }
+  const bodyTag = `<!doctype html><html><head>${base}</head><body><meta name="rating" content="adult"></body></html>`;
+  assert.equal((await fixture(async () => response(bodyTag)).lookup(source))?.title, 'How websites use RTA-5042-1996-1400-1577-RTA');
+
+  for (const jsonLd of [
+    { '@context': 'https://schema.org', '@type': 'NewsArticle', headline: 'Game review', url: source, isFamilyFriendly: true,
+      itemReviewed: { '@type': 'VideoGame', name: 'Example Game', contentRating: 'Mature' } },
+    { '@context': 'https://schema.org', '@graph': [
+      { '@type': 'Article', headline: 'Safe story', url: source, isFamilyFriendly: true },
+      { '@type': 'Article', headline: 'Related', url: 'https://publisher.com/news/other', isFamilyFriendly: false },
+    ] },
+  ]) {
+    const result = await fixture(async () => response(html(`<script type="application/ld+json">${JSON.stringify(jsonLd)}</script>`))).lookup(source);
+    assert.ok(result, JSON.stringify(jsonLd));
+  }
+});

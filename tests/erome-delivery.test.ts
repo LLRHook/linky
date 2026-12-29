@@ -7,7 +7,7 @@ import { AttachmentBuilder, Collection, ComponentType, MessageFlags, MessageFlag
 import type { Config } from '../src/config';
 import { execute } from '../src/commands/fix';
 import { createLinkRepostHandler } from '../src/services/SocialLinkService';
-import { eromeNotice, verifyEromeAttachment, type EromeProgress } from '../src/services/EromeDelivery';
+import { canPreviewErome, eromeNotice, verifyEromeAttachment, type EromeProgress } from '../src/services/EromeDelivery';
 import type { RepostRecord } from '../src/services/RepostRegistry';
 import type { ServerPreferences } from '../src/services/ServerSettings';
 import type { DeliveryOutcome } from '../src/services/DeliveryContext';
@@ -259,25 +259,37 @@ test('automatic Erome gating rejects ordinary channels, unmarked thread parents 
   }
 });
 
-test('automatic Erome allows ordinary channels and threads when the server chooses all', async () => {
+test('canPreviewErome requires an age-restricted channel or thread parent even with legacy eromeChannels:all', () => {
+  for (const preference of [undefined, 'age-restricted', 'all'] as const) {
+    assert.equal(canPreviewErome(null, preference), false);
+    assert.equal(canPreviewErome({ isThread: () => false, nsfw: false }, preference), false);
+    assert.equal(canPreviewErome({ isThread: () => false }, preference), false);
+    assert.equal(canPreviewErome({ isThread: () => false, nsfw: true }, preference), true);
+    assert.equal(canPreviewErome({ isThread: () => true, nsfw: true, parent: { nsfw: false } }, preference), false);
+    assert.equal(canPreviewErome({ isThread: () => true, nsfw: false, parent: null }, preference), false);
+    assert.equal(canPreviewErome({ isThread: () => true, nsfw: false, parent: { nsfw: true } }, preference), true);
+  }
+});
+
+test('automatic Erome rejects ordinary channels and threads even when legacy eromeChannels:all is stored', async () => {
   for (const thread of [false, true]) {
     const f = automatic();
     f.state.preferences.eromeChannels = 'all';
     f.channel.nsfw = false;
     f.channel.isThread = () => thread;
+    f.channel.parent = { nsfw: false };
     await f.run();
-    assert.deepEqual(f.calls, [ALBUM]);
-    assert.equal(f.outputs.length, 1);
-    assert.equal(f.outputs[0].options.files?.length, 1);
-    assert.equal(f.state.originalDeleted, true);
+    assert.deepEqual(f.calls, [], thread ? 'thread' : 'channel');
+    assert.deepEqual(f.outputs, [], thread ? 'thread' : 'channel');
+    assert.equal(f.state.originalDeleted, false);
   }
 });
 
-test('all-channel Erome policy does not override scope, platforms, DMs or unknown parents', async () => {
+test('legacy eromeChannels:all does not override scope, platforms, DMs or unknown parents', async () => {
   for (const restriction of ['server', 'channel', 'platform', 'dm', 'parent']) {
     const f = automatic();
     f.state.preferences.eromeChannels = 'all';
-    f.channel.nsfw = false;
+    f.channel.nsfw = true;
     if (restriction === 'server') f.state.enabled = false;
     if (restriction === 'channel') f.state.preferences.channelIds = [];
     if (restriction === 'platform') f.state.preferences.platforms = { erome: false };
@@ -289,12 +301,12 @@ test('all-channel Erome policy does not override scope, platforms, DMs or unknow
   }
 });
 
-test('automatic Erome respects a revoked ordinary-channel policy before publishing', async () => {
+test('automatic Erome stops publishing if age restriction is removed even when legacy eromeChannels:all is stored', async () => {
   const f = automatic();
   f.state.preferences.eromeChannels = 'all';
-  f.channel.nsfw = false;
+  f.channel.nsfw = true;
   await f.run({ prepareErome: async () => {
-    f.state.preferences = { ...f.state.preferences, eromeChannels: 'age-restricted' };
+    f.channel.nsfw = false;
     return prepared();
   } });
   assert.deepEqual(f.outputs, []);
@@ -535,24 +547,27 @@ test('manual Erome gating rejects normal channels, unsafe thread parents and DMs
   }
 });
 
-test('manual Erome uses the current server policy for both slash and message actions', async () => {
+test('manual Erome rejects ordinary channels and threads even when legacy eromeChannels:all is stored', async () => {
   for (const context of [false, true]) {
     for (const thread of [false, true]) {
       const f = manual(ALBUM, context);
       f.input.channel.nsfw = false;
       f.input.channel.isThread = () => thread;
+      f.input.channel.parent = { nsfw: false };
       await f.run({ serverPreferences: id => id === GUILD ? { eromeChannels: 'all' } : {} });
-      assert.deepEqual(f.calls, [ALBUM]);
-      assert.equal(f.edits[0].files?.length, 1);
-      assert.equal(f.input.targetMessage.content, ALBUM);
+      assert.deepEqual(f.calls, []);
+      assert.deepEqual(f.edits, []);
+      assert.deepEqual(f.deferrals, []);
+      assert.equal(f.replies.length, 1);
+      assert.equal(f.replies[0].flags, MessageFlags.Ephemeral);
     }
   }
 });
 
-test('manual ordinary-channel permission is not inherited from another server and never enables DMs', async () => {
+test('legacy eromeChannels:all never enables ordinary channels or DMs for manual previews', async () => {
   for (const restriction of ['other-server', 'dm']) {
     const f = manual();
-    f.input.channel.nsfw = false;
+    f.input.channel.nsfw = restriction === 'dm';
     if (restriction === 'dm') f.input.inGuild = () => false;
     await f.run({ serverPreferences: id => restriction === 'dm' || id !== GUILD ? { eromeChannels: 'all' } : {} });
     assert.deepEqual(f.calls, []);
@@ -564,13 +579,13 @@ test('manual ordinary-channel permission is not inherited from another server an
 test('manual Erome preserves policy-specific revocation notices and source controls after preparation or verification', async () => {
   for (const context of [false, true]) for (const phase of ['preparation', 'verification']) {
     const f = manual(ALBUM, context);
-    f.input.channel.nsfw = false;
-    let preference: ServerPreferences['eromeChannels'] = 'all';
-    await f.run({ serverPreferences: () => ({ eromeChannels: preference }), prepareErome: async () => {
-      if (phase === 'preparation') preference = 'age-restricted';
+    f.input.channel.nsfw = true;
+    let enabled = true;
+    await f.run({ serverPreferences: () => ({ eromeChannels: 'all', platforms: { erome: enabled } }), prepareErome: async () => {
+      if (phase === 'preparation') enabled = false;
       return prepared();
     }, verifyErome: async () => {
-      if (phase === 'verification') preference = 'age-restricted';
+      if (phase === 'verification') f.input.channel.nsfw = false;
       return true;
     } });
     if (phase === 'preparation') assert(f.edits.every(edit => !edit.files?.length));

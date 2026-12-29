@@ -24,13 +24,12 @@ export function findEromeLinks(content: string): string[] {
   return [...links];
 }
 
-/** Callers require a server; threads use their parent and unknown channels are not eligible. */
+/** Callers require an age-restricted server channel; threads use their parent and legacy `all` preferences never override this. */
 export function canPreviewErome(channel: { isThread(): boolean; nsfw?: boolean; parent?: unknown } | null,
-  preference: ServerPreferences['eromeChannels'] = 'age-restricted'): boolean {
+  _preference: ServerPreferences['eromeChannels'] = 'age-restricted'): boolean {
   if (!channel) return false;
   const target = channel.isThread() ? channel.parent : channel;
-  return Boolean(target && typeof target === 'object' && 'nsfw' in target &&
-    (target.nsfw === true || preference === 'all' && target.nsfw === false));
+  return Boolean(target && typeof target === 'object' && 'nsfw' in target && target.nsfw === true);
 }
 
 export function eromeNotice(videoCount: number, kind?: 'video' | 'image'): string {
