@@ -1094,6 +1094,18 @@ test('manual article parser respects platform settings, hidden links, bypasses a
   }
 });
 
+test('manual fixes pass the initiating interaction to private diagnostics for exact report matching', async t => {
+  for (const context of [false, true]) {
+    const f = communityCommand(ARTICLE_URL, context), diagnostics = diagnosticsStub();
+    const interactionId = '100000000000000016';
+    Object.assign(f.interaction, { id: interactionId });
+    const begin = t.mock.method(diagnostics, 'begin');
+    await execute(f.interaction, articleConfig, { diagnostics, lookupArticle: async source => articlePost(source) });
+    assert.equal(begin.mock.callCount(), 1);
+    assert.equal(begin.mock.calls[0].arguments[0].interactionId, interactionId);
+  }
+});
+
 test('manual article previews use authored cards without native waits and retain requester controls', async () => {
   for (const context of [false, true]) {
     const f = communityCommand(ARTICLE_URL, context), paths: string[] = [], outcomes: DeliveryOutcome[] = [];

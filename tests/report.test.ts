@@ -68,7 +68,7 @@ function message(fromLinky: boolean, text = 'look at https://example.com/a?b=1 '
     embeds: fromLinky ? [{ toJSON: () => ({ title: 'Card title', url: 'https://example.com/card' }) }] : [],
     components: fromLinky ? [{ toJSON: () => ({ type: ComponentType.ActionRow, components: [{ type: ComponentType.Button, label: 'Original post', url: 'https://example.com/original' }] }) }] : [] };
 }
-const attempt = { id: 'x', startedAt: START, platform: 'x', mode: 'automatic', outcome: 'unavailable', stages: [] } satisfies ReportedAttempt;
+const attempt = { platform: 'x', mode: 'automatic', outcome: 'unavailable', stages: [] } satisfies ReportedAttempt;
 
 /** Drives the private message, its buttons and the form the way Discord does. */
 function reporter(target?: ReturnType<typeof message>, options: ReportOptions = {}, guildId: string | null = '1') {
@@ -145,6 +145,20 @@ test('a Linky replacement never copies the sharer, quoted reply, card or buttons
   assert.equal(saved.fromLinky, true);
   assert.deepEqual(saved.attempts, [attempt]);
   assert.equal(saved.notes[0].text, 'Image missing');
+});
+
+test('only Linky answers contribute command metadata to the private lookup, never to stored reports', async () => {
+  const interactionMetadata = { id: '100000000000000015', user: { id: '100000000000000016' } };
+  for (const fromLinky of [false, true]) {
+    const target = { ...message(fromLinky), interactionMetadata };
+    const lookups: unknown[] = [];
+    const report = reporter(target, { attempts: value => { lookups.push(value.command); return [attempt]; } });
+    await report.start();
+    await report.press(report.buttons()[0]);
+    assert.deepEqual(lookups, [fromLinky ? { id: interactionMetadata.id, userId: interactionMetadata.user.id } : undefined]);
+    const stored = JSON.stringify(files(report.directory));
+    assert(!stored.includes(interactionMetadata.id) && !stored.includes(interactionMetadata.user.id));
+  }
 });
 
 test('reporting your own message omits third-party previews while keeping your typed link', async () => {

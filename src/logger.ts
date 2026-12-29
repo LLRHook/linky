@@ -32,6 +32,12 @@ function safeError(error: unknown): Record<string, string | number> {
 export const logger = pino({
   level: process.env['LOG_LEVEL'] ?? 'info',
   serializers: { err: safeError },
+  // Operational output rotates by size. Keep Discord identifiers out of both records and child bindings.
+  redact: {
+    paths: ['guildId', 'channelId', 'serverId', 'channelIds', 'serverIds', 'messageId', 'replacementId', 'sourceId', 'requesterId', 'userId',
+      'authorId', 'reporterId', 'interactionId', 'actorId', 'roleId', 'parentId', 'threadId'],
+    remove: true,
+  },
   ...(process.env['NODE_ENV'] !== 'production'
     ? {
         transport: {

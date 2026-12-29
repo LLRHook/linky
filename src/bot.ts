@@ -2,7 +2,7 @@ import { ReplyThreads } from './services/ReplyThreads';
 import { readReplyThreadHistory } from './services/ReplyCreationHistory';
 import { ReplyCleanupJournal } from './services/ReplyCleanupJournal';
 import { createXReplies } from './services/XReplies';
-import { Client, Events, GatewayIntentBits, MessageFlags, Partials, PermissionFlagsBits, SnowflakeUtil, type Interaction, type Message, type PartialMessage } from 'discord.js';
+import { Client, Events, GatewayIntentBits, MessageFlags, Partials, PermissionFlagsBits, type Interaction, type Message, type PartialMessage } from 'discord.js';
 import { dirname, join } from 'node:path';
 import type { Config } from './config';
 import type { logger } from './logger';
@@ -121,8 +121,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   // A preview's attempt belongs to the person who shared the link, found through its saved source or its /fix command.
   const reportForms = new ReportForms(reports, { attempts: message => {
     const record = registry?.findByReplacement(message.id);
-    return diagnostics.attemptsFor(record?.sourceId ?? message.id, record?.authorId ?? message.requesterId,
-      message.channelId, SnowflakeUtil.timestampFrom(record?.sourceId ?? message.id));
+    return diagnostics.attemptsFor(record?.sourceId ?? message.id, message.channelId, record ? undefined : message.command);
   } });
   const scheduler = createEromeWorkScheduler({ observe: event => {
     if (event.kind === 'finished' || event.kind === 'rejected' || event.kind === 'quarantined')
@@ -309,8 +308,8 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
       .catch(() => log.warn('Source edit synchronization will be retried')));
   });
   log.info({
-    channelIds: settings.channelIds,
-    serverIds: settings.serverIds,
+    configuredChannels: settings.channelIds.length,
+    configuredServers: settings.serverIds.length,
     platforms: settings.rewritePlatforms,
     translateTweets: settings.translateTweets,
     truthSocialRelay: Boolean(settings.truthSocialRelay),

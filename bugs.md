@@ -165,3 +165,35 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** fixed-pending-migration
 - **Fix:** Reconcile the open file with the no-overwrite archive after publication. Use fresh image slots, keep committed files, refuse stale details and retry duplicates as new reports.
 - **Docs:** docs/problem-reports.md
+
+### [BUG-1798517271] Exclude Discord identifiers from structured operational logs
+- [x] **Severity:** med
+- **Area:** privacy, operations
+- **File(s):** src/logger.ts, tests/logger.test.ts
+- **Observation:** Delivery logs and child bindings retain Discord snowflakes through size-based rotation even when only an error code or outcome is needed.
+- **Expected:** Omit structured Discord identifiers from direct log entries and child bindings while preserving finite errors and provider observations.
+- **Req:** OPS-FR-031
+- **Depends on:** none
+- **Repro / Notes:** Emit a synthetic Discord error with source, replacement, channel and guild IDs through production Pino and inspect stdout.
+- **Found by:** audit
+- **Class:** privacy and safety
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** Omit structured top-level delivery and allowlist identifiers at the logger and emit configuration counts at startup. Preserve finite codes and provider labels. Covered by logger and bot startup fixtures.
+- **Docs:** docs/self-hosting.md, docs/operator-reliability.md, docs/srs/ops.md
+
+### [BUG-1798517272] Attach only exact, current delivery summaries to problem reports
+- [x] **Severity:** high
+- **Area:** privacy, reports
+- **File(s):** src/services/DeliveryDiagnostics.ts, src/commands/report.ts, src/commands/fix.ts, src/bot.ts
+- **Observation:** A report on an unrelated post can pick up a nearby manual request, carry its UUID and start time and reuse expired diagnostics before the next sweep.
+- **Expected:** Require matching source and channel or a Linky command interaction with the right actor and channel. Omit attempt UUIDs and start times, honor retention at lookup and skip expired restart backfill.
+- **Req:** CMD-FR-025
+- **Depends on:** none
+- **Repro / Notes:** Run a manual fix and report a different message in the same channel and minute. Test isolated synthetic records only.
+- **Found by:** audit
+- **Class:** privacy and safety
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** Associate manual deliveries through live command metadata, never a timestamp guess. Scope automatic deliveries to the source and channel. Prune before reporting and restart backfill. Omit UUID and absolute start time from new summaries. Covered by delivery diagnostics, manual fix, report and dispatch tests.
+- **Docs:** docs/problem-reports.md, docs/operator-reliability.md, docs/discord-verification.md, docs/DATA_CONTRACTS.md

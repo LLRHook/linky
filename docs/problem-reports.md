@@ -15,11 +15,13 @@ For a problem without a message, use `/report`. It asks the same question, then 
 | Kind | Didn't work, or looks wrong |
 | The reported message | Only a non-forwarded server message you wrote can include your text, extracted links and attachment metadata. No embedded cards, components or attached files. DMs, group DMs, forwards, other authors and Linky’s own reposts contribute no message copy or links. Earlier reports can still contain these copies until cleanup |
 | Links | Up to five from the message |
-| What Linky did | The delivery attempts that message caused: platform, stages, outcome and timing. `unfinished` means it was still running. The delivery log keeps seven days, so an empty list means Linky never tried or the message is older |
+| What Linky did | Up to five matching attempts, including platform, stages, outcome and durations. `unfinished` means the attempt was still running. New summaries omit attempt IDs and absolute start times |
 | Details | Only what the reporter adds in the form |
 | Server, channel, message and reporter IDs, time and Linky version | Yes |
 
 Another report of the same open post joins the first, up to ten notes. Each person can send five reports a day, and at most 200 can be open. Reports and screenshots expire 30 days after the first report. The next successful cleanup removes expired files. Outages or storage failures can delay deletion.
+
+Automatic attempts must match the source message and channel. For a manual answer, Linky checks the command interaction, requester and channel while the association is in memory. A restart, missing Discord metadata, a removed ownership record or the seven-day history limit can leave a report without diagnostics. A nearby command is never substituted. Earlier reports may retain attempt IDs and timestamps until cleanup.
 
 ## What this leaves out
 

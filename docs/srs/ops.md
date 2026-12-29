@@ -540,7 +540,7 @@ CONTRIBUTING.md and VERIFICATION.md map each changed acceptance criterion to a p
 Local validation excludes production container and secret scan explicitly. Production remains Linux Compose, with one running process per token/state directory.
 
 #### 3.7.6 Privacy and compliance
-Archive measurements contain no Discord identity or prose. Operational logs use bounded error serialization but may retain Discord IDs for tracing; older logs/backups need separate retention. No legal certification is asserted.
+Archive measurements omit direct Discord identities and prose. The attempt UUID links to private diagnostics. Operational logs use bounded error serialization, count configured servers and channels, and remove structured top-level Discord delivery identifiers. Historical logs and backups need separate retention review.
 
 #### 3.7.7 Observability
 Historical verification-history.md partial runs do not establish a green release. VERIFICATION.md owns preflight, source/test traceability, live Discord/provider checks, adversarial/performance checks, hard constraints and final evidence. Failed checks and gaps retain tracker references; green runs append CHANGELOG evidence. Verification targets include tests/delivery-archive.test.ts, tests/delivery-archive-report.test.mjs, tests/delivery-report.test.mjs, tests/provider-metadata-check.test.mjs, tests/validate.test.mjs, tests/ci-workflow.test.mjs, tests/pr-evidence-check.test.mjs, tests/prompt-workflow.test.mjs and tests/deploy.test.sh. No current deployment is claimed here.

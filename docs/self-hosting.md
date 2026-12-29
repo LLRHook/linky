@@ -144,7 +144,7 @@ The bot also writes a separate, bounded operator archive alongside its persisten
 
 ## Operational logs
 
-The current error serializer keeps a bounded set of error names, numeric API/status codes, known system codes and HTTP methods. It excludes arbitrary error messages, stacks, request bodies, URLs and uploaded bytes. Operational events can still contain Discord identifiers needed to trace delivery and cleanup. Earlier releases could include request content in error logs; historical copies and backups need separate retention handling. The Compose configuration rotates each container's JSON logs at 10 MiB with three files; this is a size limit, not a time-based deletion guarantee. See the [public privacy notice](https://linkybot.dev/privacy) for current data flows.
+The current error serializer keeps a bounded set of error names, numeric API/status codes, known system codes and HTTP methods. It excludes arbitrary error messages, stacks, request bodies, URLs and uploaded bytes. The current structured logger removes top-level Discord delivery identifiers and the configured server and channel lists. Startup reports their counts. Check older logs for identifiers. Earlier releases could include request content in error logs; historical copies and backups need separate retention handling. The Compose configuration rotates each container's JSON logs at 10 MiB with three files; this is a size limit, not a time-based deletion guarantee. See the [public privacy notice](https://linkybot.dev/privacy) for current data flows.
 
 ### Top comment setting and rollback
 

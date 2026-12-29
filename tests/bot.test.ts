@@ -50,6 +50,13 @@ const predicates = {
   isModalSubmit: () => false, isButton: () => false, isStringSelectMenu: () => false, isChannelSelectMenu: () => false, isRoleSelectMenu: () => false,
 };
 
+test('startup records configured counts without exposing the operator allowlists', () => {
+  const { logs } = fixture({ channelIds: ['private-channel'], serverIds: ['private-server', 'another-server'] });
+  assert.doesNotMatch(JSON.stringify(logs), /private-channel|private-server|another-server/);
+  assert.match(JSON.stringify(logs), /"configuredChannels":1/);
+  assert.match(JSON.stringify(logs), /"configuredServers":2/);
+});
+
 async function dispatch(client: Client, input: Record<string, unknown>): Promise<void> {
   for (const listener of client.listeners(Events.InteractionCreate)) {
     await listener({ ...predicates, ...input } as unknown as Interaction);

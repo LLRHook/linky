@@ -66,7 +66,7 @@ async function downloadImage({ url, size }: Attachment, get: typeof fetch): Prom
   } catch { return; }
 }
 
-interface AttemptTarget { id: string; channelId: string; requesterId: string }
+interface AttemptTarget { id: string; channelId: string; command?: { id: string; userId: string } }
 interface OpenReport {
   reporterId: string; details: ReportDetails; target?: AttemptTarget; expires: number; timer: NodeJS.Timeout;
   kind?: ReportKind; saved?: NoteReference;
@@ -92,8 +92,9 @@ export class ReportForms {
   async show(interaction: ChatInputCommandInteraction | MessageContextMenuCommandInteraction): Promise<void> {
     const details = reportDetails(interaction), id = interaction.id;
     const message = interaction.isMessageContextMenuCommand() ? interaction.targetMessage : undefined;
+    const metadata = details.fromLinky && message?.interactionMetadata;
     const target = message && { id: message.id, channelId: message.channelId,
-      requesterId: message.interactionMetadata?.user.id ?? message.author.id };
+      ...(metadata && { command: { id: metadata.id, userId: metadata.user.id } }) };
     const disclosure = details.messageId
       ? `Tapping a choice sends the message ID and delivery details${details.message ? ' plus your message text, links and attachment names (no cards or attached files)' : ' without message content or links'}.`
       : 'Submitting the form sends what you write next and any screenshots.';

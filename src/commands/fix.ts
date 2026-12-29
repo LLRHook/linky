@@ -156,7 +156,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
   const mixedArticles = hasMixedArticleLinks(content, activeConfig.rewritePlatforms);
   if (mixedArticles || hasMixedYouTubeCommunityLinks(content, activeConfig.rewritePlatforms.filter(platform =>
     platform !== 'erome' || isEromeAvailable(config, interaction.guildId)))) {
-    const attempt = createDeliveryAttempt({ requesterId: interaction.user.id, channelId: interaction.channelId,
+    const attempt = createDeliveryAttempt({ requesterId: interaction.user.id, channelId: interaction.channelId, interactionId: interaction.id,
       guildId: interaction.guildId ?? undefined, mode: 'manual', platform: deliveryPlatform(content) }, diagnostics, undefined, signal);
     try {
       attempt.context.trace?.setPath('explicit');
@@ -253,7 +253,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     return;
   }
   const progress = createDeliveryProgress(text => interaction.editReply({ content: text, allowedMentions: { parse: [] } }), { delayMs: 500 });
-  const attempt = createDeliveryAttempt({ requesterId: interaction.user.id, channelId: interaction.channelId,
+  const attempt = createDeliveryAttempt({ requesterId: interaction.user.id, channelId: interaction.channelId, interactionId: interaction.id,
     guildId: interaction.guildId ?? undefined, mode: 'manual', platform: deliveryPlatform(links.map(link => link.source).join('\n')) },
     diagnostics, progress.update, signal);
   const context = attempt.context;

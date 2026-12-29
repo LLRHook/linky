@@ -304,7 +304,7 @@ System of record: CMP-114 ([source](../src/services/ReportStore.ts)). Files: `re
 | guildId, channelId, messageId | snowflake | no | Discord interaction | PII / internal | Where the problem was |
 | links | string[] | yes | 5 links of 512 characters | User content | Links in the message |
 | message | object | no | type, content and attachment metadata. Legacy records can include cards, components and forwarded parts. New copies only for non-forwarded server messages by the reporter. No author field, over 20,000 characters only text of 8,000 and `cut` | User content | Copy of the reported message |
-| attempts | object[] | no | Up to 5 archive records without identities; outcome can be `unfinished` | internal | What the delivery log holds for the message |
+| attempts | object[] | no | Up to 5 delivery summaries. New summaries omit attempt IDs and start timestamps. Outcome can be `unfinished` | internal | Exact source and channel, or live command interaction, requester and channel. Interaction IDs stay in memory |
 | notes | object[] | yes | Up to 10: at, reporterId, kind (`broken`, `looks-wrong`); optional text of 1,000, link of 512, device, 3 image names | PII / user content | Untrusted descriptions |
 
 Serialized shape: One object per file; at most 200 open.
