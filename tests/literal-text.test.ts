@@ -30,14 +30,10 @@ const cases = [
   ['~~y~~', '\\~\\~y\\~\\~'], ['`z`', '\\`z\\`'], ['[q]', '\\[q\\]'], ['\\', '\\\\'],
 ] as const;
 
-test('BUG-1795648788: video author names stay literal with a fixed Profile link', () => {
+test('BUG-1795648788: video author names stay literal beside a fixed Post link', () => {
   for (const [name, escaped] of cases) {
-    const card = { ...videoCard.embeds[0], author: { name, url: 'https://publisher.com/author' } };
-    const output = texts(articleVideoComponents([{ ...videoCard, embeds: [card] }], ''));
-    assert(output.startsWith(`-# ${escaped} [Profile](<https://publisher.com/author>)\n`), output);
-    const plain = texts(articleVideoComponents([{ ...videoCard, embeds: [{ ...card, author: { name } }] }], ''));
-    assert(plain.startsWith(`-# ${escaped}\n`), plain);
-    assert(!plain.includes('[Profile]'));
+    const output = texts(articleVideoComponents([{ ...videoCard, embeds: [{ ...videoCard.embeds[0], author: { name } }] }], ''));
+    assert(output.startsWith(`**${escaped}** [Post](<https://publisher.com/post>)\n### Title`), output);
   }
 });
 
@@ -74,7 +70,7 @@ test('BUG-1796096548: author names are inert in main, quoted and fallback headin
     const image = { type: 'photo' as const, url: 'https://cdn.bsky.app/photo', alt: '' };
     const part = { url: 'https://bsky.app/profile/person/post/123', author: { did: 'did:plc:test', handle: 'person', name }, text: '', images: [image] };
     const blue = texts(blueskyPanelComponents({ post: { ...part, quote: part }, media: [image], source: part.url }, ''));
-    assert.equal(blue, `**${escaped}** @person [Profile](<https://bsky.app/profile/person>)\n> Quoting **${escaped}** @person [Post](<${part.url}>)`);
+    assert.equal(blue, `**${escaped}** @person [Post](<${part.url}>)\n> Quoting **${escaped}** @person [Post](<${part.url}>)`);
     const post = { ...namedTweet, author: { ...namedTweet.author, name } };
     assert.equal(texts(tweetPanelComponents({ ...post, quote: post }, '')),
       `**${escaped}** @person [Post](<${namedTweet.url}>)\nBody\n> Quoting **${escaped}** @person [Post](<${namedTweet.url}>)\n> Body`);
@@ -88,10 +84,10 @@ test('BUG-1796096548: author names are inert in main, quoted and fallback headin
 test('BUG-1796096549: video heading collapses title whitespace and preserves description', () => {
   for (const title of ['First\nsecond', ' First\r\n\tsecond  ', 'First\u2028second']) {
     const post = { source: 'https://publisher.com/post', embeds: [{ url: 'https://publisher.com/post', title,
-      description: 'Body\nkeeps\nlines', footer: { text: 'Publisher' } }],
+      author: { name: 'Author' }, description: 'Body\nkeeps\nlines', footer: { text: 'Publisher' } }],
       files: [{ name: 'post.mp4', url: 'https://cdn.example/video', data: new Uint8Array([1]) }] };
     const output = texts(articleVideoComponents([post], ''));
-    assert(output.startsWith('### First second [Post](<https://publisher.com/post>)\nBody\nkeeps\nlines'), output);
+    assert(output.startsWith('**Author** [Post](<https://publisher.com/post>)\n### First second\nBody\nkeeps\nlines'), output);
     assert.equal(articleVideoComponents([post], 'x'.repeat(4000)), null);
   }
 });
@@ -110,20 +106,20 @@ test('BUG-1796096550: facet truncation counts code points at 59, 60 and 61', () 
   }
 });
 
-test('BUG-1795648784: Bluesky handles are ordinary literal text beside fixed profile and post links', () => {
+test('BUG-1795648784: Bluesky handles are ordinary literal text beside fixed post links', () => {
   for (const [handle, escaped] of [...cases, ['elric-mtl.bsky.social', 'elric\\-mtl.bsky.social']]) {
     const image = { type: 'photo' as const, url: 'https://cdn.bsky.app/photo', alt: '' };
     const part = { url: 'https://bsky.app/profile/person/post/123', author: { did: 'did:plc:test', handle, name: '' }, text: '', images: [image] };
     const output = texts(blueskyPanelComponents({ post: { ...part, quote: part }, media: [image], source: part.url }, ''));
-    assert.equal(output, `**@${escaped}** [Profile](<https://bsky.app/profile/${handle}>)\n> Quoting **@${escaped}** [Post](<${part.url}>)`);
+    assert.equal(output, `**@${escaped}** [Post](<${part.url}>)\n> Quoting **@${escaped}** [Post](<${part.url}>)`);
   }
 });
 
-test('BUG-1795648786: Instagram underscores render as literal username beside a fixed Profile link', () => {
+test('BUG-1795648786: Instagram underscores render as literal username beside a fixed Post link', () => {
   for (const [username, escaped] of [['a_b', 'a\\_b'], ['_abc_', '\\_abc\\_'], ['plain', 'plain']]) {
     const media = [{ type: 'photo' as const, url: 'https://oginstagram.com/photo' }];
     const post = { username, shortcode: 'ABC', sourceUrl: 'https://www.instagram.com/p/ABC/', mediaTypes: ['GraphImage'] };
-    assert.equal(texts(instagramPanelComponents({ post, media }, '')), `**@${escaped}** [Profile](<https://www.instagram.com/${username}/>)`);
+    assert.equal(texts(instagramPanelComponents({ post, media }, '')), `**@${escaped}** [Post](<${post.sourceUrl}>)`);
     assert.equal(instagramPanelComponents({ post, media }, 'x'.repeat(4000)), null);
   }
 });
@@ -147,10 +143,10 @@ test('long prose URL labels preserve safe shortened flow and retain unsafe liter
   }
 });
 
-test('BUG-1795648789: already escaped video titles stay literal beside a fixed Post link', () => {
+test('BUG-1795648789: already escaped video titles stay literal under the author line', () => {
   for (const [, escaped] of [...cases, ['plain', 'plain']]) {
     const output = texts(articleVideoComponents([{ ...videoCard, embeds: [{ ...videoCard.embeds[0], title: escaped }] }], ''));
-    assert(output.includes(`### ${escaped} [Post](<https://publisher.com/post>)`), output);
+    assert(output.includes(`\n### ${escaped}\n`), output);
   }
 });
 
@@ -268,8 +264,8 @@ test('URL author names cannot autolink, including X without a handle', () => {
       embeds: [{ url: 'https://example.com/a', title: 'Title', author: { name: author }, footer: { text: 'Footer' } }],
       files: [{ name: 'linkedin-1234567890123456789.mp4', url: 'https://dms.licdn.com/video.mp4', data: Buffer.from('video') }] }], ''));
     assert.ok(rendered.includes('`https://example.com/a_b'));
-    const heading = JSON.parse(rendered)[1].components[0].content as string;
-    assert.ok(heading.split('\n')[0].length <= 203);
+    const heading = JSON.parse(rendered)[0].components[0].content as string;
+    assert.ok(heading.split('\n')[0].length <= 200 + '**** [Post](<https://example.com/a>)'.length);
     assert.ok(!heading.includes('\\_'));
     // Truncation must close every code span: an open span would let the URL autolink again.
     assert.equal((heading.split('\n')[0].replace(/\\`/g, '').match(/`/g) ?? []).length % 2, 0);

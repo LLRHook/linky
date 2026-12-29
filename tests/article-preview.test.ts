@@ -282,8 +282,8 @@ test('large PDFs are read only to a 4 MiB prefix and keep their declared size', 
 test('PDF card text is literal and labels where its title came from', () => {
   const [card] = formatArticlePreview({ source: pdfUrl, url: pdfUrl, title: '**Notice** @everyone https://evil.com', publisher: 'www.kitp.ucsb.edu',
     pdf: { title: 'ignored', titleSource: 'metadata', author: '@here [x](https://evil.com)', pages: 1, bytes: 900 } });
-  assert.equal(card.title, '\\*\\*Notice\\*\\* @\u200beveryone \\[link\\]');
-  assert.equal(card.description, 'By @\u200bhere \\[x\\]\\(\\[link\\]\n1 page · 900 bytes');
+  assert.equal(card.title, '\\*\\*Notice\\*\\* @\u200beveryone evil.com');
+  assert.equal(card.description, 'By @\u200bhere \\[x\\]\\(evil.com\\)\n1 page · 900 bytes');
   assert.equal(card.footer?.text, 'www.kitp.ucsb.edu · Title from document metadata'); assert.equal(card.timestamp, undefined);
   assert.equal(formatArticlePreview({ source: pdfUrl, url: pdfUrl, title: 'Report.pdf', publisher: 'www.kitp.ucsb.edu',
     pdf: { title: 'Report.pdf', titleSource: 'file name' } })[0].footer?.text, 'www.kitp.ucsb.edu · Title from file name');
@@ -533,6 +533,17 @@ test('head reads cancel the stream immediately and oversized metadata cannot esc
   assert.equal(await fixture(async () => response(oversized)).lookup(source), null);
 });
 
+test('a head longer than the budget keeps the metadata read so far and reading stops there', async () => {
+  const start = '<html><head><meta property="og:type" content="article"><meta property="og:title" content="A long page"><style>';
+  let read = 0;
+  const stream = new ReadableStream<Uint8Array>({ pull(controller) {
+    const part = Buffer.from(read ? 'x'.repeat(64 * 1024) : start); read += part.length; controller.enqueue(part); if (read > 2 * 1024 * 1024) controller.close();
+  } });
+  const f = fixture(async () => new Response(stream, { headers: { 'content-type': 'text/html' } }));
+  assert.equal((await f.lookup(source))?.title, 'A long page');
+  assert.ok(read <= (512 + 2 * 64) * 1024, `Read ${read} bytes`);
+});
+
 test('malformed UTF-8 and incomplete raw scripts fail closed', async () => {
   const bad = new Response(Uint8Array.from([0xc3, 0x28]), { headers: { 'content-type': 'text/html' } });
   assert.equal(await fixture(async () => bad).lookup(source), null);
@@ -632,7 +643,7 @@ test('formatted metadata is literal, mentions cannot ping, and descriptions stay
   const [embed] = formatArticlePreview({ source, url: source, title: '**hello** @everyone', publisher: 'A [publisher](https://evil.com)',
     description: '<b>Title</b> @here ' + 'A'.repeat(600) });
   assert.equal(embed.title, '\\*\\*hello\\*\\* @\u200beveryone');
-  assert.equal(embed.author?.name, 'Publisher: A [publisher]([link]');
+  assert.equal(embed.author?.name, 'Publisher: A [publisher](evil.com)');
   assert.ok(embed.description!.length <= 300); assert.ok(embed.description?.endsWith('…'));
   assert.ok(embed.description?.includes('@\u200bhere')); assert.ok(!embed.description?.includes('<b>'));
   assert.deepEqual(formatArticlePreview({ source: 'https://x.com/a', url: source, title: 'Title', publisher: 'Publisher' }), []);

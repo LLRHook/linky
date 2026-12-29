@@ -5,13 +5,14 @@ import { REPLY_PAGE_MARKER, ReplyThreads } from '../src/services/ReplyThreads';
 import { ReplyCleanupJournal } from '../src/services/ReplyCleanupJournal';
 import assert from 'node:assert/strict';
 import { after, afterEach, beforeEach, mock, test, type TestContext } from 'node:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, Collection, ComponentType, Events, GatewayIntentBits, MessageFlags, MessageFlagsBitField, MessageType, Partials, PermissionFlagsBits, PermissionsBitField, Routes, type APIEmbed, type ClientEvents, type Interaction, type Guild, type Message, type MessageCreateOptions, type InteractionReplyOptions } from 'discord.js';
 import { createBot, RESTARTING_REPLY, SHUTDOWN_DRAIN_MS } from '../src/bot';
 import type { Config } from '../src/config';
 import { data } from '../src/commands/help';
+import { REWRITE_PLATFORMS } from '../src/services/LinkConfiguration';
 import { commandDefinitions, registerCommands } from '../src/commands/register';
 import { ServerSettings, type ServerPreferences } from '../src/services/ServerSettings';
 import { RepostRegistry } from '../src/services/RepostRegistry';
@@ -46,7 +47,7 @@ function fixture(overrides: Partial<Config> = {}, servers = new ServerSettings(s
 
 const predicates = {
   isChatInputCommand: () => false, isMessageContextMenuCommand: () => false,
-  isButton: () => false, isStringSelectMenu: () => false, isChannelSelectMenu: () => false, isRoleSelectMenu: () => false,
+  isModalSubmit: () => false, isButton: () => false, isStringSelectMenu: () => false, isChannelSelectMenu: () => false, isRoleSelectMenu: () => false,
 };
 
 async function dispatch(client: Client, input: Record<string, unknown>): Promise<void> {
@@ -412,6 +413,16 @@ test('/help accurately shows channel scope, disabled platforms and translation s
   assert.match(replies[0].content!, /Instagram posts show their media without the caption/);
 });
 
+test('/help fits Discord\'s message limit with every feature on', async () => {
+  const { client } = fixture({ rewritePlatforms: REWRITE_PLATFORMS, translateTweets: true, eromeGuildIds: undefined });
+  const guildId = '987654321098765432';
+  const content = (await command(client, 'help', 'configured-channel', guildId))[0].content!;
+  assert.match(content, /Automatic Erome previews/);
+  assert.match(content, /Report to Linky/);
+  // Whole-server scope and Replies on add at most this much more.
+  assert(content.length <= 1_900, String(content.length));
+});
+
 test('/help reports when all platforms are disabled', async () => {
   const { client } = fixture({ rewritePlatforms: [] });
   assert.match((await command(client, 'help'))[0].content!, /All platforms are currently disabled/);
@@ -475,7 +486,7 @@ test('registration installs the public slash commands and message context action
     put: async (route, options) => { calls.push([route, options]); return []; },
   });
   assert.deepEqual(calls, [Routes.oauth2CurrentApplication(), [Routes.applicationCommands('application-id'), { body: commandDefinitions }]]);
-  assert.deepEqual(commandDefinitions.map(command => command.name), ['help', 'setup', 'settings', 'diagnose', 'fix', 'prompt', 'autofix', 'Fix with Linky']);
+  assert.deepEqual(commandDefinitions.map(command => command.name), ['help', 'setup', 'settings', 'diagnose', 'fix', 'prompt', 'autofix', 'leetify', 'report', 'Fix with Linky', 'Report to Linky']);
   assert.equal(data.toJSON().name, 'help');
 });
 
@@ -590,13 +601,13 @@ test('startup restores repost ownership and fetches reply excerpts across bot re
     assert.deepEqual(errors, [], `restart ${restart}`);
     assert.equal(sent.length, 1);
     assert.deepEqual(sent[0].content!.split('\n').slice(0, 2), [
-      `> **Shared by <@${sharerId}>** (reply to <@${parentAuthorId}>)`,
+      `> **Reply to <@${parentAuthorId}>**`,
       '-# *This is the parent message. [link]*',
     ]);
     assert.equal(referenceFetches, 1, 'Persisted ownership does not replace fetching the actual parent text');
     assert(!sent[0].content!.includes('discord.com/channels/'));
     assert(!sent[0].content!.includes('Older quoted context'));
-    assert.deepEqual(sent[0].allowedMentions, { parse: [], users: [sharerId], roles: [], repliedUser: false });
+    assert.deepEqual(sent[0].allowedMentions, { parse: [], users: [], roles: [], repliedUser: false });
     assert.equal(sourceDeleted, true);
   }
 });
@@ -1354,4 +1365,62 @@ test('createBot YouTube terminal comments cleanup retains seven days then drops 
   await f.stats.sweep(); assert.equal(f.records().length, 1);
   f.expire(); await f.stats.sweep(); assert.equal(f.records().length, 0);
   assert(f.warnings.some(value => JSON.stringify(value).includes('YouTube comments cleanup still failed more than seven days')));
+});
+
+test('the operator\'s Leetify key serves only its listed servers, and leaving a server deletes that server\'s key', async () => {
+  const home = mkdtempSync(join(directory, 'leetify-')), keyFile = join(home, 'leetify-keys.json');
+  const listed = '123456789012345678', other = '987654321098765432';
+  writeFileSync(keyFile, JSON.stringify({ [other]: 'synthetic-server-key-1' }));
+  const { client } = fixture({ settingsPath: join(home, 'servers.json'), leetifyApiKey: 'synthetic-operator-key', leetifyGuildIds: [listed] });
+  const status = async (guildId: string) => {
+    let text = '';
+    await dispatch(client, { isChatInputCommand: () => true, commandName: 'leetify', guildId,
+      memberPermissions: new PermissionsBitField(PermissionFlagsBits.ManageGuild),
+      reply: async (payload: InteractionReplyOptions) => { text = String(payload.content); } });
+    return text;
+  };
+  assert.match(await status(listed), /operator's key/);
+  assert.match(await status(other), /this server's key/);
+  assert.match(await status('123456789012345679'), /cards are off/);
+  client.emit(Events.GuildDelete, { id: other } as Guild);
+  await client.destroy();
+  assert.deepEqual(JSON.parse(readFileSync(keyFile, 'utf8')), {});
+});
+
+test('/report asks what is wrong, opens a form and saves it beside the settings', async () => {
+  const home = mkdtempSync(join(directory, 'report-'));
+  const { client, errors } = fixture({ settingsPath: join(home, 'servers.json') });
+  let customId = '', answer = '';
+  await dispatch(client, { isChatInputCommand: () => true, commandName: 'report', id: '1', guildId: null, channelId: '2',
+    reply: async ({ components }: { components: { toJSON(): { components: { custom_id: string }[] } }[] }) => { customId = components[0].toJSON().components[0].custom_id; } });
+  await dispatch(client, { isButton: () => true, customId, user: { id: '3' },
+    showModal: async (modal: { toJSON(): { custom_id: string } }) => { customId = modal.toJSON().custom_id; } });
+  await dispatch(client, { isModalSubmit: () => true, customId, user: { id: '3' }, fields: { getTextInputValue: () => 'It broke', getRadioGroup: () => null, getUploadedFiles: () => null },
+    deferUpdate: async () => {}, editReply: async (payload: InteractionReplyOptions) => { answer = String(payload.content); } });
+  assert.match(answer, /look into it/);
+  assert.equal(readdirSync(join(home, 'reports', 'open')).length, 1);
+  assert.deepEqual(errors, []);
+});
+
+test('message commands answer on a poll in a channel Linky has not joined', async t => {
+  const { client, errors } = fixture(), sent: string[] = [];
+  Object.assign(client, { user: { id: '50' } });
+  for (const method of ['post', 'patch'] as const) t.mock.method(client.rest, method, async (_route: string, request?: { body?: unknown }) => {
+    sent.push(JSON.stringify(request?.body));
+    return {};
+  });
+  const user = { id: '10', username: 'member', discriminator: '0', avatar: null };
+  const poll = { question: { text: 'Lunch?' }, answers: [{ answer_id: 1, poll_media: { text: 'Yes' } }], expiry: null, allow_multiselect: false, layout_type: 1 };
+  const message = { id: '20', channel_id: '30', author: user, content: '', type: 0, attachments: [], embeds: [], mentions: [], mention_roles: [],
+    timestamp: '2026-01-01T00:00:00Z', edited_timestamp: null, components: [], flags: 0, poll };
+  // discord.js builds the message itself, so the packet goes through its own handler.
+  const { InteractionCreate } = (client as unknown as { actions: { InteractionCreate: { handle(packet: unknown): void } } }).actions;
+  for (const [name, reply] of [['Report to Linky', 'What went wrong?'], ['Fix with Linky', 'link']] as const) {
+    sent.length = 0;
+    InteractionCreate.handle({ id: '40', application_id: '50', type: 2, token: 'token', version: 1, channel_id: '30', channel: { id: '30', type: 0 },
+      guild_id: '60', user, entitlements: [], authorizing_integration_owners: { 1: user.id }, context: 0, attachment_size_limit: 1,
+      data: { id: '70', name, type: 3, target_id: message.id, resolved: { messages: { [message.id]: message } } } });
+    await t.waitFor(() => assert(sent.some(body => body.includes(reply)), `${name} did not answer: ${sent}`));
+  }
+  assert.deepEqual(errors, []);
 });

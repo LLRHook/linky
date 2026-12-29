@@ -1,7 +1,7 @@
 import { formatPixivPost, parsePixivUrl, type PixivPost } from './Pixiv';
 import { formatMastodonPost, isMastodonHost, parseMastodonStatus, parseMastodonUrl, type MastodonPost } from './Mastodon';
 import { formatLeetifyMatch, LEETIFY_API_HOST, parseLeetifyMatch, parseLeetifyUrl, type LeetifyMatch } from './Leetify';
-import { boundedEscapedText, boundedPlainText } from './BoundedText';
+import { lineText, plainLine, postText } from './PostText';
 import { parseLinkedInComments } from './LinkedInComments';
 import type { TopComment } from './TopComment';
 import { lookup as lookupDns } from 'node:dns/promises';
@@ -52,8 +52,8 @@ export interface ArticleLookupOptions {
   pageRetryMs?: number;
   /** Operator relay for Truth Social's status API when its bot protection blocks this host (see docs/truth-social-relay.md). */
   truthSocialRelay?: TruthSocialRelay;
-  /** Operator key for Leetify's public API; without it, match links are left alone. */
-  leetifyApiKey?: string;
+  /** The Leetify API key a server may use, or none outside a server; without one, match links are left alone. */
+  leetifyKey?: (guildId: string | null) => string | undefined;
   /** How long a post's video download may run after its metadata arrives (at most 15 seconds). */
   videoTimeoutMs?: number;
 }
@@ -436,13 +436,16 @@ async function readHead(response: Response, signal: AbortSignal, untilHead = tru
       signal.throwIfAborted();
       const part = await regionalAbortable(reader.read(), signal);
       if (part.done) { html += decoder.decode(); break; }
+      const room = maxBytes - bytes;
       bytes += part.value.byteLength;
-      if (bytes > maxBytes) throw new Error('article_body');
-      html += decoder.decode(part.value, { stream: true });
+      // Some publishers inline megabytes of styles after their metadata, so a long page is read up to the budget.
+      if (bytes > maxBytes && !untilHead) throw new Error('article_body');
+      html += decoder.decode(part.value.subarray(0, room), { stream: true });
       // Stop reading after metadata. An incidental boundary inside raw text may
       // conservatively skip a page; it can never include article-body prose.
       const end = untilHead && /<\/head\s*>|<body\b/i.exec(html);
       if (end) { html = html.slice(0, end.index + end[0].length); break; }
+      if (bytes >= maxBytes) break;
     }
     signal.throwIfAborted();
     return html;
@@ -622,7 +625,7 @@ export function createArticleLookup(options: ArticleLookupOptions = {}) {
       ...(post.text ? { description: post.text } : {}), ...(post.image ? { image: post.image } : {}),
       ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}), linkedIn: post };
   }
-  async function request(source: string, controller: AbortController): Promise<ArticlePreview | null> {
+  async function request(source: string, controller: AbortController, leetifyKey?: string): Promise<ArticlePreview | null> {
     const { signal } = controller, deadline = Date.now() + timeout, seen = new Set<string>();
     let timer = setTimeout(() => controller.abort(), timeout);
     const extend = (ms: number) => { clearTimeout(timer); timer = setTimeout(() => controller.abort(), ms); };
@@ -644,9 +647,9 @@ export function createArticleLookup(options: ArticleLookupOptions = {}) {
       }
       const leetify = parseLeetifyUrl(source);
       if (leetify) {
-        if (!options.leetifyApiKey) return null;
+        if (!leetifyKey) return null;
         const match = parseLeetifyMatch(await statusJson(LEETIFY_API_HOST, `/v2/matches/${leetify.id}`, signal,
-          `Bearer ${options.leetifyApiKey}`), leetify);
+          `Bearer ${leetifyKey}`), leetify);
         return match && !signal.aborted ? { source, url: match.url, title: 'Leetify match', publisher: 'Leetify', leetify: match } : null;
       }
       const truthSocial = parseTruthSocialUrl(source);
@@ -723,49 +726,45 @@ export function createArticleLookup(options: ArticleLookupOptions = {}) {
     } catch { return null; }
     finally { clearTimeout(timer); }
   }
-  async function wait(source: string, entry: Pending, signal?: AbortSignal): Promise<ArticlePreview | null> {
+  async function wait(key: string, entry: Pending, signal?: AbortSignal): Promise<ArticlePreview | null> {
     entry.subscribers++;
     try { return structuredClone(await (signal ? regionalAbortable(entry.promise, signal) : entry.promise)); }
     catch { return null; }
     finally {
       entry.subscribers--;
-      if (!entry.subscribers && pending.get(source) === entry) {
-        pending.delete(source);
+      if (!entry.subscribers && pending.get(key) === entry) {
+        pending.delete(key);
         entry.controller.abort();
       }
     }
   }
-  return async (raw: string, signal?: AbortSignal): Promise<ArticlePreview | null> => {
+  return async (raw: string, signal?: AbortSignal, guildId: string | null = null): Promise<ArticlePreview | null> => {
     const source = parseArticleUrl(raw);
     if (!source || signal?.aborted) return null;
+    const leetifyKey = parseLeetifyUrl(source) ? options.leetifyKey?.(guildId) : undefined;
+    // One server's missing or refused key must not decide the result for another.
+    const id = leetifyKey ? `${source} ${leetifyKey}` : source;
     for (const [key, entry] of cache) if (entry.expires <= now()) forget(key);
-    const hit = cache.get(source);
+    const hit = cache.get(id);
     if (hit) return structuredClone(hit.value);
-    const existing = pending.get(source);
-    if (existing) return wait(source, existing, signal);
+    const existing = pending.get(id);
+    if (existing) return wait(id, existing, signal);
     if (now() - windowStart >= 60_000) { windowStart = now(); requests = 0; }
     if (pending.size >= 4 || requests >= 30) return null;
     requests++;
     const entry: Pending = { promise: Promise.resolve(null), controller: new AbortController(), subscribers: 0 };
-    entry.promise = request(source, entry.controller).then(value => {
+    entry.promise = request(source, entry.controller, leetifyKey).then(value => {
       if (!entry.controller.signal.aborted) {
-        forget(source);
-        cache.set(source, { value, expires: now() + (value && !value.titleFromUrl ? 300_000 : 15_000) });
+        forget(id);
+        cache.set(id, { value, expires: now() + (value && !value.titleFromUrl ? 300_000 : 15_000) });
         cachedFileBytes += fileBytes(value);
         while (cache.size > 100 || cachedFileBytes > MAX_CACHED_FILE_BYTES) forget(cache.keys().next().value!);
       }
       return value;
-    }).finally(() => { if (pending.get(source) === entry) pending.delete(source); });
-    pending.set(source, entry);
-    return wait(source, entry, signal);
+    }).finally(() => { if (pending.get(id) === entry) pending.delete(id); });
+    pending.set(id, entry);
+    return wait(id, entry, signal);
   };
-}
-
-function literal(value: string, limit: number): string {
-  const escaped = metadataText(value)
-    .replace(/(?:https?:\/\/|www\.|\bdiscord\.gg\/)\S+/gi, '[link]')
-    .replace(/[\\`*_{}\[\]()<>~|#+\-]/g, '\\$&').replace(/@/g, '@\u200b');
-  return boundedEscapedText(escaped, limit, false, 1);
 }
 
 /** Attribute publisher metadata, name the index or document part a title came from, or label a readable URL when metadata was refused. */
@@ -785,8 +784,7 @@ export function formatArticlePreview(article: ArticlePreview): APIEmbed[] {
   // A Truth Social permalink renders only from its verified status; its placeholder page metadata never does.
   if (parseTruthSocialUrl(source)) return article.truthSocial?.url === url ? formatTruthSocialPost(article.truthSocial) : [];
   if (article.linkedIn) return article.linkedIn.url === url ? formatLinkedInPost(article.linkedIn) : [];
-  const title = literal(article.title, 256), publisher = boundedPlainText(metadataText(article.publisher)
-    .replace(/(?:https?:\/\/|www\.|\bdiscord\.gg\/)\S+/gi, '[link]'), 180);
+  const title = lineText(metadataText(article.title), 256), publisher = plainLine(metadataText(article.publisher), 180);
   if (!title || !publisher) return [];
   const host = new URL(url).hostname;
   if (article.pdf) {
@@ -794,14 +792,14 @@ export function formatArticlePreview(article: ArticlePreview): APIEmbed[] {
     if (!(pdf.titleSource in sources)) return [];
     const facts = [pdf.pages && Number.isInteger(pdf.pages) ? `${pdf.pages} page${pdf.pages === 1 ? '' : 's'}` : '',
       pdf.bytes && Number.isInteger(pdf.bytes) ? formatPdfSize(pdf.bytes) : ''].filter(Boolean).join(' · ');
-    const author = typeof pdf.author === 'string' ? literal(pdf.author, 200) : '';
+    const author = typeof pdf.author === 'string' ? lineText(metadataText(pdf.author), 200) : '';
     const description = [author ? `By ${author}` : '', facts].filter(Boolean).join('\n');
     const created = pdf.createdAt && Number.isFinite(Date.parse(pdf.createdAt)) ? new Date(pdf.createdAt).toISOString() : undefined;
     return [{ title, url, author: { name: `PDF document: ${host}`, url: new URL(url).origin },
       footer: { text: `${host} · ${sources[pdf.titleSource]}` }, ...(description ? { description } : {}),
       ...(created ? { timestamp: created } : {}) }];
   }
-  const description = typeof article.description === 'string' ? literal(article.description, 300) : '';
+  const description = typeof article.description === 'string' ? postText(metadataText(article.description), 300) : '';
   const indexed = article.indexedBy === 'Bing News';
   const image = article.image && (indexed ? bingThumbnail(article.image) : imageUrl(article.image, new URL(url)));
   const date = article.publishedAt && Number.isFinite(Date.parse(article.publishedAt)) ? new Date(article.publishedAt).toISOString() : undefined;
@@ -814,4 +812,4 @@ export function formatArticlePreview(article: ArticlePreview): APIEmbed[] {
     ...(image ? { image: { url: image } } : {}), ...(date ? { timestamp: date } : {}) }];
 }
 
-export type ArticleLookup = (raw: string, signal?: AbortSignal, comments?: boolean) => Promise<ArticlePreview | null>;
+export type ArticleLookup = (raw: string, signal?: AbortSignal, guildId?: string | null) => Promise<ArticlePreview | null>;

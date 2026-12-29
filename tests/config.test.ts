@@ -73,6 +73,14 @@ test('the Leetify key is optional, and a blank value counts as unset', () => {
   assert.equal(JSON.parse(readChannels({}, 'leetifyApiKey').stdout), null);
 });
 
+test('the Leetify key can be limited to named servers', () => {
+  const id = '123456789012345678';
+  assert.equal(JSON.parse(readChannels({}, 'leetifyGuildIds').stdout), null);
+  assert.deepEqual(JSON.parse(readChannels({ LEETIFY_GUILD_IDS: ` ${id} ` }, 'leetifyGuildIds').stdout), [id]);
+  const result = readChannels({ LEETIFY_GUILD_IDS: 'not-an-id' }, 'leetifyGuildIds');
+  assert.notEqual(result.status, 0); assert.match(result.stderr, /Leetify server IDs/);
+});
+
 test('coding requires explicit enablement, its own credential and a separate server allowlist', () => {
   for (const overrides of [{}, { PROMPT_ENABLED: 'true' }, { PROMPT_GITHUB_TOKEN: 'private-test' },
     { PROMPT_ENABLED: 'false', PROMPT_GITHUB_TOKEN: 'private-test' }]) {

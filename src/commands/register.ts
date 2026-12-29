@@ -8,13 +8,15 @@ import { data as diagnose } from './diagnose';
 import { data as fix, contextData } from './fix';
 import { data as prompt } from './prompt';
 import { data as autofix } from './autofix';
+import { data as leetify } from './leetify';
+import { data as report, contextData as reportContext } from './report';
 
-export const commandDefinitions = [help, setup, settings, diagnose, fix, prompt, autofix, contextData].map(command => command.toJSON());
+export const commandDefinitions = [help, setup, settings, diagnose, fix, prompt, autofix, leetify, report, contextData, reportContext].map(command => command.toJSON());
 
 export async function registerCommands(rest: Pick<REST, 'get' | 'put'>): Promise<void> {
   const application = await rest.get(Routes.oauth2CurrentApplication()) as RESTGetAPIOAuth2CurrentApplicationResult;
   await rest.put(Routes.applicationCommands(application.id), { body: commandDefinitions });
-  console.log('Registered Linky commands and Fix with Linky.');
+  console.log('Registered Linky commands and message actions.');
 }
 
 if (require.main === module) {

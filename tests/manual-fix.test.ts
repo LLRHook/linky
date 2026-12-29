@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ApplicationCommandType, ApplicationIntegrationType, AttachmentBuilder, Client, Collection, DiscordAPIError, InteractionContextType, MessageFlags,
+import { ApplicationCommandType, ApplicationIntegrationType, AttachmentBuilder, Client, Collection, ComponentType, DiscordAPIError, InteractionContextType, MessageFlags,
   PermissionFlagsBits, PermissionsBitField, type ButtonInteraction, type ChatInputCommandInteraction,
   type APIEmbed, type Message, type MessageContextMenuCommandInteraction } from 'discord.js';
 import type { Config } from '../src/config';
@@ -17,7 +17,7 @@ import { createArticleLookup, type ArticlePreview } from '../src/services/Articl
 import { myAnimeListHtml, myAnimeListImage, myAnimeListTitle, myAnimeListUrl } from './fixtures/myanimelist';
 import { kitpPdf, pdfResponse, pdfTitle, pdfUrl } from './fixtures/pdf';
 import { bingNewsFeed, telegraphBlocked, telegraphHeadline, telegraphUrl, telegraphUrlTitle } from './fixtures/telegraph';
-import { buttonInteraction, commandInteraction, diagnosticsStub, type InteractionEvent } from './support/discord';
+import { buttonInteraction, commandInteraction, diagnosticsStub, loadedComponents, type InteractionEvent } from './support/discord';
 import { capturedErrorSource, xProviderError } from './fixtures/provider-error';
 
 const BOT = '1491240385031311470', REQUESTER = '111111111111111111', OTHER = '222222222222222222';
@@ -303,7 +303,7 @@ test('manual preview expiration stops provider retries and cannot record a late 
 });
 
 function originalControls(fixture: ReturnType<typeof command>) {
-  const controls = fixture.response.components.flatMap(row => row.toJSON().components);
+  const controls = fixture.response.components.map(row => row.toJSON()).filter(row => row.type === ComponentType.ActionRow).flatMap(row => row.components);
   assert.equal(controls.at(-1).custom_id, 'linky:remove-manual');
   return controls.filter(control => control.url).map(control => control.url);
 }
@@ -955,6 +955,12 @@ const communityPost = (url = COMMUNITY_URL, images: string[] = []): YouTubeCommu
   ...parseYouTubeCommunityUrl(url)!, author: { name: 'Creator', url: 'https://www.youtube.com/channel/UC' + 'a'.repeat(22) },
   text: 'Public community text.', images,
 });
+/** The cards as sent for Discord to confirm, before they become one block. */
+const sentCards = (f: ReturnType<typeof command>): APIEmbed[] => f.events.filter(event => event.payload?.embeds?.length).at(-1)?.payload.embeds
+  .map((card: any) => 'toJSON' in card ? card.toJSON() : card) ?? [];
+/** The words of the finished reply's block. */
+const blockTexts = (f: ReturnType<typeof command>): string[] => f.response.components.map(row => row.toJSON())
+  .flatMap(part => part.type === ComponentType.Container ? part.components : [part]).flatMap(part => part.content ?? []);
 function communityCommand(content = COMMUNITY_URL, context = false) {
   const f = command(content, context), edit = f.input.editReply;
   let cards: APIEmbed[] = [];
@@ -963,8 +969,14 @@ function communityCommand(content = COMMUNITY_URL, context = false) {
     if (payload.embeds) cards = payload.embeds.map((card: any) => 'toJSON' in card ? card.toJSON() : card);
     const result = await edit(payload);
     f.response.embeds.unshift(...cards.map(card => ({ toJSON: () => card })));
+    if (payload.flags & MessageFlags.IsComponentsV2) {
+      f.response.components = loadedComponents(payload.components);
+      f.response.content = blockTexts(f).join('\n');
+    }
     return result;
   };
+  Object.assign(f.input, { client: { user: { id: BOT }, on() {}, off() {} } });
+  Object.assign(f.response, { channelId: 'channel', author: { id: BOT } });
   return f;
 }
 const communityConfig: Config = { ...config, rewritePlatforms: [...config.rewritePlatforms, 'youtube'] };
@@ -977,9 +989,10 @@ test('manual community previews work without a video key, expose full images, an
       lookupYouTubeCommunity: async (link, signal) => { assert(signal); return communityPost(typeof link === 'string' ? link : link.url,
         ['https://yt3.ggpht.com/first=s1080', 'https://yt3.ggpht.com/second=s500']); },
       verifyPreview: async () => assert.fail('community is not a video/native preview') });
-    assert.equal(f.response.embeds.length, 2);
-    assert.equal(f.response.embeds[0].toJSON().image?.url, 'https://yt3.ggpht.com/first=s1080');
+    assert.equal(sentCards(f).length, 2);
+    assert.equal(sentCards(f)[0].image?.url, 'https://yt3.ggpht.com/first=s1080');
     assert.deepEqual(originalControls(f), [COMMUNITY_URL]);
+    assert.match(blockTexts(f)[0], /^\*\*.+\*\* \[Post\]\(<https:\/\/www\.youtube\.com\/post\//);
     assert.equal(paths.at(-1), 'explicit'); assert.deepEqual(outcomes, ['confirmed']);
   }
 });
@@ -1033,8 +1046,9 @@ test('five community-only manual posts still render while unrelated and hidden l
   const urls = Array.from({ length: 5 }, (_, i) => COMMUNITY_URL + i);
   const f = communityCommand(urls.join(' ') + ' https://example.test/page <https://x.com/jack/status/20>');
   await execute(f.interaction, communityConfig, { lookupYouTubeCommunity: async link => communityPost(typeof link === 'string' ? link : link.url) });
-  assert.equal(f.response.embeds.length, 5); assert.deepEqual(originalControls(f), urls);
-  assert.equal(f.response.components.length, 2); assert.doesNotMatch(f.response.content, /separate messages/);
+  assert.equal(sentCards(f).length, 5); assert.deepEqual(originalControls(f), urls);
+  assert.equal(f.response.components.length, 7); assert.doesNotMatch(f.response.content, /separate messages/);
+  assert.equal(f.response.components.filter(row => row.toJSON().type === ComponentType.Container).length, 5);
 });
 
 test('manual mixed community guidance is private and skips every lookup without a retry offer', async () => {
@@ -1077,9 +1091,11 @@ test('manual article previews use authored cards without native waits and retain
     await execute(f.interaction, articleConfig, { diagnostics,
       lookupArticle: async (source, signal) => { assert(signal); assert.equal(source, ARTICLE_URL); return articlePost(source); },
       verifyPreview: async () => assert.fail('Authored articles must not wait for native unfurls') });
-    assert.equal(f.response.content, `<${ARTICLE_URL}>`);
-    assert.equal(f.response.embeds.length, 1);
-    const card = f.response.embeds[0].toJSON();
+    assert.equal(f.events.find(event => event.payload?.embeds?.length)!.payload.content, `<${ARTICLE_URL}>`);
+    assert.match(blockTexts(f)[0], new RegExp(`^\\*\\*Example Publisher\\*\\* \\[Article\\]\\(<${ARTICLE_URL}>\\)\\n### A public article\\n`));
+    assert(!blockTexts(f).join().includes('metadata'), 'an ordinary article says nothing about its source');
+    assert.equal(sentCards(f).length, 1);
+    const card = sentCards(f)[0];
     assert.equal(card.title, 'A public article');
     assert.equal(card.author?.name, 'Publisher: Example Publisher');
     assert.match(card.footer?.text ?? '', /Article metadata/);
@@ -1095,10 +1111,11 @@ test('manual Telegraph fixes show the blocked link card and preserve source and 
     const f = communityCommand(telegraphUrl, context), outcomes: DeliveryOutcome[] = [];
     const lookupArticle = createArticleLookup({ resolve4: async () => ['1.1.1.1'], connect: async () => telegraphBlocked() });
     await execute(f.interaction, articleConfig, { lookupArticle, diagnostics: diagnosticsStub({ id: 'telegraph', outcomes }) });
-    assert.equal(f.response.embeds.length, 1);
-    const card = f.response.embeds[0].toJSON();
+    assert.equal(sentCards(f).length, 1);
+    const card = sentCards(f)[0];
     assert.equal(card.title, telegraphUrlTitle); assert.equal(card.footer?.text, 'www.telegraph.co.uk · Title from URL');
     assert.equal(card.author?.name, 'Site: The Telegraph');
+    assert.equal(blockTexts(f).at(-1), '-# www.telegraph.co.uk · Title from URL', 'a guessed title stays labelled');
     assert.equal(card.image, undefined); assert.deepEqual(outcomes, ['confirmed']);
     assert.equal(f.input.targetMessage.content, telegraphUrl); assert.deepEqual(originalControls(f), [telegraphUrl]);
   }
@@ -1114,9 +1131,9 @@ test('manual fixes show Bing News Telegraph headlines and PDF document cards and
     const f = communityCommand(item.url, context), outcomes: DeliveryOutcome[] = [];
     const lookupArticle = createArticleLookup({ resolve4: async () => ['1.1.1.1'], connect: item.connect });
     await execute(f.interaction, articleConfig, { lookupArticle, diagnostics: diagnosticsStub({ id: 'indexed-or-pdf', outcomes }) });
-    assert.equal(f.response.embeds.length, 1);
-    const card = f.response.embeds[0].toJSON();
-    assert.equal(card.title, item.title); assert.equal(card.footer?.text, item.footer); assert.deepEqual(outcomes, ['confirmed']);
+    assert.equal(sentCards(f).length, 1);
+    const card = sentCards(f)[0];
+    assert.equal(card.title, item.title); assert(blockTexts(f).at(-1)!.startsWith(`-# ${item.footer}`)); assert.equal(card.footer?.text, item.footer); assert.deepEqual(outcomes, ['confirmed']);
     assert.equal(f.input.targetMessage.content, item.url); assert.deepEqual(originalControls(f), [item.url]);
   }
 });
@@ -1131,9 +1148,9 @@ test('manual MyAnimeList fixes in guilds and DMs publish compact cards and prese
       connect: async () => new Response(myAnimeListHtml, { headers: { 'content-type': 'text/html' } }) });
     await execute(f.interaction, articleConfig, { lookupArticle, diagnostics,
       verifyPreview: async () => assert.fail('MyAnimeList cards do not require native player metadata') });
-    assert.equal(f.response.content, `<${myAnimeListUrl}>`);
-    assert.equal(f.response.embeds.length, 1);
-    const card = f.response.embeds[0].toJSON();
+    assert.match(blockTexts(f)[0], /^\*\*MyAnimeList\.net\*\* \[Anime\]\(</);
+    assert.equal(sentCards(f).length, 1);
+    const card = sentCards(f)[0];
     assert.equal(card.title, myAnimeListTitle); assert.equal(card.image?.url, myAnimeListImage);
     assert(card.description && card.description.length <= 300);
     assert.equal(card.author?.name, 'Source: MyAnimeList.net');
@@ -1185,7 +1202,8 @@ test('three manual articles allow hidden social links and require an exact echoe
   const sources = Array.from({ length: 3 }, (_, index) => ARTICLE_URL + index);
   const f = communityCommand(sources.join(' ') + ' <https://x.com/jack/status/20> ||https://youtube.com/watch?v=dQw4w9WgXcQ||');
   await execute(f.interaction, articleConfig, { lookupArticle: async source => articlePost(source) });
-  assert.equal(f.response.embeds.length, 3); assert.deepEqual(originalControls(f), sources);
+  assert.equal(sentCards(f).length, 3); assert.deepEqual(originalControls(f), sources);
+  assert.equal(blockTexts(f).filter(text => text.startsWith('**Example Publisher** [Article](<')).length, 3);
   assert.doesNotMatch(f.response.content, /could not/);
   const mismatch = communityCommand(ARTICLE_URL), edit = mismatch.input.editReply;
   mismatch.input.editReply = async payload => {
@@ -1293,15 +1311,16 @@ test('Leetify manual slash and Apps fixes show the match card', async () => {
   const id = '0a1b2c3d-1111-4222-8333-444455556666', url = `https://leetify.com/public/match-details/${id}/overview`;
   for (const context of [false, true]) {
     const f = communityCommand(url, context);
-    const lookupArticle = createArticleLookup({ resolve4: async () => ['1.1.1.1'], leetifyApiKey: 'synthetic-key', connect: async () =>
+    const lookupArticle = createArticleLookup({ resolve4: async () => ['1.1.1.1'], leetifyKey: () => 'synthetic-key', connect: async () =>
       new Response(JSON.stringify({ id, finished_at: '2026-12-20T05:32:10.000Z', data_source: 'faceit', map_name: 'de_nuke',
         team_scores: [{ team_number: 2, score: 13 }, { team_number: 3, score: 8 }], stats: [2, 3].map(team => ({ initial_team_number: team,
           name: '@everyone', total_kills: 20, total_deaths: 10, total_assists: 5, dpr: 90, leetify_rating: 0.05 })) }),
       { headers: { 'content-type': 'application/json' } }) });
     await execute(f.interaction, articleConfig, { lookupArticle, serverPreferences: () => ({}) });
-    const card = f.response.embeds[0].toJSON();
+    const card = sentCards(f)[0];
     assert.equal(card.title, 'Nuke · 13–8 · FACEIT');
     assert.equal(card.url, url);
+    assert(blockTexts(f)[0].startsWith(`**Leetify** [Match](<${url}>)\n### Nuke · 13–8 · FACEIT\n`));
   }
 });
 test('Mastodon manual slash and Apps cards preserve sources and follow Articles eligibility', async () => {
@@ -1323,8 +1342,9 @@ test('Mastodon manual slash and Apps cards preserve sources and follow Articles 
     assert.equal(Boolean(published), scenario === 'public');
     if (published) {
       assert.deepEqual(published.allowedMentions.parse, []);
-      assert.equal(f.response.embeds[0].toJSON().url, url);
-      assert.doesNotMatch(f.response.embeds[0].toJSON().description!, /@everyone/);
+      assert.equal(sentCards(f)[0].url, url);
+      assert.doesNotMatch(sentCards(f)[0].description!, /@everyone/);
+      assert(blockTexts(f)[0].startsWith(`**hachyderm** @\u200bhachyderm@\u200bhachyderm.io [Post](<${url}>)\nHello @\u200beveryone`), blockTexts(f)[0]);
     }
   }
 });
@@ -1367,13 +1387,8 @@ test('manual article videos above the interaction upload limit publish only the 
     const poster = provider === 'linkedin'
       ? 'https://media.licdn.com/dms/image/v2/D4E10AQGwmDk6ncG1cg/videocover-high/B4EaBfptUzG4Ao-/0/1788311167342?e=2147483647&v=beta&t=synthetic'
       : truthImage;
-    const f = communityCommand(url, context), edit = f.input.editReply;
+    const f = communityCommand(url, context);
     f.input.attachmentSizeLimit = 10 * 1024 * 1024;
-    f.input.editReply = async payload => {
-      const result = await edit(payload);
-      if (payload.components) f.response.components = payload.components.map((c: any) => ({ toJSON: () => c.toJSON?.() ?? c }));
-      return result;
-    };
     const outcomes: DeliveryOutcome[] = [];
     await execute(f.interaction, articleConfig, { diagnostics: diagnosticsStub({ outcomes }), lookupArticle: async source => {
       const data = new Uint8Array(12 * 1024 * 1024);
@@ -1410,8 +1425,10 @@ test('private slash and Apps image cards confirm ephemeral Discord uploads', asy
       diagnostics: diagnosticsStub({ outcomes }) });
     assert.equal(f.events.find(event => event.name === 'defer')!.payload.flags, MessageFlags.Ephemeral);
     assert.deepEqual(outcomes, ['confirmed']);
-    assert.match(f.response.embeds[0].toJSON().image!.url, /ephemeral-attachments/);
-    assert(!f.events.some(event => event.payload.attachments?.length === 0));
+    const block = f.events.at(-1)!.payload;
+    assert.equal(block.flags, MessageFlags.IsComponentsV2);
+    assert.match(JSON.stringify(block.components), /"url":"attachment:\/\/truth-117497314507062631\.jpg"/);
+    assert.deepEqual(block.files.map((file: AttachmentBuilder) => file.name), ['truth-117497314507062631.jpg'], 'the block brings the image it shows');
   }
 });
 
@@ -1479,8 +1496,8 @@ test('manual article source and settings changes during publication or the top c
     let edited = false;
     f.input.editReply = async payload => {
       const result = await edit(payload);
-      const comment = /Top comment/.test(JSON.stringify(payload.embeds ?? []));
-      if (!edited && payload.embeds?.length && comment === (phase === 'comment')) { edited = true; change(); }
+      const comment = /Top comment/.test(JSON.stringify(payload.components));
+      if (!edited && (comment || payload.embeds?.length) && comment === (phase === 'comment')) { edited = true; change(); }
       return result;
     };
     await execute(f.interaction, articleConfig, { signal: controller.signal, serverPreferences: () => preferences,
@@ -1503,8 +1520,8 @@ test('manual tracking aliases publish one verified article card while preserving
       lookupArticle: async source => ({ ...articlePost(source), url: ARTICLE_URL }),
       observePreview: (expected, result) => { assert.equal(expected.length, 2); observed.push(result); },
     });
-    assert.equal(f.response.embeds.length, 1);
-    assert.equal(f.response.embeds[0].toJSON().url, ARTICLE_URL);
+    assert.equal(sentCards(f).length, 1);
+    assert.equal(sentCards(f)[0].url, ARTICLE_URL);
     assert.deepEqual(originalControls(f), sources);
     assert.deepEqual(observed.map(result => result.ok), [true]);
     assert.doesNotMatch(f.response.content, /could not/);

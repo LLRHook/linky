@@ -24,7 +24,7 @@ Discord automatic preview/retry/details/remove; private setup/platform/channel m
 No direct hardware interfaces. Native media processing uses host CPU, disk and memory within container/process controls.
 
 #### 1.3.4 Software interfaces
-Exposed operations: API-001 through API-034 in Data Contracts §4. Consumed integrations: API-035 through API-060 in §7. Gateway/lifecycle events: EVT-001 through EVT-008. Durable state: ENT-001 through ENT-014. Architecture §4 maps source owners to CMP ids.
+Exposed operations: API-001 through API-034 in Data Contracts §4. Consumed integrations: API-035 through API-060 in §7. Gateway/lifecycle events: EVT-001 through EVT-008. Durable state: ENT-001 through ENT-016. Architecture §4 maps source owners to CMP ids.
 
 #### 1.3.5 Communications interfaces
 TLS Discord gateway/REST and HTTPS public retrieval; optional signed regional protocol and relay authentication. Media HTTP sits behind operator HTTPS routing. No arbitrary proxy endpoint is exposed. General articles validate and pin public destinations rather than using a fixed publisher allowlist; TBD-S0-001 resolves blanket constraint wording.

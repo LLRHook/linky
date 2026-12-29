@@ -18,7 +18,7 @@ function parts(tweet: TweetTranslation): TweetTranslation[] {
   return [tweet, ...(tweet.quote ? parts(tweet.quote) : [])];
 }
 
-function onHost(url: string, host: string): boolean {
+export function onHost(url: string, host: string): boolean {
   try {
     const address = new URL(url);
     return address.protocol === 'https:' && address.hostname === host && !address.port && !address.username && !address.password;
@@ -28,9 +28,27 @@ function onHost(url: string, host: string): boolean {
 /** A gallery plays a video or GIF only from a file Discord can fetch; an HLS playlist is not one. */
 const playable = (item: TweetMedia): boolean => item.type === 'photo' || /\.mp4$/i.test(new URL(item.url).pathname);
 
+const X_GIF = /^\/tweet_video\/([A-Za-z0-9_-]+)\.mp4$/;
+const GIF_HOST = 'gif.fxtwitter.com';
+
+/**
+ * X keeps a GIF only as a silent MP4, which Discord draws as a video with player controls. FxTwitter serves the same
+ * clip as a real GIF, which Discord loops like any other. Undefined for any other address.
+ */
+export function gifAddress(url: string): string | undefined {
+  const name = onHost(url, MEDIA_HOSTS.gif) ? X_GIF.exec(new URL(url).pathname)?.[1] : undefined;
+  return name && `https://${GIF_HOST}/tweet_video/${name}.gif`;
+}
+
+function asGif(item: TweetMedia): TweetMedia {
+  const url = item.type === 'gif' ? gifAddress(item.url) : undefined;
+  return url ? { ...item, url } : item;
+}
+
 /**
  * Every photo and video of a post and its quotes, when all of it can be shown from X's own media hosts in one gallery.
  * Empty for a post without media, unless it holds something only the native card shows (an X Article or community note).
+ * GIFs are listed at the address of their real GIF.
  * Null when any media-bearing part lacks its media list, uses another host or a non-MP4 video, or the set does not fit.
  */
 export function tweetPanelMedia(tweet: TweetTranslation): TweetMedia[] | null {
@@ -40,7 +58,8 @@ export function tweetPanelMedia(tweet: TweetTranslation): TweetMedia[] | null {
     if (part.hasMedia && !part.media?.length) return null;
     for (const item of part.media ?? []) {
       if (!onHost(item.url, MEDIA_HOSTS[item.type]) || !playable(item)) return null;
-      if (!media.some(existing => existing.url === item.url)) media.push(item);
+      const shown = asGif(item);
+      if (!media.some(existing => existing.url === shown.url)) media.push(shown);
     }
   }
   if (!media.length && parts(tweet).some(part => part.nativeOnly)) return null;
@@ -138,7 +157,7 @@ function postBlock(tweet: TweetTranslation, shown: readonly ShownItem[][], lead:
 }
 
 /**
- * One post as a single Components V2 block: an optional lead (the sharer's words or, in a reply, the credit), then a container holding the
+ * One post as a single Components V2 block: an optional lead (the sharer's words, in a reply under who is answered), then a container holding the
  * author and post text, each quoted post's text (translated parts labelled), and engagement stats. Each part's photos and
  * videos follow its own text, so the poster's come before the quote and the quoted person's after it.
  * Null when the media cannot be shown from X's hosts or the text does not fit.
@@ -146,8 +165,15 @@ function postBlock(tweet: TweetTranslation, shown: readonly ShownItem[][], lead:
 export function tweetPanelComponents(tweet: TweetTranslation, lead: string,
   controls: APIMessageTopLevelComponent[] = []): APIMessageTopLevelComponent[] | null {
   if (!tweetPanelMedia(tweet)) return null;
-  return postBlock(tweet, itemsByPart(parts(tweet).map(part => part.media ?? [])).map(items => items.map(({ type, url }) =>
-    ({ type, url, description: type === 'photo' ? 'Photo from the post.' : 'Video from the post.' }))), lead, controls);
+  return mediaBlock(tweet, parts(tweet).map(part => (part.media ?? []).map(asGif)), lead, controls);
+}
+
+const DESCRIPTIONS: Record<TweetMedia['type'], string> = { photo: 'Photo from the post.', video: 'Video from the post.', gif: 'GIF from the post.' };
+
+function mediaBlock(tweet: TweetTranslation, lists: readonly (readonly TweetMedia[])[], lead: string,
+  controls: APIMessageTopLevelComponent[]): APIMessageTopLevelComponent[] | null {
+  return postBlock(tweet, itemsByPart(lists).map(items => items.map(({ type, url }) =>
+    ({ type, url, description: DESCRIPTIONS[type] }))), lead, controls);
 }
 
 export function formatVideoDuration(seconds: number): string {
@@ -219,8 +245,21 @@ export function tweetPanelPosterFallback(
   return components && { media: gallery.map(item => ({ type: 'photo', url: item.url })), components };
 }
 
+/**
+ * The block to try when Discord could not load the first one: thumbnails for a video that is too long, otherwise the
+ * same post with its GIFs as X's own MP4 files. Null when neither would differ from the first block.
+ */
+export function tweetPanelFallback(tweet: TweetTranslation, lead: string): PosterFallbackPanel | null {
+  const poster = tweetPanelPosterFallback(tweet, lead);
+  if (poster) return poster;
+  const lists = parts(tweet).map(part => part.media ?? []);
+  if (!tweetPanelMedia(tweet) || !lists.flat().some(item => asGif(item) !== item)) return null;
+  const components = mediaBlock(tweet, lists, lead, []);
+  return components && { media: itemsByPart(lists).flat(), components };
+}
+
 type PanelItem = Pick<TweetMedia, 'type' | 'url'>;
-const contentKind = (item: PanelItem): string => item.type === 'photo' ? 'image/' : 'video/';
+const contentKind = (item: PanelItem): string => item.type === 'photo' || onHost(item.url, GIF_HOST) ? 'image/' : 'video/';
 
 function itemReady(shown: Record<string, unknown>, expected: PanelItem): boolean {
   if (shown.url !== expected.url || typeof shown.proxy_url !== 'string' || !shown.proxy_url) return false;

@@ -19,6 +19,8 @@ import type { InstagramPost } from './InstagramPost';
 import type { BlueskyLookup } from './BlueskyPost';
 import { blueskyPanelComponents, blueskyPostPanel } from './BlueskyPanel';
 import { addInstagramMedia, instagramPanelComponents, type InstagramPanel } from './InstagramPresentation';
+import { cardBlocks, isRefusal, publishPostBlock } from './PostBlock';
+import { redditBlock, type RedditTitleLookup } from './RedditPost';
 import type { ServerPreferences } from './ServerSettings';
 import type { StatsPublication } from './YouTubeStats';
 import { findYouTubeLinks, formatYouTubeStatistics, type YouTubeStatistics, type YouTubeDisplay } from './YouTube';
@@ -30,7 +32,7 @@ import { evaluateScope } from './ServerScope';
 import type { RepostRecord, RepostRefreshResult } from './RepostRegistry';
 import { verifyPublishedPreviews, nextProviderContent, waitForPreviews, type PreviewResult, type ExpectedPreview } from './PreviewRecovery';
 import { translateRepost, tweetPostPanel } from './TweetPresentation';
-import { panelLead, tweetPanelComponents, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed } from './TweetPanel';
+import { panelLead, tweetPanelComponents, tweetPanelFallback, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed } from './TweetPanel';
 import { watchMessageMedia } from './MediaWatch';
 import { findReplyContext } from './ReplyContext';
 import { parseEromeUrl } from './Erome';
@@ -51,7 +53,7 @@ import { sourceMentionUsers } from './SourceMentions';
 import { hasDirectMobileLinks, hasMobileShareLinks, type MobileShareLinkNormalizer } from './MobileShareLinks';
 import { type ArticleLookup } from './ArticlePreview';
 import { ARTICLE_MIXED_GUIDANCE, findAuthoredLinks, articleAttachments, articleEmbeds, fitArticleFiles, hasMixedArticleLinks,
-  articleVideoComponents, isArticleVideo, messageHasArticleVideo, prepareArticlePosts } from './ArticlePosts';
+  articleVideoComponents, blockAttachments, isArticleVideo, messageHasArticleVideo, prepareArticlePosts } from './ArticlePosts';
 import { bypassLinky, canCopy, roleExclusion, sourceChanges, sourceVersion } from './RepostEligibility';
 import { canonicalRepostLinks, instagramShortcodes, repostExpectations, requiredRepostPermissions } from './RepostDelivery';
 import { hideReplySourceEmbeds, singleSourceLink } from './ReplyEmbeds';
@@ -72,6 +74,7 @@ export interface LinkRepostOptions extends TweetSources, TopCommentSources {
   lookupTweet?: TweetLookup;
   lookupInstagram?: (sourceUrl: string) => Promise<InstagramPost | null>;
   lookupBluesky?: BlueskyLookup;
+  lookupRedditTitle?: RedditTitleLookup;
   /** Requests a block's Discord media-proxy addresses to confirm media Discord has not yet marked loaded. */
   probeMedia?: typeof fetch;
   serverIds?: readonly string[];
@@ -108,7 +111,7 @@ export function createLinkRepostHandler(
   channelIds: readonly string[] | string | undefined,
   log: Pick<Logger, 'info' | 'warn' | 'error'>,
   copyAttachment: (attachment: Attachment) => Promise<AttachmentBuilder> = downloadAttachment,
-  { platforms = REWRITE_PLATFORMS, translateTweet, lookupTweet, lookupTweetStatus, lookupInstagram, lookupBluesky, probeMedia, serverIds = [], serverEnabled, serverPreferences,
+  { platforms = REWRITE_PLATFORMS, translateTweet, lookupTweet, lookupTweetStatus, lookupInstagram, lookupBluesky, lookupRedditTitle, probeMedia, serverIds = [], serverEnabled, serverPreferences,
     lookupYouTube, lookupYouTubeCommunity, lookupArticle, lookupQbDimesDay, publishYouTube, prepareErome, prepareEromeMedia, bindEromeMedia, releaseEromeMedia, cancelMediaReservation,
     eromeAvailable = () => true,
     verifyErome = verifyEromeAttachment,
@@ -196,7 +199,7 @@ export function createLinkRepostHandler(
         if (!enabled()) return;
       }
       const platform = deliveryPlatform(inputContent);
-      const beginDelivery = () => cleanupDelivery = createDeliveryAttempt({ requesterId: message.author.id, channelId, guildId: message.guildId,
+      const beginDelivery = () => cleanupDelivery = createDeliveryAttempt({ requesterId: message.author.id, channelId, guildId: message.guildId, messageId: message.id,
         mode: 'automatic', platform }, diagnostics, event => progress?.update(event), signal);
       // A share token alone is not yet a delivery: resolution may leave it unsupported.
       const pendingDelivery = immediateWork ? beginDelivery() : undefined;
@@ -233,11 +236,11 @@ export function createLinkRepostHandler(
 
       const nonce = refresh ? randomBytes(12).toString('hex') : message.id;
       const silentFlag = message.flags.has(MessageFlags.SuppressNotifications) ? MessageFlags.SuppressNotifications : 0;
-      // Shared by is a real mention of the original poster on fresh automatic deliveries.
-      const allowedMentions = { parse: [] as never[], users: refresh || forceReply ? [] :
-        [...new Set([message.author.id, ...(!reply ? sourceMentionUsers(message) : [])])].slice(0, 100),
-        roles: [], repliedUser: false };
-      const progressNonce = allowedMentions.users.length ? randomBytes(12).toString('hex') : nonce;
+      // The sharer is named on a button, which notifies nobody; people they tagged themselves still are.
+      const fresh = !refresh && !forceReply;
+      const allowedMentions = { parse: [] as never[], users: fresh && !reply
+        ? sourceMentionUsers(message).filter(id => id !== message.author.id).slice(0, 100) : [], roles: [], repliedUser: false };
+      const progressNonce = fresh ? randomBytes(12).toString('hex') : nonce;
       let progressAttempted = false;
       progress = createDeliveryProgress(async text => {
         if (!eromeSource || !enabled() || sourceVersion(message) !== version || delivery.context.signal?.aborted) return;
@@ -299,7 +302,7 @@ export function createLinkRepostHandler(
         return undefined;
       };
       const articleStage = articleLinks.length ? delivery.context.trace?.startStage('resolve') : undefined;
-      const prepared = articleLinks.length ? await prepareArticlePosts(articleLinks, lookupArticle, delivery.context.signal) : [];
+      const prepared = articleLinks.length ? await prepareArticlePosts(articleLinks, lookupArticle, delivery.context.signal, message.guildId) : [];
       // Truth Social and LinkedIn media is uploaded with its card; without Attach Files the card links the original addresses.
       const articles = prepared && fitArticleFiles(prepared, Boolean(permissions?.has(PermissionFlagsBits.AttachFiles)));
       articleStage?.finish(articles ? 'ok' : delivery.context.signal?.aborted ? 'cancelled' : 'unavailable');
@@ -354,7 +357,7 @@ export function createLinkRepostHandler(
       }
       const replyContext = await findReplyContext(message, findRepost);
       if (!enabled() || sourceVersion(message) !== version) return refresh ? 'retry' : undefined;
-      const body = formatLinkRepost(rewritten, message.author.id, replyContext);
+      const body = formatLinkRepost(rewritten, replyContext);
       const tweetPresentation = tweetDelivery.translateTweet && preferences.translateTweets !== false && activePlatforms.includes('x') &&
         !suppressPreviews
         ? await translateRepost(inputContent, activePlatforms, tweetDelivery.translateTweet,
@@ -384,7 +387,7 @@ export function createLinkRepostHandler(
             MAX_CONTENT_LENGTH - (body.length - rewritten.length)) : tweetPresentation;
       const canonical = canonicalRepostLinks(translated.content,
         { articles, community, eromeMedia: Boolean(erome || originalMedia), youtubeIds: youtube });
-      const formatted = formatLinkRepost(canonical, message.author.id, replyContext);
+      const formatted = formatLinkRepost(canonical, replyContext);
       let content = (formatted.length <= MAX_CONTENT_LENGTH ? formatted : body) + (erome ? eromeNotice(erome.videoCount, erome.kind) : '');
       const usedFormatted = content === formatted + (erome ? eromeNotice(erome.videoCount, erome.kind) : '');
       const youtubeCards = youtubeLinks.filter(link => youtube.has(link.id))
@@ -439,6 +442,14 @@ export function createLinkRepostHandler(
         log.warn(context, 'Keeping original: complete community and native preview coverage exceeds the message limits');
         return;
       }
+      // Every preview names the sharer in the same place: a quiet button right of Remove.
+      const sharer = { id: message.author.id, name: message.member?.displayName ?? message.author.displayName ?? message.author.username };
+      if (articles.length === 1 && expected.every(item => item.explicitEmbeds)) {
+        let links = 0;
+        mapLinks(inputContent, url => { links++; return url; });
+        // The card's title and the Original post button carry a lone link, so only the sharer's own words stay above it.
+        content = formatLinkRepost(links === 1 ? panelLead(inputContent) : canonical, replyContext);
+      }
       // A single post with its uploaded video publishes as one block with the video inside it. Copied source
       // attachments, translation files and suppressed embeds keep the card with the video as an attachment.
       const inlineVideo = !originalMedia && !erome && !attachments.length && !translationFiles.length &&
@@ -448,7 +459,7 @@ export function createLinkRepostHandler(
         !translated.embeds?.length && !community.length && !articles.length && !youtubeCards.length && onlyEromeLinks(inputContent) &&
         !suppressPreviews ? uploadedMediaComponents(erome.file.name, content) : null;
       // Only the result itself is shown; without its card the message stays as it was shared.
-      const inlineScore = qbDimes ? await qbDimesBlock(qbDimes, formatLinkRepost(qbDimes.rest, message.author.id, replyContext).trimEnd(),
+      const inlineScore = qbDimes ? await qbDimesBlock(qbDimes, formatLinkRepost(qbDimes.rest, replyContext),
         lookupQbDimesDay) : null;
       if (qbDimes && !inlineScore) { delivery.finish('unavailable'); return; }
       // The card has its own button to the site.
@@ -456,10 +467,7 @@ export function createLinkRepostHandler(
       const inlineBlock = inlineVideo ?? inlineErome ?? inlineScore;
       // A lone post is one block: author, text and any media together, with no card beside it.
       const instagramPanel = translated.instagramPanel;
-      // A lone-post block names the sharer on a quiet button, except in a reply, whose line also says who is answered.
-      const sharer = !replyContext
-        ? { id: message.author.id, name: message.member?.displayName ?? message.author.displayName ?? message.author.username } : undefined;
-      const panelLeadLine = sharer ? panelLead(inputContent) : formatLinkRepost(panelLead(inputContent), message.author.id, replyContext).trimEnd();
+      const panelLeadLine = formatLinkRepost(panelLead(inputContent), replyContext);
       const hlsPosterFallback = !tweetPanel && loneTweet ? tweetPanelPosterFallback(loneTweet, panelLeadLine) : null;
       const panelMedia = tweetPanel?.media ?? hlsPosterFallback?.media ?? blueskyPanel?.media ?? instagramPanel?.media ?? [];
       let posterFallbackUsed = Boolean(hlsPosterFallback && !tweetPanel);
@@ -501,15 +509,15 @@ export function createLinkRepostHandler(
         ...(originalMedia ? {
           flags: MessageFlags.IsComponentsV2 as const,
           components: eromeMediaComponents(preparedMedia!, content,
-            repostControls(inputContent, { remove: false }).map(row => row.toJSON())),
+            repostControls(inputContent, { remove: false, sharer }).map(row => row.toJSON())),
         } : inlineBlock ? {
           flags: MessageFlags.IsComponentsV2 as const, files,
-          components: [...inlineBlock, ...repostControls(controlSource, { remove: false }).map(row => row.toJSON())],
+          components: [...inlineBlock, ...repostControls(controlSource, { remove: false, sharer }).map(row => row.toJSON())],
         } : inlinePost ? {
           flags: MessageFlags.IsComponentsV2 as const,
           components: [...inlinePost, ...repostControls(inputContent, { remove: false, sharer }).map(row => row.toJSON())],
         } : { content, ...(embeds ? { embeds } : {}), files,
-          components: repostControls(inputContent, { remove: false }) }),
+          components: repostControls(inputContent, { remove: false, sharer }) }),
         allowedMentions,
         ...(silentFlag ? {
           flags: (originalMedia || inlineBlock || inlinePost ? MessageFlags.IsComponentsV2 : 0) | silentFlag,
@@ -518,7 +526,7 @@ export function createLinkRepostHandler(
       };
       // Edits do not provide a reliable way to deliver a new mention notification.
       // A tagged replacement uses a fresh send; its quiet progress message has a separate nonce.
-      const reuseProgress = progressMessage && !allowedMentions.users.length;
+      const reuseProgress = progressMessage && !fresh;
       const send = () => reuseProgress
         ? progressMessage!.edit({ ...publicationBody, ...(preparedMedia || inlineBlock || inlinePost ? { content: null, embeds: [], attachments: [] } : {}) })
         : channel.send({ ...publicationBody, nonce, enforceNonce: true,
@@ -583,10 +591,10 @@ export function createLinkRepostHandler(
       let postVerified = inlinePost ? !panelMedia.length || await mediaWatcher!.verify(replacement) : false;
       mediaPreviewStage?.finish(eromeVerified || postVerified ? 'ok' : 'unavailable');
       // When a long X video cannot play inline in Discord, switch the Components V2 block in place to its pbs.twimg.com
-      // poster thumbnail with an explicit duration note before falling back to native cards.
+      // poster thumbnail with an explicit duration note before falling back to native cards. A GIF switches to X's MP4.
       if (inlinePost && !postVerified && tweetPanel && !posterFallbackUsed && enabled() && !delivery.context.signal?.aborted &&
           sourceVersion(message) === version) {
-        const posterFallback = tweetPanelPosterFallback(tweetPanel.tweet, panelLeadLine);
+        const posterFallback = tweetPanelFallback(tweetPanel.tweet, panelLeadLine);
         if (posterFallback) {
           mediaWatcher?.close();
           mediaWatcher = watchMessageMedia(message.client, channelId, value => panelMediaReady(value, posterFallback.media), {
@@ -606,7 +614,7 @@ export function createLinkRepostHandler(
           if (postVerified) {
             inlinePost = posterFallback.components;
             posterFallbackUsed = true;
-            log.info(resultContext, 'Post block video unconfirmed; published thumbnail fallback block instead');
+            log.info(resultContext, 'Post block media unconfirmed; published its fallback block instead');
           }
         }
       }
@@ -625,7 +633,7 @@ export function createLinkRepostHandler(
         previewWatch = native.length ? armPreview?.(channelId, native, delivery.context) : undefined;
         const fallbackStage = delivery.context.trace?.startStage('publish');
         replacement = await channel.send({ content, ...(embeds ? { embeds } : {}), files,
-          components: repostControls(inputContent, { remove: false }), allowedMentions,
+          components: repostControls(inputContent, { remove: false, sharer }), allowedMentions,
           ...(silentFlag ? { flags: silentFlag } : {}),
           nonce: randomBytes(12).toString('hex'), enforceNonce: true,
           ...(reply ? { reply: { messageReference: message.id, failIfNotExists: true } } : {}) });
@@ -688,6 +696,11 @@ export function createLinkRepostHandler(
           inlinePost ? panelMedia.length ? 'Post block media confirmed; client playback not checked' : 'Text post block delivered' :
           inlineScore ? 'QB Dimes card delivered' :
           expected.length ? 'Useful Discord preview observed' : 'Translated text delivered');
+      // A lone Reddit text or link post is redrawn from its confirmed card in the final edit; any failure keeps that card.
+      const pendingReddit = expected.length === 1 && expected[0].platform === 'reddit' && singleSourceLink(inputContent) &&
+        !files.length && !embeds?.length && !suppressPreviews
+        ? redditBlock(replacement, expected[0].source, panelLeadLine, lookupRedditTitle,
+          activePlatforms.includes('articles') ? lookupArticle : undefined) : undefined;
       if (youtubeCards.length) {
         try { publication = await publishYouTube!(replacement, youtubeCards); }
         catch { log.warn(resultContext, 'Could not publish YouTube details'); }
@@ -779,17 +792,34 @@ export function createLinkRepostHandler(
       // A YouTube comment is shown only while its cleanup record exists, and leaves with the other YouTube data.
       const video = publication && preferences.replies === true && youtubeLinks.length === 1
         ? youtube.get(youtubeLinks[0].id)?.topComment : undefined;
-      const topComment = video ? formatTopComment({ name: video.author, text: video.text }, 'YouTube comment')
-        : rememberRepost ? await topCommentInTime(pendingComment, delivery.context.signal) : null;
+      const videoComment = video ? formatTopComment({ name: video.author, text: video.text }, 'YouTube comment') : null;
+      const topComment = !video && rememberRepost ? await topCommentInTime(pendingComment, delivery.context.signal) : null;
       const withComment = (block: NonNullable<typeof inlineBlock>) => topComment ? blockWithTopComment(block, topComment) : block;
       // Discord draws previews below the message text, so a card carries its comment inside, and a native X or Bluesky
       // preview goes without one. A YouTube player cannot be moved into a card.
-      const commentCard = topComment && !video && articles.length === 1 && embeds?.length === 1 && expected.every(item => item.explicitEmbeds)
-        ? cardWithTopComment(embeds[0], topComment) : null;
+      const commentCard = topComment && articles.length === 1 && embeds?.length === 1 && expected.every(item => item.explicitEmbeds)
+        ? cardWithTopComment(embeds[0], topComment.text) : null;
       // Remove is offered only now, after any deletion of the original has finished.
-      const finalControls = () => repostControls(controlSource, { sharer: inlinePost ? sharer : undefined });
-      if (rememberRepost) await replacement.edit({
-        ...(originalMedia || inlineBlock || inlinePost ? {} : video && topComment ? { content: contentWithTopComment(content, topComment) }
+      const finalControls = () => repostControls(controlSource, { sharer });
+      // Linky's own cards become the block an X post gets, once they are confirmed and saved. It needs the message to
+      // hold nothing else, and a card stays as it is whenever the block does not fit or Discord refuses it.
+      const cardPost = rememberRepost && explicitCards.length && embeds?.length === explicitCards.length && !inlineBlock &&
+        !youtubeCards.length && files.length === articleUploads.length && !suppressPreviews && expected.every(item => item.explicitEmbeds)
+        ? cardBlocks(embeds, singleSourceLink(inputContent) || !panelLead(inputContent) ? panelLeadLine
+          : formatLinkRepost(canonical, replyContext)) : null;
+      const redrawnPost = (rememberRepost ? await pendingReddit : null) ?? (cardPost && withComment(cardPost));
+      const redrawn = redrawnPost ? await publishPostBlock(redrawnPost, block => replacement.edit({
+        flags: MessageFlags.IsComponentsV2, content: null, embeds: [],
+        // Only the uploads the block shows are sent again; the card's own go with it.
+        ...(articleUploads.length ? { attachments: [], files: blockAttachments(articles, block) } : {}),
+        components: [...block, ...finalControls().map(row => row.toJSON())], allowedMentions }), { client: message.client, channelId, probeMedia })
+        .then(() => true, (err: unknown) => {
+          // Only a definite refusal leaves the native card in place; after any other failure its state is unknown.
+          if (!isRefusal(err)) throw err;
+          return false;
+        }) : false;
+      if (rememberRepost && !redrawn) await replacement.edit({
+        ...(originalMedia || inlineBlock || inlinePost ? {} : videoComment ? { content: contentWithTopComment(content, videoComment) }
           : commentCard ? { embeds: [commentCard] } : {}),
         components: originalMedia ? eromeMediaComponents(originalMedia, content,
           finalControls().map(row => row.toJSON()).concat(albumControl ? [albumControl] : []))

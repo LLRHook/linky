@@ -1,4 +1,4 @@
-import { boundedEscapedText } from './BoundedText';
+import { lineText, plainLine, postText } from './PostText';
 import type { APIEmbed } from 'discord.js';
 
 export interface TruthSocialLink { id: string; handle: string; url: string }
@@ -215,22 +215,6 @@ export function parseTruthSocialPage(meta: { url?: string; title?: string; descr
     ...(avatar ? { avatar } : {}) }, text, ...(image ? { image } : {}), video: false, mediaCount: image ? 1 : 0, via: 'page' };
 }
 
-/** Inert Discord text: no mentions, markdown, masked links or invite links; line breaks are kept. */
-function literal(value: string, limit: number): string {
-  const clean = value.replace(/\r\n?/g, '\n')
-    .replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f]/g, ' ')
-    .replace(/(?:https?:\/\/|www\.|\bdiscord\.gg\/|\bdiscord(?:app)?\.com\/invite\/)\S+/gi, '[link]')
-    .replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-  const escaped = clean.replace(/[\\`*_{}\[\]()<>~|#+\-]/g, '\\$&').replace(/@/g, '@\u200b');
-  return boundedEscapedText(escaped, limit, true, 1);
-}
-
-/** Embed author names do not render markdown; only remove controls and bound the length. */
-function plain(value: string, limit: number): string {
-  const clean = value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f]/g, ' ').replace(/\s+/g, ' ').trim();
-  return clean.length <= limit ? clean : clean.slice(0, limit - 1).trimEnd() + '…';
-}
-
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 
 /** One card with the author, text, first image or video poster, counts and post time. */
@@ -251,16 +235,16 @@ export function formatTruthSocialPost(post: TruthSocialPost): APIEmbed[] {
     const file = files.find(item => item.url === url);
     return file ? `attachment://${file.name}` : url;
   };
-  const name = plain(post.author.name, 200) || post.author.handle;
-  const parts = [literal(post.text, 2800)];
+  const name = plainLine(post.author.name, 200) || post.author.handle;
+  const parts = [postText(post.text, 2800)];
   if (post.quote && HANDLE.test(post.quote.handle)) {
-    const quote = literal(post.quote.text, 500);
-    parts.push(`**Quoting ${literal(post.quote.name, 100) || literal(post.quote.handle, 40)} (${literal(`@${post.quote.handle}`, 60)})**` +
+    const quote = postText(post.quote.text, 500);
+    parts.push(`**Quoting ${lineText(post.quote.name, 100) || lineText(post.quote.handle, 40)} (${lineText(`@${post.quote.handle}`, 60)})**` +
       (quote ? `\n${quote.split('\n').map(line => `> ${line}`).join('\n')}` : ''));
   }
   if (post.link && typeof post.link.title === 'string') {
-    const site = typeof post.link.site === 'string' ? literal(post.link.site, 100) : '';
-    parts.push(`**Link:** ${literal(post.link.title, 300)}${site ? ` · ${site}` : ''}`);
+    const site = typeof post.link.site === 'string' ? lineText(post.link.site, 100) : '';
+    parts.push(`**Link:** ${lineText(post.link.title, 300)}${site ? ` · ${site}` : ''}`);
   }
   if (post.videoUrl && !uploaded) parts.push(`**[▶ Play video](${post.videoUrl})**`);
   else if (post.video && !uploaded) parts.push('*Video: open the post to play it.*');
@@ -272,7 +256,7 @@ export function formatTruthSocialPost(post: TruthSocialPost): APIEmbed[] {
   const footer = post.via === 'archive' ? 'Truth Social · via Trump’s Truth archive' : counts ? `Truth Social · ${counts}` : 'Truth Social';
   const date = post.publishedAt && Number.isFinite(Date.parse(post.publishedAt)) ? new Date(post.publishedAt).toISOString() : undefined;
   return [{
-    title: post.repostedBy ? literal(`ReTruthed by ${post.repostedBy}`, 256) : 'Truth Social post', url: link.url, color: 0x5448ee,
+    title: post.repostedBy ? lineText(`ReTruthed by ${post.repostedBy}`, 256) : 'Truth Social post', url: link.url, color: 0x5448ee,
     author: { name: `${name} (@${post.author.handle})`, url: `https://${TRUTH_SOCIAL_HOST}/@${post.author.handle}`,
       ...(post.author.avatar ? { icon_url: shown(post.author.avatar) } : {}) },
     ...(description ? { description } : {}), ...(post.image && !uploaded ? { image: { url: shown(post.image) } } : {}),

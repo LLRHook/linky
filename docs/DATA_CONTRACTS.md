@@ -158,7 +158,7 @@ Relationships: Shares validated parent/message identity with ENT-004 and indepen
 
 Invariants: File presence does not grant current Discord access; only the owner validates/serializes this state.
 
-### ENT-009 — Private diagnostics (v1.1.0)
+### ENT-009 — Private diagnostics (v1.2.0)
 System of record: CMP-018 ([source](../src/services/DeliveryDiagnostics.ts)). File: `delivery-diagnostics.json`. Retention: 7 days; periodic/on-access prune; oldest capacity eviction.
 
 | Field | Type | Required | Constraints | Classification | Description |
@@ -167,7 +167,7 @@ System of record: CMP-018 ([source](../src/services/DeliveryDiagnostics.ts)). Fi
 | attempts | object[] | yes | Bounded attempt array | PII / internal | Owner parser field |
 | attempts[].id | UUIDv4 | yes | Attempt correlation | PII / internal | Owner parser field |
 | requesterId, channelId | snowflake | yes | Request context | PII / internal | Owner parser field |
-| guildId, messageId | snowflake | no | Optional context; messageId only in records of earlier versions | PII / internal | Owner parser field |
+| guildId, messageId | snowflake | no | Optional context; messageId is the source of an automatic delivery | PII / internal | Owner parser field |
 | mode, platform | enum | yes | Finite catalogs | PII / internal | Owner parser field |
 | startedAt | integer | yes | Epoch ms | PII / internal | Owner parser field |
 | path, cache, outcome, durationMs | enum/number | no | Finite catalogs and0..one-day duration | PII / internal | Owner parser field |
@@ -279,6 +279,42 @@ Relationships: Independent store; logical joins use validated attempt/asset/reso
 
 Invariants: File presence does not grant current Discord access; only the owner validates/serializes this state.
 
+### ENT-015 — Server Leetify keys (v1.0.0)
+System of record: CMP-115 ([source](../src/services/LeetifyKeys.ts)). File: `leetify-keys.json`. Retention: Until Remove key or the bot leaves; ready removes unjoined servers.
+
+| Field | Type | Required | Constraints | Classification | Description |
+|---|---|---|---|---|---|
+| guildId | snowflake | yes | Object key | PII / internal | Server |
+| key | string | yes | 16–128 URL-safe characters | Secret | Sent only to Leetify; never shown or logged |
+
+Serialized shape: Object: guildId to key.
+
+Recovery/quarantine: Invalid/unreadable stops startup without naming a key; no quarantine.
+
+Relationships: Independent store.
+
+Invariants: File presence does not grant current Discord access.
+
+### ENT-016 — Problem reports (v2.0.0)
+System of record: CMP-114 ([source](../src/services/ReportStore.ts)). Files: `reports/{open,done}/<id>.json` and `reports/images/<id>-<note>-<n>.{png,jpg,webp}`, 200 MiB of images in all. Retention: 30 days from creation, checked at startup, daily and on each new report.
+
+| Field | Type | Required | Constraints | Classification | Description |
+|---|---|---|---|---|---|
+| id, createdAt, version | string | yes | Generated ID, ISO time, Linky version | internal | Report identity |
+| guildId, channelId, messageId | snowflake | no | Discord interaction | PII / internal | Where the problem was |
+| links | string[] | yes | 5 links of 512 characters | User content | Links in the message |
+| message | object | no | type, content, embeds, components, attachment names and forwarded parts; no author, except the credit on Linky's own cards; over 20,000 characters only text of 8,000 and `cut` | User content | Copy of the reported message |
+| attempts | object[] | no | Up to 5 archive records without identities; outcome can be `unfinished` | internal | What the delivery log holds for the message |
+| notes | object[] | yes | Up to 10: at, reporterId, kind (`broken`, `looks-wrong`); optional text of 1,000, link of 512, device, 3 image names | PII / user content | Untrusted descriptions |
+
+Serialized shape: One object per file; at most 200 open.
+
+Recovery/quarantine: A damaged file is skipped and still expires.
+
+Relationships: Independent store.
+
+Invariants: File presence does not grant current Discord access.
+
 ### 3.15 Entity relationship overview
 ```mermaid
 erDiagram
@@ -386,6 +422,27 @@ Direction: **exposed**. Style: Discord RPC. Endpoint: `linky:copy-link`. Owner/c
 Auth: Any viewer. Request: Discord context; the links come from the clicked message's Original post buttons.
 
 Response: Private message with only the links, at most 2,000 characters, whole links only. Errors / idempotency / pagination / rate limits: No link answers privately; nothing is stored. Source: owning module in Architecture §4.
+
+### API-067 — Leetify key (v1.0.0)
+Direction: **exposed**. Style: Discord RPC. Endpoint: `/leetify`, `linky:leetify:add`, `linky:leetify:remove`, `linky:leetify:form`. Owner/consumer: CMP-117.
+
+Auth: Manage Server, checked on every use. Request: Discord context; the form carries the key.
+
+Response: Private panel; the key is never returned. Errors / idempotency / pagination / rate limits: A refused key or unreachable Leetify saves nothing; a failed save keeps the previous key. Source: owning module in Architecture §4.
+
+### API-068 — Report a problem (v2.0.0)
+Direction: **exposed**. Style: Discord RPC. Endpoint: `/report`, `linky:report:{broken,looks-wrong,more,form}:<id>`. Owner/consumer: CMP-116.
+
+Auth: Any user, in servers and direct messages. Request: A kind, then a form: description (required here), link, device, up to 3 screenshots.
+
+Response: Private answer. Errors / idempotency / pagination / rate limits: Five reports a person a day; 200 open; choices and forms expire after 15 minutes. Source: owning module in Architecture §4.
+
+### API-069 — Report a message (v2.0.0)
+Direction: **exposed**. Style: Discord RPC. Endpoint: `Report to Linky`. Owner/consumer: CMP-116.
+
+Auth: Any user who can use the message action. Request: Discord-resolved target message and a kind, saved at once; optional form afterwards.
+
+Response: As API-068; a post with an open report takes the note instead. Errors / idempotency / pagination / rate limits: As API-068. Source: owning module in Architecture §4.
 
 ### API-013 — Delivery details (v2.0.0, deprecated)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `linky:details:<uuid>`. Owner/consumer: CMP-017.
@@ -621,11 +678,11 @@ Auth: Signed-out, pinned public IPv4. Request: Validated public post.
 Response: Text/ordered images. Timeout / redirects / byte caps / failure behavior: Default5 seconds, max configurable10;no redirects;2 MiB HTML,8 KiB headers; unsupported polls/quizzes/video preserve source. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
 
 ### API-043 — Public article and PDF (v1.0.0)
-Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET validated public HTTPS page`. Consumer: CMP-006.
+Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET validated public HTTPS page`. Consumer: CMP-006, also for CMP-113 (the page a lone Reddit link post points to).
 
 Auth: Signed-out; no cookies, authorization or URL credentials. Request: Validated public host/path after exclusions; fresh public IPv4 pin every hop.
 
-Response: OG/Article JSON-LD or PDF prefix. Timeout / redirects / byte caps / failure behavior: 5-second total; max 3 validated redirects;512 KiB head/4 MiB PDF prefix;4 active,30 new/minute; miss preserves source. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
+Response: OG/Article JSON-LD or PDF prefix. Timeout / redirects / byte caps / failure behavior: 5-second total; max 3 validated redirects;512 KiB head (a longer head is parsed as far as it was read)/4 MiB PDF prefix;4 active,30 new/minute; miss preserves source. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
 
 ### API-044 — Telegraph news index (v1.0.0)
 Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://www.bing.com/news/search (RSS)`. Consumer: CMP-006.
@@ -770,9 +827,23 @@ Response: JSON `day` and `finished` (`n` players, `mean` points, `hist` points �
 ### API-065 — Leetify match (v1.0.0)
 Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://api-public.cs-prod.leetify.com/v2/matches/<id>`. Consumer: `src/services/Leetify.ts` through CMP-006.
 
-Auth: Operator Bearer key (`LEETIFY_API_KEY`), sent only to this host. Request: Validated match UUID.
+Auth: The server's own Bearer key (ENT-015), or the operator's `LEETIFY_API_KEY` where allowed, sent only to this host. Request: Validated match UUID.
 
 Response: JSON `id` (must match), `map_name`, `data_source`, `finished_at`, two `team_scores` and per-player `stats`. Timeout / redirects / byte caps / failure behavior: 5-second deadline; pinned public IPv4 DNS; zero redirects; 512 KiB cap; a missing key, refusal, mismatch or incomplete scoreboard keeps the source. Idempotency/pagination/rate limits: GET reads do not mutate origin; shares article concurrency/rate/cache limits (30/min, 5-minute memory cache), below Leetify's 60/min.
+
+### API-070 — Leetify key check (v1.0.0)
+Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://api-public.cs-prod.leetify.com/api-key/validate`. Consumer: `src/services/LeetifyKeys.ts`.
+
+Auth: The submitted Bearer key. Request: Nothing else.
+
+Response: Status only: 200 accepts, 401 or 403 refuses, anything else is unknown. Timeout / redirects / byte caps / failure behavior: 5-second deadline; redirects refused; body discarded; unknown saves nothing. Idempotency/pagination/rate limits: GET reads do not mutate origin; one request per submitted form.
+
+### API-066 — Reddit post title (v1.0.0)
+Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://www.reddit.com/oembed?url=<post URL>`. Consumer: `src/services/RedditPost.ts`.
+
+Auth: Signed-out; no cookies or credentials. Request: Only the community and post ID, and only when Discord's embed cut the title off.
+
+Response: JSON `title`, used when it starts with the shortened title. Timeout / redirects / byte caps / failure behavior: 3-second deadline; redirects refused; 32 KiB cap; any failure or mismatch keeps the shortened title. Idempotency/pagination/rate limits: GET reads do not mutate origin; no cache, at most one request per shared post.
 
 ## 8. Data classification, retention, and residency
 Local residency is the operator data volume (hosted: the Hostinger VPS); no geographic country/backup residency is guaranteed. Discord/provider/CDN/GitHub/Cloudflare/Vercel retain data independently. Local deletion does not promise third-party/backup deletion.
@@ -793,6 +864,8 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | ENT-012 | confidential / PII | While references exist; unbound orphan15 minutes; durable deletion intent | Operator volume | Owner policy §3;backups separately managed |
 | ENT-013 | confidential / PII | 7 days since use; startup/activity/minute prune | Operator volume | Owner policy §3;backups separately managed |
 | ENT-014 | PII / internal | Completed14 days on next write; active/uncertain retained | Operator volume | Owner policy §3;backups separately managed |
+| ENT-015 | Secret | Until removed or the bot leaves; ready removes unjoined servers | Operator volume | Remove key or bot departure;backups separately managed |
+| ENT-016 | PII / user content | 30 days | Operator volume | Automatic expiry;backups separately managed |
 
 ## 9. Migrations and deprecations
 | Contract | From → To | Change | Migration | Deprecated until |
@@ -820,3 +893,7 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | 5 | 2026-12-24 | FEAT-1798161475 | REVISION | API-013 deprecated; ENT-009 v1.1.0 no longer writes messageId |
 | 6 | 2026-12-25 | FEAT-1798241015 | REVISION | API-064 added |
 | 7 | 2026-12-26 | FEAT-1798267048 | REVISION | API-065 added |
+| 8 | 2026-12-26 | BUG-1798319941 | REVISION | API-066 added |
+| 9 | 2026-12-26 | FEAT-1798320753, FEAT-1798320754 | REVISION | ENT-015–ENT-016 and API-067–API-070 added |
+| 10 | 2026-12-26 | FEAT-1798323120 | REVISION | ENT-016, API-068 and API-069 v2: message copy, attempts, kinds, screenshots; ENT-009 v1.2.0 writes messageId for automatic deliveries |
+| 11 | 2026-12-26 | FEAT-1798325733 | REVISION | API-043 also serves the page a Reddit link post points to and parses a head longer than its budget |
