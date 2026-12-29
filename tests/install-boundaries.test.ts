@@ -41,7 +41,7 @@ test('only the listed commands reach personal installs and DMs; every other comm
 });
 
 const user = { id: TEST_USER_ID, username: 'member', discriminator: '0', avatar: null };
-const SAVED_KEY = 'synthetic-saved-key-1', NEW_KEY = 'synthetic-new-key-22';
+const SAVED_KEY = 'a'.repeat(20), NEW_KEY = 'b'.repeat(20);
 const inServer = (permission: bigint) => ({ context: InteractionContextType.Guild, guild_id: TEST_GUILD_ID,
   channel: { id: TEST_CHANNEL_ID, type: 0 }, authorizing_integration_owners: { 0: TEST_GUILD_ID },
   member: { user, roles: [], permissions: String(permission), joined_at: '2026-01-01T00:00:00Z', deaf: false, mute: false, flags: 0 } });
