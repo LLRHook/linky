@@ -10,6 +10,7 @@ import { afterEach, test, type TestContext } from 'node:test';
 import { Client, ComponentType, Events, MessageFlags, PermissionFlagsBits, PermissionsBitField,
   type APIMessageTopLevelComponent, type ChatInputCommandInteraction, type Message, type MessageCreateOptions } from 'discord.js';
 import { execute } from '../src/commands/fix';
+import { createXReplies } from '../src/services/XReplies';
 import type { Config } from '../src/config';
 import { createLinkRepostHandler } from '../src/services/SocialLinkService';
 import { repostControls } from '../src/services/RepostPresentation';
@@ -754,6 +755,61 @@ for (const post of [PHOTO_POST, TEXT_POST]) for (const replies of [true, false])
   if (!replies) return;
   assert.doesNotMatch(JSON.stringify(edits.slice(0, -1)), /Top reply/); assert.match(JSON.stringify(last), /linky:remove-manual/);
   assert.equal(texts(last.components!).at(-1), SHOWN_REPLY);
+});
+
+test('DM /fix adds the outer top reply to a translated photo quoting another post, without enabling server replies', async () => {
+  const outer = { ...PHOTO_POST, text: 'A translated caption', language: 'Spanish', replies: 14,
+    quote: { ...TEXT_POST, text: 'The quoted post', url: QUOTED.url, author: QUOTED.author, replies: 100 } };
+  const cases = [
+    { guildId: null, saved: undefined, once: undefined, show: true },
+    { guildId: null, saved: undefined, once: false, show: false },
+    { guildId: null, saved: false, once: undefined, show: false },
+    { guildId: null, saved: false, once: true, show: true },
+    { guildId: 'guild', saved: undefined, once: true, show: false },
+    { guildId: 'guild', saved: true, once: false, show: false },
+    { guildId: 'guild', saved: true, once: undefined, show: true },
+  ];
+  for (const { guildId, saved, once, show } of cases) {
+    const f = manual(), requests: string[] = [];
+    Object.assign(f.interaction, { guildId, inGuild: () => !!guildId });
+    Object.assign(f.interaction.options, { getBoolean: (name: string) => name === 'replies' ? once : null });
+    const lookupXReply = createXReplies(async url => {
+      requests.push(String(url));
+      const id = '2124451245704261749';
+      return Response.json({ status: { id, author: { screen_name: 'poster' } },
+        replies: [{ id: '1234', replying_to: { status: id }, author: { name: 'Ada', screen_name: 'ada' },
+          likes: 7, text: 'Lovely @everyone', created_timestamp: 100 }] });
+    });
+    await execute(f.interaction, config, {
+      serverPreferences: () => { assert(guildId); return { replies: saved }; },
+      directPreferences: userId => { assert.equal(guildId, null); assert.equal(userId, SHARER); return { replies: saved }; },
+      translateTweet: async () => outer, lookupTweet: async () => outer, lookupXReply,
+    });
+    const edits = f.events.filter(e => e.name === 'edit').map(e => e.payload!);
+    const rendered = texts(edits.at(-1)!.components!);
+    assert.match(rendered.join(' '), /Translated from Spanish/);
+    assert.match(rendered.join(' '), /The quoted post/);
+    assert.deepEqual(requests, show ? ['https://api.fxtwitter.com/2/conversation/2124451245704261749'] : []);
+    assert.equal(rendered.at(-1) === SHOWN_REPLY, show);
+    assert.match(JSON.stringify(edits.at(-1)), /linky:remove-manual/);
+  }
+});
+
+test('DM /fix withdraws a reply if the requester opts out while Discord accepts the final edit', async t => {
+  const f = manual();
+  Object.assign(f.interaction, { guildId: null, inGuild: () => false });
+  let enabled = true;
+  const edit = f.interaction.editReply.bind(f.interaction);
+  t.mock.method(f.interaction, 'editReply', async (...args: Parameters<typeof edit>) => {
+    if (JSON.stringify(args).includes('Top reply')) enabled = false;
+    return edit(...args);
+  });
+  await execute(f.interaction, config, { directPreferences: () => ({ replies: enabled }),
+    lookupTweet: async () => ({ ...PHOTO_POST, replies: 14 }), lookupXReply: async () => REPLY });
+  const edits = f.events.filter(e => e.name === 'edit');
+  assert.match(JSON.stringify(edits.at(-2)), /Top reply/);
+  assert.match(JSON.stringify(edits.at(-1)), /settings changed/);
+  assert.doesNotMatch(JSON.stringify(edits.at(-1)), /Top reply|GxPhoto/);
 });
 
 test('/fix keeps its confirmed block when Discord refuses the comment, and withdraws it when settings changed meanwhile', async t => {
