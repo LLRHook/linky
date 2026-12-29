@@ -117,6 +117,37 @@ function visible(status: Record<string, unknown>): boolean {
     status.spoiler_text === '';
 }
 
+/** Explicit sensitivity, content-warning or non-public visibility flags that must stop fallbacks. */
+function explicitlyRestricted(status: Record<string, unknown>): boolean {
+  if (status.sensitive === true) return true;
+  if (typeof status.spoiler_text === 'string' && status.spoiler_text.length > 0) return true;
+  if (typeof status.visibility === 'string') {
+    const visibility = status.visibility.trim().toLowerCase();
+    if (visibility && !['public', 'unlisted'].includes(visibility)) return true;
+  }
+  return false;
+}
+
+export type TruthSocialStatusResult =
+  | { kind: 'post'; post: TruthSocialPost }
+  | { kind: 'restricted' }
+  | { kind: 'unavailable' };
+
+/**
+ * Classify a Truth Social status API or relay payload. Explicit restrictions on a matching-ID status
+ * (or its ReTruthed status) are final; transient, malformed or mismatched replies remain unavailable.
+ */
+export function classifyTruthSocialStatus(value: unknown, link: TruthSocialLink): TruthSocialStatusResult {
+  const outer = record(value);
+  if (outer.id !== link.id || !STATUS_ID.test(link.id)) return { kind: 'unavailable' };
+  const reblog = outer.reblog === null || outer.reblog === undefined ? null : record(outer.reblog);
+  if (explicitlyRestricted(outer) || reblog && Object.keys(reblog).length > 0 && explicitlyRestricted(reblog)) {
+    return { kind: 'restricted' };
+  }
+  const post = parseTruthSocialStatus(value, link);
+  return post ? { kind: 'post', post } : { kind: 'unavailable' };
+}
+
 /** Accept only the requested public status; a ReTruth shows the reposted post and credits the reposter. */
 export function parseTruthSocialStatus(value: unknown, link: TruthSocialLink): TruthSocialPost | null {
   const outer = record(value);

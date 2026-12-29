@@ -175,7 +175,7 @@ The system shall offer an off-by-default replies Boolean that shows the top comm
 - Traces: ENT-001, API-003, CMP-092
 
 ### CMD-FR-013 — Erome channel setting
-The system shall offer erome_channels:age-restricted or all only when self-host Erome is available.
+The system shall require an age-restricted channel for Erome even when an older preference selected all channels.
 
 - Priority: Should
 - Rationale: Preserve the documented erome channel setting behavior and failure boundary.
@@ -185,7 +185,7 @@ The system shall offer erome_channels:age-restricted or all only when self-host 
 - Delivery: Implemented (source: `src/commands/settings.ts`)
 - UI: Discord — Erome channel setting response and controls
 - Acceptance:
-  - Given unset policy, when resolving, then age-restricted applies. Given all, when saved, then channel policy changes without enabling the server, changing automatic channel scope or enabling operator-disabled Erome; see docs/srs/erome.md. (derived, confirm)
+  - Given any saved policy, only an age-restricted server channel or thread in one is eligible. No ordinary-channel override is offered.
 - Traces: ENT-001, API-003, CMP-092, CMP-024
 
 ### CMD-FR-014 — Personal autofix preference
@@ -354,22 +354,22 @@ The system shall let any user report a message or a general problem and keep a b
 - Delivery: Implemented (source: `src/commands/report.ts`, `src/services/ReportStore.ts`)
 - UI: Discord — Apps → Report to Linky, /report, private message with two choices, optional details form
 - Acceptance:
-  - Given any server or DM, when a message or problem is reported, then only the reporter sees two choices, didn't work or looks wrong, and what is sent. Given a choice on a message, then a report is saved at once with a copy of the message and the delivery attempts it caused; the copy leaves out the author, except the credit on Linky's own cards. Given a saved report or /report, then a form takes a description, link, device and up to three PNG, JPEG or WebP screenshots of 8 MiB. Given a post with an open report, then the new note joins it. Given five reports in a day by one person or 200 open reports, then no new report is saved. Given a report or screenshot older than 30 days, then it is deleted.
+  - Given any server or DM, when a message or problem is reported, then only the reporter sees two choices, didn't work or looks wrong, and what is sent. Given a choice on a message, then a report is saved at once with message identifiers and delivery attempts. Only non-forwarded server messages by the reporter include a copy, limited to text, extracted links and attachment metadata. Linky reposts never include a copy. Given a saved report or /report, then a form takes a description, link, device and up to three PNG, JPEG or WebP screenshots of 8 MiB. Given a post with an open report, then the new note joins it. Given five reports in a day by one person or 200 open reports, then no new report is saved. Given a report or screenshot at least 30 days old, then the next successful cleanup deletes it.
 - Traces: ENT-016, API-068, API-069, CMP-114, CMP-116
 
 ### CMD-FR-026 — Server Leetify key
-The system shall let members with Manage Server add, replace and remove their server's Leetify key without ever showing it.
+The system shall let members with Manage Server see whose Leetify key their server uses and remove a saved one without ever showing it, and shall accept no key through Discord.
 
 - Priority: Must
-- Rationale: One operator key cannot serve every server.
+- Rationale: Discord's Developer Policy forbids asking users for credentials; keys saved earlier must stay usable and removable.
 - Source: features.md FEAT-1798320754; src/commands/leetify.ts; src/services/LeetifyKeys.ts
 - Verification: Test
 - Status: Approved
 - Delivery: Implemented (source: `src/commands/leetify.ts`, `src/services/LeetifyKeys.ts`)
-- UI: Discord — private /leetify panel and key form
+- UI: Discord — private /leetify panel
 - Acceptance:
-  - Given Manage Server, when /leetify runs, then a private panel links the free key page and guide and says whose key is used. Given a submitted key, then it is saved only when Leetify accepts it. Given Remove key or Linky leaving the server, then the key is deleted. Given no Manage Server, then nothing changes.
-- Traces: ENT-015, API-067, API-070, CMP-115, CMP-117
+  - Given Manage Server, when /leetify runs, then a private panel links the guide, says whose key is used and offers Remove key only for a saved key. Given an Add key button or key form from an older panel, when anyone uses it, then a private refusal appears and the key is not read, sent or saved. Given a key saved earlier, then it keeps working in that server. Given Remove key or Linky leaving the server, then the key is deleted. Given no Manage Server, then nothing changes.
+- Traces: ENT-015, API-067, CMP-115, CMP-117
 
 ## 3.2 Performance requirements
 
@@ -452,7 +452,7 @@ Preview execution and control behavior are in docs/srs/core.md, docs/srs/social.
 | `CMD-FR-023` | Should | Implemented | ENT-014 | API-008, API-020 | CMP-090, CMP-048 | Inspection |
 | `CMD-FR-024` | Could | Not started | — | — | CMP-087, CMP-088 | Inspection |
 | `CMD-FR-025` | Must | Implemented | ENT-016 | API-068, API-069 | CMP-114, CMP-116 | Test |
-| `CMD-FR-026` | Must | Implemented | ENT-015 | API-067, API-070 | CMP-115, CMP-117 | Test |
+| `CMD-FR-026` | Must | Implemented | ENT-015 | API-067 | CMP-115, CMP-117 | Test |
 | `CMD-IR-001` | Should | Implemented | — | API-030, API-035 | CMP-091, CMP-002 | Inspection |
 | `CMD-IR-002` | Must | Implemented | — | API-035 | CMP-060, CMP-093 | Inspection |
 
@@ -465,3 +465,4 @@ Preview execution and control behavior are in docs/srs/core.md, docs/srs/social.
 | 3 | 2026-12-26 | FEAT-1798320753 | REVISION | CMD-FR-025 added; CMD-IR-001 lists the new commands |
 | 4 | 2026-12-26 | FEAT-1798320754 | REVISION | CMD-FR-026 added |
 | 5 | 2026-12-26 | FEAT-1798323120 | REVISION | CMD-FR-025: one-tap reports, message copy, delivery attempts, details form |
+| 6 | 2026-12-28 | BUG-1798513263 | REVISION | CMD-FR-026: no key is accepted through Discord; saved keys stay usable and removable |

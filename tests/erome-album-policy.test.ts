@@ -11,7 +11,7 @@ const owner: AlbumOwner = { requesterId: '100000000000000001', channelId: '10000
 const botId = '100000000000000006', parentId = '100000000000000007';
 const otherMemberId = '100000000000000008';
 function fixture(actorId = owner.requesterId) {
-  let preferences: ServerPreferences = { eromeChannels: 'all' };
+  let preferences: ServerPreferences = {};
   let enabled: boolean | undefined = true;
   let requesterPermissions = new PermissionsBitField([P.ViewChannel, P.SendMessages]);
   let botPermissions = new PermissionsBitField([P.ViewChannel, P.SendMessages, P.EmbedLinks, P.AttachFiles]);
@@ -25,7 +25,7 @@ function fixture(actorId = owner.requesterId) {
   const source = { id: owner.sourceMessageId!, channelId: owner.channelId, content: owner.source,
     author: { id: owner.requesterId, bot: false }, webhookId: null as string | null,
     flags: { has: (flag: unknown) => flag === MessageFlags.SuppressEmbeds && suppressed } };
-  const channel = { id: owner.channelId, guildId: owner.guildId, nsfw: false, parentId, parent: { nsfw: false },
+  const channel = { id: owner.channelId, guildId: owner.guildId, nsfw: true, parentId, parent: { nsfw: false },
     isThread: () => thread,
     permissionsFor: (member: { id: string }) => member.id === botId ? botPermissions : requesterPermissions };
   const guild = { id: owner.guildId, channels: { fetch: async () => { reads.push('channel'); await afterChannel?.(); return channel; } },
@@ -111,7 +111,8 @@ test('shared manual and Replace sessions preserve source-independent controls an
   f.deleteSource();
   assert.equal(await f.allowed({ ...owner, sourceMessageId: undefined }, f.interaction), true);
   assert.equal(await f.allowed({ ...owner, mode: 'manual', sourceMessageId: undefined }, f.interaction), true);
-  f.setPreferences({ eromeChannels: 'age-restricted' });
+  f.channel.nsfw = false;
+  f.setPreferences({ eromeChannels: 'all' });
   assert.equal(await f.allowed({ ...owner, sourceMessageId: undefined }, f.interaction), false);
   assert.equal(await f.allowed({ ...owner, mode: 'manual', sourceMessageId: undefined }, f.interaction), false);
 });
@@ -119,7 +120,7 @@ test('shared manual and Replace sessions preserve source-independent controls an
 test('threads require SendMessagesInThreads and inherit their parent channel scope and age policy', async () => {
   const f = fixture();
   f.setThread();
-  f.setPreferences({ channelIds: [parentId], eromeChannels: 'age-restricted' });
+  f.setPreferences({ channelIds: [parentId], eromeChannels: 'all' });
   f.channel.parent.nsfw = true;
   assert.equal(await f.allowed(owner, f.interaction), false, 'SendMessages is not a thread send permission');
   f.setRequester(P.ViewChannel, P.SendMessagesInThreads);
@@ -149,7 +150,8 @@ test('manual album pages preserve explicit-fix semantics while operator and chan
   f.options.settings.rewritePlatforms = [];
   assert.equal(await f.allowed({ ...owner, mode: 'manual' }, f.interaction), false);
   f.options.settings.rewritePlatforms = ['erome'];
-  f.setPreferences({ eromeChannels: 'age-restricted' });
+  f.channel.nsfw = false;
+  f.setPreferences({ eromeChannels: 'all' });
   assert.equal(await f.allowed({ ...owner, mode: 'manual' }, f.interaction), false);
 });
 
@@ -158,6 +160,7 @@ test('automatic pages require current scope and respect source edits, deletion, 
     (f: ReturnType<typeof fixture>) => f.setEnabled(false),
     (f: ReturnType<typeof fixture>) => f.setPreferences({ eromeChannels: 'all', channelIds: [] }),
     (f: ReturnType<typeof fixture>) => f.setPreferences({ eromeChannels: 'all', platforms: { erome: false } }),
+    (f: ReturnType<typeof fixture>) => { f.channel.nsfw = false; f.setPreferences({ eromeChannels: 'all' }); },
     (f: ReturnType<typeof fixture>) => { f.source.content = 'The link was removed'; },
     (f: ReturnType<typeof fixture>) => f.deleteSource(),
     (f: ReturnType<typeof fixture>) => f.suppress(),
@@ -189,7 +192,7 @@ test('automatic Replace album sessions survive original deletion but still requi
     (current: ReturnType<typeof fixture>) => current.setEnabled(false),
     (current: ReturnType<typeof fixture>) => current.setPreferences({ eromeChannels: 'all', channelIds: [] }),
     (current: ReturnType<typeof fixture>) => current.setPreferences({ eromeChannels: 'all', platforms: { erome: false } }),
-    (current: ReturnType<typeof fixture>) => current.setPreferences({ eromeChannels: 'age-restricted' }),
+    (current: ReturnType<typeof fixture>) => { current.channel.nsfw = false; current.setPreferences({ eromeChannels: 'all' }); },
     (current: ReturnType<typeof fixture>) => { current.options.settings.rewritePlatforms = []; },
     (current: ReturnType<typeof fixture>) => current.setRequester(P.ViewChannel),
     (current: ReturnType<typeof fixture>) => current.setBot(P.ViewChannel, P.SendMessages, P.EmbedLinks),
@@ -208,7 +211,7 @@ test('cancellation and policy or requester revocation during awaited reads canno
       (f: ReturnType<typeof fixture>) => f.controller.abort(),
       (f: ReturnType<typeof fixture>) => f.setEnabled(false),
       (f: ReturnType<typeof fixture>) => f.setRequester(P.ViewChannel),
-      (f: ReturnType<typeof fixture>) => f.setPreferences({ eromeChannels: 'age-restricted' }),
+      (f: ReturnType<typeof fixture>) => { f.channel.nsfw = false; f.setPreferences({ eromeChannels: 'all' }); },
     ]) {
       const f = fixture();
       f[point](async () => { await Promise.resolve(); change(f); });

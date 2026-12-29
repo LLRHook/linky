@@ -85,3 +85,83 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** fixed-pending-migration
 - **Fix:** The block shows an X GIF at its gif.fxtwitter.com address, a real GIF. If Discord cannot load it, the block is edited to X's MP4 before the native card is tried.
 - **Docs:** README.md, docs/media-blocks.md, docs/srs/social.md
+
+### [BUG-1798513260] Reports and setup lack accessible privacy controls and minimize too little data
+- [x] **Severity:** high
+- **Area:** commands, privacy
+- **File(s):** src/commands/help.ts, src/commands/setupPanel.ts, src/commands/report.ts, src/services/ReportStore.ts, docs/discord-verification.md
+- **Observation:** No in-app privacy or modification link. Reports copy other authors and forwards, cache pending messages until another report and ignore failed expiry deletes.
+- **Expected:** Make choices and contacts explicit, minimize reports, enforce user and time boundaries and surface cleanup failures.
+- **Req:** none (Discord Developer Policy and Developer Terms review, FEAT-1796076300)
+- **Depends on:** none
+- **Repro / Notes:** Open a report on a forwarded post or inspect the help and expiry flows.
+- **Found by:** audit
+- **Class:** privacy and safety
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** Bind expiring sessions to reporters, limit copying to their own original guild text and attachment metadata, expose privacy and support, and surface cleanup failures.
+- **Docs:** docs/problem-reports.md, docs/discord-verification.md, docs/srs/commands.md, docs/DATA_CONTRACTS.md, VERIFICATION.md
+
+### [BUG-1798513261] Manual fixes can use the wrong send permission without a cached channel
+- [x] **Severity:** high
+- **Area:** commands, privacy
+- **File(s):** src/commands/fix.ts, tests/manual-fix.test.ts
+- **Observation:** With an account install and uncached thread, Send Messages alone allows a public response.
+- **Expected:** Use a private response unless send access is established.
+- **Req:** none (Discord Developer Policy and Developer Terms review, FEAT-1796076300)
+- **Depends on:** none
+- **Repro / Notes:** Run both manual commands without cached channel data and only the regular send bit.
+- **Found by:** audit
+- **Class:** privacy and safety
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** Require both possible send permissions for a public guild response when the channel type is unavailable. Preserve existing DM and media-only behavior.
+- **Docs:** docs/srs/commands.md, docs/discord-verification.md
+
+### [BUG-1798513262] Preview fallbacks can override explicit content restrictions
+- [x] **Severity:** high
+- **Area:** safety, previews
+- **File(s):** src/services/EromeDelivery.ts, src/services/BlueskyPost.ts, src/services/ArticlePreview.ts, src/services/TruthSocial.ts
+- **Observation:** Legacy Erome all bypasses channel restrictions. Labelled Bluesky and Truth content can reach preview fallbacks. Adult page ratings are ignored.
+- **Expected:** Respect explicit safety signals across lookups and restrict Erome to age-restricted channels.
+- **Req:** none (Discord Developer Policy and Developer Terms review, FEAT-1796076300)
+- **Depends on:** none
+- **Repro / Notes:** Test labelled provider data and the legacy all setting in a regular channel.
+- **Found by:** audit
+- **Class:** privacy and safety
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** Require an age-restricted server channel for Erome, respect Truth Social restrictions and adult page ratings, withhold uncertain Bluesky previews and preserve edited refreshes with a tracked Retry notice when checks fail.
+- **Docs:** README.md, docs/delivery-reliability.md, docs/provider-checks.md, docs/erome-previews.md, docs/article-previews.md, docs/srs/social.md
+
+### [BUG-1798513263] Leetify setup solicits API credentials in Discord
+- [x] **Severity:** high
+- **Area:** commands, privacy
+- **File(s):** src/commands/leetify.ts, src/services/LeetifyKeys.ts, src/commands/diagnose.ts
+- **Observation:** The private panel invites members to submit account credentials in a modal.
+- **Expected:** Offer status and legacy removal only. Refuse stale entry points without reading credentials.
+- **Req:** none (Discord Developer Policy and Developer Terms review, FEAT-1796076300)
+- **Depends on:** none
+- **Repro / Notes:** Inspect the manager panel and submit a stale form with synthetic input.
+- **Found by:** audit
+- **Class:** privacy and safety
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** Remove Discord key entry and validation, refuse stale forms without reading fields, preserve configured and legacy access and removal, and correct command advice.
+- **Docs:** docs/leetify-setup.md, docs/self-hosting.md, docs/DATA_CONTRACTS.md, VERIFICATION.md
+
+### [BUG-1798514972] Archiving a report during a final update can duplicate its ID and strand late notes
+- [x] **Severity:** high
+- **Area:** reports, privacy
+- **File(s):** src/services/ReportStore.ts, tests/report-retention.test.ts, docs/problem-reports.md
+- **Observation:** Moving open to done immediately before the atomic JSON write can recreate the same ID in open and acknowledge a note absent from the archive. Reusing an image name can overwrite archived bytes.
+- **Expected:** Respect atomic no-overwrite moves, protect archived images, refuse late edits and give new reports a fresh ID when needed.
+- **Req:** none (report data integrity, BUG-1798513260)
+- **Depends on:** none
+- **Repro / Notes:** Move a synthetic report immediately before or after its final JSON write, including with an existing screenshot.
+- **Found by:** panel-review
+- **Class:** privacy and safety
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** Reconcile the open file with the no-overwrite archive after publication. Use fresh image slots, keep committed files, refuse stale details and retry duplicates as new reports.
+- **Docs:** docs/problem-reports.md

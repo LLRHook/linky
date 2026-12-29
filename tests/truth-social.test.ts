@@ -4,8 +4,8 @@ import type { RequestOptions } from 'node:https';
 import { createArticleLookup, findArticleLinks, formatArticlePreview, type ArticleLookupOptions } from '../src/services/ArticlePreview';
 import { articleAttachments, articleVideoComponents, fitArticleFiles, prepareArticlePosts, withoutArticleFiles } from '../src/services/ArticlePosts';
 import { expectedPreviews, inspectPreviews } from '../src/services/PreviewRecovery';
-import { formatTruthSocialPost, parseTruthArchiveFeed, parseTruthSocialPage, parseTruthSocialRelay, parseTruthSocialStatus,
-  parseTruthSocialUrl } from '../src/services/TruthSocial';
+import { classifyTruthSocialStatus, formatTruthSocialPost, parseTruthArchiveFeed, parseTruthSocialPage, parseTruthSocialRelay,
+  parseTruthSocialStatus, parseTruthSocialUrl } from '../src/services/TruthSocial';
 import { deferred } from './support/discord';
 
 const id = '117497314507062631';
@@ -489,4 +489,127 @@ test('relay settings need both an https origin and a long token', () => {
     ['https://relay.example.workers.dev:8443', relay.token], ['https://1.2.3.4', relay.token], ['https://localhost', relay.token]]) {
     assert.throws(() => parseTruthSocialRelay(url, token), /TRUTH_SOCIAL_RELAY/, `${url} ${token}`);
   }
+});
+
+test('classifyTruthSocialStatus separates explicit matching-ID restrictions from transient or mismatched payloads', () => {
+  assert.equal(classifyTruthSocialStatus(status(), link).kind, 'post');
+  assert.equal(classifyTruthSocialStatus(status({ visibility: 'unlisted' }), link).kind, 'post');
+  for (const restricted of [
+    status({ sensitive: true }),
+    status({ spoiler_text: 'CW' }),
+    status({ spoiler_text: '\u00a0' }),
+    status({ visibility: 'private' }),
+    status({ visibility: 'direct' }),
+    status({ visibility: 'group' }),
+    status({ reblog: status({ sensitive: true }) }),
+    status({ reblog: status({ spoiler_text: 'NSFW' }) }),
+    status({ reblog: status({ visibility: 'private' }) }),
+    { id, sensitive: true },
+  ]) {
+    assert.equal(classifyTruthSocialStatus(restricted, link).kind, 'restricted', JSON.stringify(restricted));
+  }
+  for (const unavailable of [
+    status({ id: '1', sensitive: true }),
+    status({ id: '1', visibility: 'private' }),
+    { error: 'Not found' },
+    { id, visibility: 'public', sensitive: false, spoiler_text: '', content: '', media_attachments: [] },
+    null,
+    'not json',
+  ]) {
+    assert.equal(classifyTruthSocialStatus(unavailable, link).kind, 'unavailable', JSON.stringify(unavailable));
+  }
+});
+
+test('matching-ID explicit restrictions from the Truth Social API stop relay, archive and page fallbacks', async () => {
+  const archived = feed(archiveItem(id, '<p>Archived copy that must not leak</p>'));
+  const pageHtml = `<html><head><title>Leaked page</title><meta property="og:title" content="Leaked page">
+    <meta property="og:description" content="Public page metadata that must not leak">
+    <meta property="og:url" content="${source}"></head><body></body></html>`;
+  for (const payload of [
+    status({ sensitive: true }),
+    status({ spoiler_text: 'Content warning' }),
+    status({ spoiler_text: '\u00a0' }),
+    status({ visibility: 'private' }),
+    status({ visibility: 'direct' }),
+    status({ reblog: status({ sensitive: true }) }),
+    status({ reblog: status({ visibility: 'private' }) }),
+    { id, sensitive: true },
+  ]) {
+    const f = fixture(async settings => {
+      if (settings.hostname === 'truthsocial.com' && settings.path === `/api/v1/statuses/${id}`) return json(payload);
+      if (settings.hostname === relay.hostname) return json(status());
+      if (settings.hostname === 'www.trumpstruth.org') return archived.clone();
+      if (settings.path?.startsWith('/api/oembed')) return json({ author_name: 'Donald J. Trump', author_url: 'https://truthsocial.com/@realDonaldTrump' });
+      return new Response(pageHtml, { headers: { 'content-type': 'text/html' } });
+    }, { truthSocialRelay: relay });
+    assert.equal(await f.lookup(source), null, JSON.stringify(payload));
+    assert.deepEqual(f.calls.map(call => `${call.hostname}${call.path}`), [`truthsocial.com/api/v1/statuses/${id}`],
+      'no relay, archive, oEmbed or page request may follow an explicit restriction');
+  }
+});
+
+test('matching-ID explicit restrictions from the relay stop archive and page fallbacks', async () => {
+  const archived = feed(archiveItem(id, '<p>Archived copy that must not leak</p>'));
+  const pageHtml = `<html><head><title>Leaked page</title><meta property="og:title" content="Leaked page">
+    <meta property="og:description" content="Public page metadata that must not leak">
+    <meta property="og:url" content="${source}"></head><body></body></html>`;
+  for (const payload of [
+    status({ sensitive: true }),
+    status({ spoiler_text: 'NSFW' }),
+    status({ visibility: 'private' }),
+    status({ visibility: 'direct' }),
+    status({ reblog: status({ spoiler_text: 'CW' }) }),
+  ]) {
+    const f = fixture(async settings => {
+      if (settings.hostname === relay.hostname) return json(payload);
+      if (settings.hostname === 'www.trumpstruth.org') return archived.clone();
+      if (settings.path?.startsWith('/api/oembed')) return json({ author_name: 'Donald J. Trump', author_url: 'https://truthsocial.com/@realDonaldTrump' });
+      if (settings.path === `/@realDonaldTrump/${id}`) return new Response(pageHtml, { headers: { 'content-type': 'text/html' } });
+      return blocked();
+    }, { truthSocialRelay: relay });
+    assert.equal(await f.lookup(source), null, JSON.stringify(payload));
+    assert.deepEqual(f.calls.map(call => `${call.hostname}${call.path}`),
+      [`truthsocial.com/api/v1/statuses/${id}`, `${relay.hostname}/status/${id}`],
+      'no archive, oEmbed or page request may follow a relay restriction');
+  }
+});
+
+test('transient API and relay failures or mismatched IDs still fall back to relay, archive or public page metadata', async () => {
+  const archived = feed(archiveItem(id, '<p>Recovered from archive</p>'));
+  for (const relayFailure of [
+    () => new Response('upstream 503', { status: 503, headers: { 'content-type': 'text/plain' } }),
+    () => { throw new Error('network reset'); },
+    () => new Response('{invalid', { headers: { 'content-type': 'application/json' } }),
+    () => json(status({ id: '1', sensitive: true })),
+  ]) {
+    const f = fixture(async settings => {
+      if (settings.hostname === 'truthsocial.com' && settings.path === `/api/v1/statuses/${id}`) return blocked();
+      if (settings.hostname === relay.hostname) return relayFailure();
+      if (settings.hostname === 'www.trumpstruth.org') return archived.clone();
+      return blocked();
+    }, { truthSocialRelay: relay });
+    const result = await f.lookup(source);
+    assert.equal(result?.truthSocial?.via, 'archive');
+    assert.equal(result?.truthSocial?.text, 'Recovered from archive');
+  }
+  const transientDirect = fixture(async settings => {
+    if (settings.hostname === 'truthsocial.com' && settings.path === `/api/v1/statuses/${id}`) throw new Error('socket hang up');
+    if (settings.hostname === relay.hostname) return json(status({ media_attachments: [], account: account('realDonaldTrump', 'Donald J. Trump') }));
+    return blocked();
+  }, { truthSocialRelay: relay });
+  assert.equal((await transientDirect.lookup(source))?.truthSocial?.via, 'api');
+
+  const other = 'https://truthsocial.com/@TeamTrump/113902121017724220';
+  let pageVisits = 0;
+  const adultPage = fixture(async settings => {
+    if (settings.path === '/@TeamTrump/113902121017724220') {
+      pageVisits++;
+      return new Response(`<html><head><title>Rated post</title><meta name="RATING" content="RTA-5042-1996-1400-1577-RTA">
+        <meta property="og:title" content="Rated post"><meta property="og:description" content="Adult post">
+        <meta property="og:url" content="${other}"></head><body></body></html>`, { headers: { 'content-type': 'text/html' } });
+    }
+    return blocked();
+  });
+  assert.equal(await adultPage.lookup(other), null);
+  assert.equal(pageVisits, 1, 'an adult-rated Truth Social page stops immediately without retrying');
 });

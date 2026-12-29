@@ -1,14 +1,14 @@
-import { ActionRowBuilder, ApplicationIntegrationType, ButtonBuilder, ButtonStyle, InteractionContextType, LabelBuilder, MessageFlags,
-  ModalBuilder, PermissionFlagsBits, SlashCommandBuilder, TextInputBuilder, TextInputStyle, type ButtonInteraction,
-  type ChatInputCommandInteraction, type ModalSubmitInteraction } from 'discord.js';
-import { checkLeetifyKey, LEETIFY_KEY, type LeetifyKeys } from '../services/LeetifyKeys';
+import { ActionRowBuilder, ApplicationIntegrationType, ButtonBuilder, ButtonStyle, InteractionContextType, MessageFlags,
+  PermissionFlagsBits, SlashCommandBuilder, type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction } from 'discord.js';
+import type { LeetifyKeys } from '../services/LeetifyKeys';
 
-const KEY_PAGE = 'https://leetify.com/app/developer';
 const GUIDE = 'https://github.com/LLRHook/linky/blob/main/docs/leetify-setup.md';
-const ADD = 'linky:leetify:add', REMOVE = 'linky:leetify:remove', FORM = 'linky:leetify:form', FIELD = 'key';
+const REMOVE = 'linky:leetify:remove';
+/** The Add key button and key form of panels sent before key entry ended. */
+const RETIRED = ['linky:leetify:add', 'linky:leetify:form'];
 
 export const data = new SlashCommandBuilder()
-  .setName('leetify').setDescription('Turn on Leetify match cards in this server with your own free Leetify key.')
+  .setName('leetify').setDescription('See whether Leetify match cards are on here, or remove this server\'s saved key.')
   .setContexts(InteractionContextType.Guild).setIntegrationTypes(ApplicationIntegrationType.GuildInstall)
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild);
 
@@ -25,13 +25,11 @@ function panel(own: boolean, operator: boolean, notice?: string) {
   return { content: [
     ...(notice ? [`**${notice}**`] : []),
     own ? 'Leetify match cards are on, using this server\'s key.'
-      : operator ? 'Leetify match cards are on, using the bot operator\'s key. You can add your own instead.'
-        : 'Leetify match cards are off. Shared match links stay as they are until you add a key.',
-    ...(own ? [] : ['1. Get a free key from Leetify.\n2. Press **Add key** and paste it.\n3. Share a match link.']),
-    'Only Leetify receives the key. Linky never shows it again, and deletes it when you remove it or remove Linky.',
+      : operator ? 'Leetify match cards are on, using the bot operator\'s key.'
+        : 'Leetify match cards are off. Shared match links stay as they are.',
+    'Linky does not accept API keys through Discord.',
+    ...(own ? ['This server\'s key was saved earlier. Only Leetify receives it. Linky never shows it, and deletes it when you remove it or remove Linky.'] : []),
   ].join('\n\n'), components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Get a free key').setURL(KEY_PAGE),
-    new ButtonBuilder().setStyle(ButtonStyle.Primary).setLabel(own ? 'Replace key' : 'Add key').setCustomId(ADD),
     ...(own ? [new ButtonBuilder().setStyle(ButtonStyle.Danger).setLabel('Remove key').setCustomId(REMOVE)] : []),
     new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Guide').setURL(GUIDE),
   )], allowedMentions: { parse: [] } };
@@ -43,33 +41,22 @@ export async function execute(interaction: ChatInputCommandInteraction, keys: Le
   if (guildId) await interaction.reply({ ...panel(Boolean(keys.get(guildId)), operatorKey(guildId)), flags: MessageFlags.Ephemeral });
 }
 
-/** The panel's buttons and its key form. Permission is checked again on every press. */
+/** Remove key deletes a saved key after a fresh permission check. Old Add buttons and key forms are refused for everyone. */
 export async function handleLeetify(interaction: ButtonInteraction | ModalSubmitInteraction, keys: LeetifyKeys,
-  operatorKey: (guildId: string) => boolean, check = checkLeetifyKey): Promise<boolean> {
-  if (![ADD, REMOVE, FORM].includes(interaction.customId)) return false;
-  const guildId = await allowed(interaction);
-  if (!guildId) return true;
-  if (interaction.isButton() && interaction.customId === ADD) {
-    await interaction.showModal(new ModalBuilder().setCustomId(FORM).setTitle('Leetify key').addLabelComponents(new LabelBuilder()
-      .setLabel('API key').setDescription('From leetify.com/app/developer')
-      .setTextInputComponent(new TextInputBuilder().setCustomId(FIELD).setStyle(TextInputStyle.Short).setMinLength(16).setMaxLength(128))));
+  operatorKey: (guildId: string) => boolean): Promise<boolean> {
+  if (RETIRED.includes(interaction.customId)) {
+    // Discord's Developer Policy forbids asking for credentials, so a submitted key is never read.
+    await interaction.reply({ content: 'Linky no longer accepts API keys through Discord. Nothing was saved or sent to Leetify.',
+      flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
     return true;
   }
+  if (interaction.customId !== REMOVE) return false;
+  const guildId = await allowed(interaction);
+  if (!guildId) return true;
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   const answer = (notice: string) => interaction.editReply(panel(Boolean(keys.get(guildId)), operatorKey(guildId), notice));
-  const failed = 'The change could not be saved. Nothing changed; try again later.';
-  if (interaction.isModalSubmit()) {
-    const key = interaction.fields.getTextInputValue(FIELD).trim();
-    const valid = LEETIFY_KEY.test(key) ? await check(key) : false;
-    if (!valid) {
-      await answer(valid === false ? 'Leetify did not accept that key. Copy it again from the key page.' : 'Leetify could not be reached. Try again in a minute.');
-      return true;
-    }
-    try { await keys.set(guildId, key); } catch (error) { await answer(failed); throw error; }
-    await answer('Key saved.');
-  } else {
-    try { await keys.remove(guildId); } catch (error) { await answer(failed); throw error; }
-    await answer('Key removed.');
-  }
+  try { await keys.remove(guildId); }
+  catch (error) { await answer('The change could not be saved. Nothing changed; try again later.'); throw error; }
+  await answer('Key removed.');
   return true;
 }

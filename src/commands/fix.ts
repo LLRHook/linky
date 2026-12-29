@@ -37,6 +37,7 @@ import { cardBlocks, publishPostBlock } from '../services/PostBlock';
 import { redditBlock, type RedditTitleLookup } from '../services/RedditPost';
 import type { BlueskyLookup } from '../services/BlueskyPost';
 import { blueskyPanelComponents, blueskyPostPanel } from '../services/BlueskyPanel';
+import { prepareBlueskyDelivery, withheldBlueskyNotice, type BlueskyDeliverySnapshot } from '../services/BlueskyRestriction';
 import { translateRepost, tweetPostPanel } from '../services/TweetPresentation';
 import { tweetPanelComponents, tweetPanelFallback, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed } from '../services/TweetPanel';
 import { watchMessageMedia } from '../services/MediaWatch';
@@ -137,7 +138,9 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
       preferencesCurrent, signal });
     return;
   }
-  const sendPermission = interaction.channel?.isThread() ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages;
+  // Account installs can have no cached channel. Don't guess that a thread is a regular channel.
+  const sendPermission = !interaction.channel ? PermissionFlagsBits.SendMessages | PermissionFlagsBits.SendMessagesInThreads
+    : interaction.channel.isThread() ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages;
   const privateResponse = interaction.inGuild() && !interaction.memberPermissions?.has(sendPermission);
   let deferred = false;
   const defer = async () => {
@@ -218,7 +221,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     return;
   }
   if (links.some(link => parseEromeUrl(link.source)) && !eromeAllowed()) {
-    await reject('Erome requires a server channel allowed by its settings. Use an age-restricted channel, or ask a server admin to set /settings erome_channels:all.');
+    await reject('Erome requires an age-restricted server channel or a thread in one.');
     return;
   }
   if (!links.length) {
@@ -240,6 +243,15 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     return;
   }
   await defer();
+  // Every final Bluesky link, alone or beside others, is checked before any media preparation or fixer card.
+  const checkBluesky = () => prepareBlueskyDelivery(links.map(link => link.source).join('\n'), lookupBluesky);
+  const withheldBluesky = (check: BlueskyDeliverySnapshot): InteractionEditReplyOptions => ({ content: withheldBlueskyNotice(check),
+    embeds: [], components: [], attachments: [], flags: MessageFlags.SuppressEmbeds, allowedMentions: { parse: [], repliedUser: false } });
+  const blueskyDelivery = await checkBluesky();
+  if (blueskyDelivery.blocked) {
+    await interaction.editReply(withheldBluesky(blueskyDelivery));
+    return;
+  }
   const progress = createDeliveryProgress(text => interaction.editReply({ content: text, allowedMentions: { parse: [] } }), { delayMs: 500 });
   const attempt = createDeliveryAttempt({ requesterId: interaction.user.id, channelId: interaction.channelId,
     guildId: interaction.guildId ?? undefined, mode: 'manual', platform: deliveryPlatform(links.map(link => link.source).join('\n')) },
@@ -269,6 +281,18 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
         ? 'Erome previews are no longer allowed here. The album is unchanged and available below.'
         : 'Link settings changed while the preview was being prepared. The original post is unchanged and available below.',
         embeds: [], attachments: [], flags: MessageFlags.SuppressEmbeds, components: buttonRows(), allowedMentions: { parse: [] } });
+      return true;
+    };
+    // Labels, or the means to read them, can change during any other work: checked again right before each publication.
+    const stopWithheldBluesky = async (block = false) => {
+      const check = await checkBluesky();
+      if (!check.blocked) return false;
+      if (check.blocked === 'restricted') attempt.discard();
+      else attempt.finish('unavailable');
+      // A published block accepts later text only as a component.
+      await respond(block ? { flags: MessageFlags.IsComponentsV2, content: null, embeds: [], attachments: [],
+        components: [{ type: ComponentType.TextDisplay, content: withheldBlueskyNotice(check) }],
+        allowedMentions: { parse: [], repliedUser: false } } : withheldBluesky(check));
       return true;
     };
     const sourceCurrent = async () => {
@@ -301,7 +325,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     if (articles === null || articles.length && !await sourceCurrent()) {
       await progress.stop();
       attempt.finish(context.signal?.aborted ? 'cancelled' : 'unavailable');
-      await interaction.editReply({ content: findPixivLinks(content).length ? 'Pixiv preview unavailable: restricted or unverified rating/visibility, deleted, unsupported ugoira, invalid gallery or failed request. Use /diagnose for recent observations. The original is unchanged.' : articleLinks.some(link => parseLeetifyUrl(link)) ? 'The Leetify match could not be shown. The server may need its own free Leetify key: an admin can add one with /leetify. A match Leetify has not finished processing also stays unavailable. The original is unchanged.' : 'The page preview could not be verified, or its source changed. The original is unchanged. Usable public metadata, a public PDF or a supported publisher link card is required.',
+      await interaction.editReply({ content: findPixivLinks(content).length ? 'Pixiv preview unavailable: restricted or unverified rating/visibility, deleted, unsupported ugoira, invalid gallery or failed request. Use /diagnose for recent observations. The original is unchanged.' : articleLinks.some(link => parseLeetifyUrl(link)) ? 'The Leetify match could not be shown. A server manager can check access with /leetify. Never send a key in Discord. A match Leetify has not finished processing also stays unavailable. The original is unchanged.' : 'The page preview could not be verified, or its source changed. The original is unchanged. Usable public metadata, a public PDF or a supported publisher link card is required.',
         embeds: [], components: buttonRows(), allowedMentions: { parse: [] } });
       return;
     }
@@ -365,8 +389,8 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     let loneBluesky: BlueskyPost | undefined;
     const tweetPanel = tweetDelivery.lookupTweet && links.length === 1 && parseSocialUrl(links[0].source)?.platform === 'x'
       ? await tweetPostPanel(links[0].source, activeConfig.rewritePlatforms, async (id) => { const tweet = await tweetDelivery.lookupTweet!(id); loneTweet = tweet ?? undefined; return tweet; }, Boolean(tweetTranslator)) : undefined;
-    const blueskyPanel = !tweetPanel && lookupBluesky && links.length === 1 && parseSocialUrl(links[0].source)?.platform === 'bluesky'
-      ? await blueskyPostPanel(links[0].source, activeConfig.rewritePlatforms, async id => { const post = await lookupBluesky(id); loneBluesky = post ?? undefined; return post; }) : undefined;
+    const blueskyPanel = !tweetPanel && links.length === 1 && parseSocialUrl(links[0].source)?.platform === 'bluesky'
+      ? await blueskyPostPanel(links[0].source, activeConfig.rewritePlatforms, async id => { const post = await blueskyDelivery.lookupBluesky(id); loneBluesky = post ?? undefined; return post; }) : undefined;
     const presentation = await addInstagramMedia(original, tweetPresentation ?? { content: rendered }, lookupInstagram, 1800);
     if (context.signal?.aborted || !preferencesCurrent()) {
       attempt.finish(context.signal?.aborted ? 'timeout' : 'disabled');
@@ -406,6 +430,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     const pendingComment = preferences.replies === true ? findTopComment({ tweet: loneTweet, bluesky: loneBluesky,
       linkedIn: links.length === 1 && articles.length === 1 ? articles[0].topComment : null }, { lookupXReply, lookupBlueskyReply }) : undefined;
     let blockUnconfirmed = false;
+    if (await stopWithheldBluesky()) return;
     if (postBlock) {
       context.trace?.setPath('explicit');
       const watcher = watchMessageMedia(interaction.client, interaction.channelId,
@@ -437,6 +462,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
         }
       }
       if (!blockUnconfirmed) return;
+      if (await stopWithheldBluesky(true)) return;
       context.trace?.setPath('native');
     }
     const inlineVideo = !erome && !presentation.embeds?.length && !community.length && !presentation.translationFiles?.length
@@ -496,6 +522,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
       const recovered = nextProviderContent(rendered, preview.missing, attempted,
         providerHealth ? (candidates, item) => providerHealth.order(candidates, item) : undefined);
       if (recovered === rendered) break;
+      if (await stopWithheldBluesky() || await stopChangedPreferences()) return;
       rendered = recovered;
       expected = expectations();
       previewWatch?.close();

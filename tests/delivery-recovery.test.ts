@@ -1387,8 +1387,8 @@ test('changed, deleted and cancelled sources cannot publish completed community 
 test('mixed community guidance covers supported video, media and mobile shapes without preparation', async () => {
   for (const other of [ORIGINAL_X, NATIVE_YOUTUBE, ORIGINAL_IG, 'https://www.erome.com/a/Synthetic01',
     'https://www.instagram.com/share/ABCDefghi/', 'https://www.reddit.com/r/example/s/ABCDefghij']) {
-    const f = delivery(`${COMMUNITY_URL} ${other}`); f.state.preferences = { eromeChannels: 'all' };
-    Object.assign(f.source.channel, { nsfw: false });
+    const f = delivery(`${COMMUNITY_URL} ${other}`);
+    Object.assign(f.source.channel, { nsfw: true });
     await f.create({ lookupYouTubeCommunity: forbidden.forbid('mixed lookup'),
       prepareErome: forbidden.forbid('mixed media preparation'), verifyPreview: forbidden.forbid('mixed verification'),
       normalizeMobileLinks: forbidden.forbid('mixed mobile normalization') })(f.source);
@@ -1458,8 +1458,7 @@ test('five community-only automatic posts still render and ignore unrelated or d
 
 test('mixed community guidance needs sending permission but no attachment or source-deletion permission', async () => {
   const f = delivery(`${COMMUNITY_URL} https://www.erome.com/a/Synthetic01`);
-  f.state.preferences = { eromeChannels: 'all' };
-  Object.assign(f.source.channel, { nsfw: false, permissionsFor: () => new PermissionsBitField(
+  Object.assign(f.source.channel, { nsfw: true, permissionsFor: () => new PermissionsBitField(
     PermissionsBitField.All & ~PermissionsBitField.Flags.AttachFiles & ~PermissionsBitField.Flags.ManageMessages) });
   Object.assign(f.source, { deletable: false });
   await f.create({ prepareErome: forbidden.forbid('no media lookup'), lookupYouTubeCommunity: forbidden.forbid('no community lookup') })(f.source);

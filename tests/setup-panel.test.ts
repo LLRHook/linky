@@ -272,6 +272,7 @@ test('setup shows both mode examples, saved channels, effective scope and actual
       PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.EmbedLinks]) }, config, servers));
   assert.match(view.text, /Reply example:.*original link stays/);
   assert.match(view.text, /Replace example:.*checks the preview/);
+  assert.match(view.text, /read messages in scope.*preview providers.*copy text and attachments.*delete the original.*\/autofix.*!nolinky.*linkybot\.dev\/privacy/);
   assert.match(view.text, new RegExp(`Saved selection: <#${CHANNEL}>`));
   assert.match(view.text, /Effective scope: selected channels and their accessible threads/);
   assert.match(view.text, /Ready for a plain link/);

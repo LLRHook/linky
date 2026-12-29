@@ -67,15 +67,20 @@ test('a failed personal write leaves durable state unchanged and later writes su
 
 test('invalid personal preference files and writes fail closed', async () => {
   for (const value of [[], null, { bad: [USER] }, { [GUILD]: [] }, { [GUILD]: [USER, USER] },
-    { [GUILD]: ['bad'] }, { [GUILD]: true }, { [GUILD]: { user: USER } }]) {
+    { [GUILD]: ['bad'] }, { [GUILD]: [123] }, { [GUILD]: true }, { [GUILD]: { user: USER } }]) {
     const path = file(); writeFileSync(path, JSON.stringify(value));
     assert.throws(() => new PersonalPreferences(path), /Invalid personal/);
   }
   const store = new PersonalPreferences(file(), async () => assert.fail('Invalid write'));
-  await assert.rejects(store.setOptedOut('bad', USER, true));
-  await assert.rejects(store.setOptedOut(GUILD, 'bad', true));
-  await assert.rejects(store.setOptedOut(GUILD, USER, 'true' as unknown as boolean));
-  await assert.rejects(store.removeGuild('bad'));
+  await assert.rejects(store.setOptedOut('bad', USER, true), /Discord server\/account IDs and a boolean/);
+  await assert.rejects(store.setOptedOut(123 as unknown as string, USER, true), /Discord server\/account IDs and a boolean/);
+  await assert.rejects(store.setOptedOut(GUILD, 'bad', true), /Discord server\/account IDs and a boolean/);
+  await assert.rejects(store.setOptedOut(GUILD, 123 as unknown as string, true), /Discord server\/account IDs and a boolean/);
+  await assert.rejects(store.setOptedOut(GUILD, USER, 'true' as unknown as boolean), /Discord server\/account IDs and a boolean/);
+  await assert.rejects(store.removeGuild('bad'), /Invalid Discord server ID\./);
+  await assert.rejects(store.removeGuild(123 as unknown as string), /Invalid Discord server ID\./);
+  await assert.rejects(store.retainGuilds(['bad']), /Invalid Discord server IDs\./);
+  await assert.rejects(store.retainGuilds([123 as unknown as string]), /Invalid Discord server IDs\./);
 });
 
 test('autofix is available to ordinary server members and shows a private read-only default', async () => {

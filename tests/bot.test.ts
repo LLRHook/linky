@@ -334,6 +334,8 @@ test('/help describes the active link features privately and without mentions', 
   assert.match(replies[0].content!, /enabled in this channel/);
   assert.match(replies[0].content!, /X, Instagram, TikTok/);
   assert.match(replies[0].content!, /English with a small source-language label/);
+  for (const page of ['privacy', 'terms', 'support']) assert.ok(replies[0].content!.includes(`https://linkybot.dev/${page}`));
+  assert.match(replies[0].content!, /rule violations.*copyright.*correction or deletion.*@gmail\.com/);
 });
 
 test('/autofix dispatch saves a private per-server choice and restart cleanup retains only joined guilds', async () => {
@@ -1391,7 +1393,7 @@ test('/report asks what is wrong, opens a form and saves it beside the settings'
   const home = mkdtempSync(join(directory, 'report-'));
   const { client, errors } = fixture({ settingsPath: join(home, 'servers.json') });
   let customId = '', answer = '';
-  await dispatch(client, { isChatInputCommand: () => true, commandName: 'report', id: '1', guildId: null, channelId: '2',
+  await dispatch(client, { isChatInputCommand: () => true, commandName: 'report', id: '1', guildId: null, channelId: '2', user: { id: '3' },
     reply: async ({ components }: { components: { toJSON(): { components: { custom_id: string }[] } }[] }) => { customId = components[0].toJSON().components[0].custom_id; } });
   await dispatch(client, { isButton: () => true, customId, user: { id: '3' },
     showModal: async (modal: { toJSON(): { custom_id: string } }) => { customId = modal.toJSON().custom_id; } });

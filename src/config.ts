@@ -14,7 +14,7 @@ export interface Config {
   translateTweets: boolean;
   settingsPath: string;
   youtubeApiKey?: string;
-  /** Operator's Leetify public API key. Servers can add their own with /leetify. */
+  /** Operator's Leetify public API key. Use /leetify for status or removal of previously saved server keys. */
   leetifyApiKey?: string;
   /** Servers that may use the operator's Leetify key; absent means everywhere. */
   leetifyGuildIds?: readonly string[];

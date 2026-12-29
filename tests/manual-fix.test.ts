@@ -401,6 +401,16 @@ test('manual fixing falls back to a private guild reply when the requester canno
   assert.equal(f.events[0].payload.flags, MessageFlags.Ephemeral);
 });
 
+test('uncached account-install channels require both send permissions for a public guild fix', async () => {
+  const { SendMessages, SendMessagesInThreads } = PermissionFlagsBits;
+  for (const context of [false, true]) for (const permission of [SendMessages, SendMessagesInThreads, SendMessages | SendMessagesInThreads]) {
+    const f = command(undefined, context);
+    Object.assign(f.input, { channel: null, memberPermissions: new PermissionsBitField(permission) });
+    await execute(f.interaction, config);
+    assert.deepEqual(f.events[0].payload, permission === (SendMessages | SendMessagesInThreads) ? {} : { flags: MessageFlags.Ephemeral });
+  }
+});
+
 test('manual fixing uses thread-send permission in threads', async () => {
   const denied = command();
   denied.input.channel.isThread = () => true;
@@ -1307,6 +1317,20 @@ test('manual video panels revoke media when source, settings or cancellation cha
 });
 
 const TRUTH_URL = 'https://truthsocial.com/@realDonaldTrump/117497314507062631';
+test('manual refusals give current guidance without inviting credentials or an age override', async () => {
+  for (const context of [false, true]) {
+    const match = command('https://leetify.com/public/match-details/0a1b2c3d-1111-4222-8333-444455556666', context);
+    await execute(match.interaction, { ...config, rewritePlatforms: ['articles'] }, { lookupArticle: async () => null });
+    assert.match(match.events.at(-1)!.payload.content, /check access with \/leetify.*Never send a key/);
+    const album = command('https://www.erome.com/a/Synthetic01', context);
+    Object.assign(album.input.channel, { nsfw: false });
+    await execute(album.interaction, { ...config, rewritePlatforms: ['erome'] }, {
+      serverPreferences: () => ({ eromeChannels: 'all' }), prepareErome: async () => assert.fail('no media request') });
+    assert.match(album.events.at(-1)!.payload.content, /age-restricted server channel or a thread in one/);
+    assert.doesNotMatch(album.events.at(-1)!.payload.content, /erome_channels/);
+  }
+});
+
 test('Leetify manual slash and Apps fixes show the match card', async () => {
   const id = '0a1b2c3d-1111-4222-8333-444455556666', url = `https://leetify.com/public/match-details/${id}/overview`;
   for (const context of [false, true]) {

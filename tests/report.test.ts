@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { crc32 } from 'node:zlib';
-import { ComponentType, type ButtonInteraction, type ChatInputCommandInteraction, type MessageContextMenuCommandInteraction, type ModalSubmitInteraction } from 'discord.js';
+import { ComponentType, MessageFlags, MessageFlagsBitField, MessageReferenceType, type ButtonInteraction, type ChatInputCommandInteraction, type MessageContextMenuCommandInteraction, type ModalSubmitInteraction } from 'discord.js';
 import { ReportForms, type ReportOptions } from '../src/commands/report';
 import type { ReportedAttempt } from '../src/services/DeliveryDiagnostics';
 import { ReportStore, type Report, type ReportDetails } from '../src/services/ReportStore';
@@ -71,14 +71,14 @@ function message(fromLinky: boolean, text = 'look at https://example.com/a?b=1 '
 const attempt = { id: 'x', startedAt: START, platform: 'x', mode: 'automatic', outcome: 'unavailable', stages: [] } satisfies ReportedAttempt;
 
 /** Drives the private message, its buttons and the form the way Discord does. */
-function reporter(target?: ReturnType<typeof message>, options: ReportOptions = {}) {
+function reporter(target?: ReturnType<typeof message>, options: ReportOptions = {}, guildId: string | null = '1') {
   const { clock, directory, store } = setup(), events: InteractionEvent[] = [], modals: any[] = [];
   const forms = new ReportForms(store, { now: () => clock.now, ...options });
   const showModal = async (modal: { toJSON(): unknown }) => { modals.push(modal.toJSON()); };
   const buttons = (): string[] => JSON.parse(JSON.stringify(events.at(-1)!.payload.components)).flatMap((row: any) => row.components.map((item: any) => item.custom_id));
   return { clock, directory, events, modals, forms, buttons, text: () => events.at(-1)!.payload.content as string,
     start: () => forms.show(commandInteraction(events, { id: '1', client: { user: { id: TEST_BOT_ID } }, isMessageContextMenuCommand: () => Boolean(target),
-      targetMessage: target }) as unknown as ChatInputCommandInteraction & MessageContextMenuCommandInteraction),
+      guildId, targetMessage: target }) as unknown as ChatInputCommandInteraction & MessageContextMenuCommandInteraction),
     press: (customId: string) => forms.press(buttonInteraction(events, { customId, showModal,
       update: async (payload: any) => { events.push({ name: 'update', payload }); }, editReply: async (payload: any) => { events.push({ name: 'edit', payload }); } }) as unknown as ButtonInteraction),
     submit: (answers: { text?: string; link?: string; device?: string; images?: object[] }, customId = modals.at(-1)?.custom_id) =>
@@ -87,32 +87,89 @@ function reporter(target?: ReturnType<typeof message>, options: ReportOptions = 
         getUploadedFiles: () => answers.images ? new Map(answers.images.map((image, index) => [index, image])) : null } }) as unknown as ModalSubmitInteraction) };
 }
 
-test('one tap saves a copy of the message and what the delivery log holds', async () => {
+test('one tap saves delivery details and only the reporter’s own server text', async () => {
   for (const [fromLinky, index, kind] of [[true, 0, 'broken'], [false, 1, 'looks-wrong']] as const) {
     const report = reporter(message(fromLinky), { attempts: () => [attempt] });
     await report.start();
-    assert.match(report.text(), /a copy of this message.*Automated coding tools may read it\. Deleted after 30 days/s);
+    assert.match(report.text(), fromLinky ? /without message content or links/ : /your message text, links and attachment names/);
+    assert.match(report.text(), /AI providers.*expire after 30 days.*violations.*linkybot\.dev\/privacy/s);
     const choice = report.buttons()[index];
     await Promise.all([report.press(choice), report.press(choice)]);
     const edits = report.events.filter(event => event.name === 'edit');
     assert.match(edits.at(-1)!.payload.content, /look into it/);
     const [saved] = files(report.directory);
+    assert.ok(report.text().includes(saved.id));
     assert.deepEqual(saved.notes.map(note => note.kind), [kind], 'a double tap is one report');
     assert.deepEqual(saved.attempts, [attempt]);
-    assert.deepEqual(saved.links, fromLinky ? ['https://example.com/card', 'https://example.com/original'] : ['https://example.com/a?b=1']);
-    assert.equal(saved.message!.content, fromLinky ? '' : 'look at https://example.com/a?b=1 ');
-    assert.equal(saved.message!.embeds.length, fromLinky ? 1 : 0);
+    assert.deepEqual(saved.links, fromLinky ? [] : ['https://example.com/a?b=1']);
+    if (fromLinky) { assert.equal(saved.message, undefined); continue; }
+    assert.equal(saved.message!.content, 'look at https://example.com/a?b=1 ');
+    assert.equal(saved.message!.embeds.length, 0);
     assert.deepEqual(saved.message!.attachments, [{ name: 'clip.mp4', type: 'video/mp4', size: 5 }]);
     assert(!JSON.stringify(saved.message).includes(TEST_USER_ID), 'the copy does not name its author');
   }
 });
 
-test('a forwarded message keeps its words and links', async () => {
-  const report = reporter({ ...message(false, ''), messageSnapshots: new Map([['1', message(false)]]) } as ReturnType<typeof message>);
-  await report.start(); await report.press(report.buttons()[0]);
+test('DMs, forwarded messages and other authors send IDs and diagnostics without a copy or prefilled links', async () => {
+  const forward = { ...message(false), messageSnapshots: new Map([['1', message(false)]]) };
+  const forwardedReference = { ...message(false), reference: { type: MessageReferenceType.Forward } };
+  const snapshotFlag = { ...message(false), flags: new MessageFlagsBitField(MessageFlags.HasSnapshot) };
+  for (const [target, guildId] of [[forward, '1'], [forwardedReference, '1'], [snapshotFlag, '1'], [{ ...message(false), author: { id: 'someone-else' } }, '1'],
+    [message(true), null], [message(false), null]] as const) {
+    const report = reporter(target, { attempts: () => [attempt] }, guildId);
+    await report.start();
+    assert.match(report.text(), /without message content or links/);
+    await report.press(report.buttons()[0]);
+    const [saved] = files(report.directory);
+    assert.equal(saved.messageId, target.id);
+    assert.deepEqual(saved.attempts, [attempt]);
+    assert.deepEqual(saved.links, []);
+    assert.equal(saved.message, undefined);
+    await report.press(report.buttons()[0]);
+    assert.equal(report.modals[0].components[1].component.value, undefined);
+  }
+});
+
+test('a Linky replacement never copies the sharer, quoted reply, card or buttons into a report or form', async () => {
+  const card = message(true);
+  const target = { ...card, content: 'another member wrote this https://example.com/private',
+    components: [{ toJSON: () => ({ type: ComponentType.TextDisplay, content: 'quoted reply' }) }, ...card.components] };
+  const report = reporter(target as ReturnType<typeof message>, { attempts: () => [attempt] });
+  await report.start();
+  await report.press(report.buttons()[0]);
+  await report.press(report.buttons()[0]);
+  await report.submit({ text: 'Image missing' });
+  const [saved] = files(report.directory);
+  assert.doesNotMatch(JSON.stringify([saved, report.modals]), /another member|quoted reply|Card title|example\.com|clip\.mp4/);
+  assert.equal(saved.messageId, target.id);
+  assert.equal(saved.fromLinky, true);
+  assert.deepEqual(saved.attempts, [attempt]);
+  assert.equal(saved.notes[0].text, 'Image missing');
+});
+
+test('reporting your own message omits third-party previews while keeping your typed link', async () => {
+  const card = message(true);
+  const report = reporter({ ...message(false), embeds: card.embeds, components: card.components });
+  await report.start();
+  await report.press(report.buttons()[0]);
   const [saved] = files(report.directory);
   assert.deepEqual(saved.links, ['https://example.com/a?b=1']);
-  assert.equal(saved.message!.forwarded![0].content, 'look at https://example.com/a?b=1 ');
+  assert.doesNotMatch(JSON.stringify(saved), /Card title|example\.com\/(card|original)/);
+});
+
+test('report actions bind to the original reporter and reject forged form submissions before reading fields', async () => {
+  const report = reporter(message(true));
+  await report.start();
+  const [customId] = report.buttons();
+  await report.forms.press(buttonInteraction(report.events, { customId, user: { id: 'other' },
+    update: async (payload: any) => { report.events.push({ name: 'update', payload }); } }) as unknown as ButtonInteraction);
+  assert.match(report.text(), /expired/);
+  assert.equal(existsSync(report.directory), false);
+  await report.press(customId);
+  await report.forms.submit(commandInteraction(report.events, { customId: 'linky:report:form:1',
+    user: { id: 'other' }, deferUpdate: async () => {} }) as unknown as ModalSubmitInteraction);
+  assert.match(report.text(), /expired/);
+  assert.equal(files(report.directory)[0].notes[0].reporterId, TEST_USER_ID);
 });
 
 test('the delivery log is read when the report is sent, and a later report refreshes it', async () => {
@@ -128,7 +185,7 @@ test('an oversized message is kept as bounded text', async () => {
   const report = reporter(message(false, 'x'.repeat(25_000)));
   await report.start(); await report.press(report.buttons()[0]);
   const copy = files(report.directory)[0].message!;
-  assert.equal(copy.cut, true); assert.equal(copy.content.length, 8_000);
+  assert.equal(copy.cut, true); assert.equal(copy.content.length, 8_000); assert.deepEqual(copy.attachments, []);
 });
 
 const upload = (overrides = {}) => ({ url: 'https://cdn.discordapp.com/ephemeral-attachments/1/2/a.png', size: PNG.length, ...overrides });
@@ -141,7 +198,7 @@ test('details join the report already sent; only real images from Discord are ke
   const labels = report.modals[0].components.map((item: any) => item.label);
   assert.deepEqual(labels, ['What happened?', 'Which link?', 'Where did you see it?', 'Screenshots']);
   assert.equal(report.modals[0].components[0].component.required, false);
-  assert.equal(report.modals[0].components[1].component.value, 'https://example.com/card');
+  assert.equal(report.modals[0].components[1].component.value, undefined);
   await report.submit({ text: ' cut off ', link: 'https://example.com/other', device: 'Android',
     images: [upload(), upload({ url: 'https://cdn.discordapp.com/fake.png' }), upload({ url: 'https://evil.example/a.png' })] });
   assert.match(report.text(), /details were added\. Some screenshots could not be saved/);

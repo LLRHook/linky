@@ -87,7 +87,7 @@ test('Leetify diagnostics recognize a match and say when the server has no key',
     await execute(f.command, { ...config, rewritePlatforms: ['articles'], leetifyApiKey: 'synthetic-leetify-key' }, servers, async () => assert.fail('No diagnostic lookup'), () => hasKey);
     const content = f.events.at(-1)!.payload.content;
     assert.match(content, /recognized Leetify match/);
-    assert.match(content, hasKey ? /No match was fetched/ : /need this server’s own free Leetify key.*\/leetify/);
+    assert.match(content, hasKey ? /No match was fetched/ : /need operator configuration.*\/leetify.*Never send a key/);
     assert.doesNotMatch(content, /synthetic-leetify-key/);
   }
 });
@@ -219,7 +219,7 @@ test('preview-only YouTube and provider failures remain private read-only diagno
   assert.equal(servers.get(SERVER), undefined);
 });
 
-test('Erome diagnostics distinguish the restricted default from admin permission in ordinary channels', async () => {
+test('Erome diagnostics require age-restricted channels in ordinary channels even with legacy eromeChannels:all', async () => {
   for (const eromeChannels of [undefined, 'all', 'age-restricted'] as const) {
     const servers = new ServerSettings(file());
     await servers.set(SERVER, true);
@@ -232,7 +232,9 @@ test('Erome diagnostics distinguish the restricted default from admin permission
     assert.deepEqual(f.events[1].payload.allowedMentions, { parse: [] });
     assert.match(content, /recognized Erome URL/);
     assert.match(content, /Enabled in this channel/);
-    assert.match(content, eromeChannels === 'all' ? /server admin permits Erome in all enabled channels/i : /age-restricted server channel/);
+    assert.match(content, /Erome channels: Age-restricted channels only\./);
+    assert.match(content, /Erome previews require an age-restricted server channel or a thread in one\. No media was fetched\./);
+    assert.doesNotMatch(content, /erome_channels|All enabled channels|server admin permits Erome/i);
     assert.match(content, /No message was posted or removed/);
     assert(content.length <= 2000);
   }
@@ -243,11 +245,11 @@ test('Erome diagnostics recognize an age-restricted parent and report missing at
   f.input.channel.isThread = () => true;
   f.input.channel.parent = { nsfw: true };
   await execute(f.command, { ...config, rewritePlatforms: ['erome'] }, servers, async () => assert.fail('No provider request'));
-  assert.match(f.events[1].payload.content, /channel meets the server/);
+  assert.match(f.events[1].payload.content, /This channel meets the age restriction for Erome\./);
   assert.match(f.events[1].payload.content, /Missing Erome permission: Attach Files/);
 });
 
-test('all-channel Erome diagnostics keep server, channel and platform enablement independent', async () => {
+test('legacy eromeChannels:all diagnostics report age-restricted only and keep server, channel and platform enablement independent', async () => {
   for (const restriction of ['server', 'channel', 'platform', 'operator']) {
     const servers = new ServerSettings(file());
     await servers.set(SERVER, restriction !== 'server');
@@ -257,7 +259,8 @@ test('all-channel Erome diagnostics keep server, channel and platform enablement
     await execute(f.command, { ...config, rewritePlatforms: restriction === 'operator' ? [] : ['erome'] }, servers,
       async () => assert.fail('Erome diagnostics must not contact providers'));
     const content = f.events[1].payload.content;
-    assert.match(content, restriction === 'operator' ? /Erome is unavailable on this bot/ : /Erome channels: All enabled channels/);
+    assert.match(content, restriction === 'operator' ? /Erome is unavailable on this bot/ : /Erome channels: Age-restricted channels only\./);
+    assert.doesNotMatch(content, /All enabled channels|erome_channels|server admin permits Erome/i);
     if (restriction === 'server') assert.match(content, /Disabled throughout this server/);
     if (restriction === 'channel') assert.match(content, /Disabled in this channel by the selected channel restriction/);
     if (restriction === 'platform') assert.match(content, /platform is disabled in this server/);

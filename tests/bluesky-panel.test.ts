@@ -8,7 +8,7 @@ import { execute } from '../src/commands/fix';
 import type { Config } from '../src/config';
 import { blueskyPanelComponents, blueskyPanelMedia, blueskyPostPanel } from '../src/services/BlueskyPanel';
 import type { TopCommentLookup } from '../src/services/TopComment';
-import type { BlueskyLookup, BlueskyPost } from '../src/services/BlueskyPost';
+import type { BlueskyLookup, BlueskyPost, BlueskyResult } from '../src/services/BlueskyPost';
 import type { ExpectedPreview, PreviewResult } from '../src/services/PreviewRecovery';
 import { createLinkRepostHandler } from '../src/services/SocialLinkService';
 import { panelMediaReady } from '../src/services/TweetPanel';
@@ -50,14 +50,15 @@ const texts = (components: readonly unknown[]): string[] => (components as Compo
 
 test('a lone visible Bluesky post offers a block; other messages keep the native card', async () => {
   const calls: string[] = [];
-  const lookup = (post: BlueskyPost | null): BlueskyLookup => async id => { calls.push(id); return post; };
+  const lookup = (post: BlueskyResult): BlueskyLookup => async id => { calls.push(id); return post; };
   assert.deepEqual(await blueskyPostPanel(`Look ${SOURCE}`, ['bluesky'], lookup(POST)),
     { post: POST, media: POST.images, source: FIXED });
   assert.deepEqual(calls, [`${HANDLE}/${RKEY}`], 'only the actor and record key are looked up');
   assert.deepEqual((await blueskyPostPanel(SOURCE, ['bluesky'], lookup(QUOTED)))?.media, QUOTED.quote!.images, 'quoted images count');
   assert.deepEqual((await blueskyPostPanel(SOURCE, ['bluesky'], lookup({ ...POST, images: [] })))?.media, [], 'a text-only post');
   assert.equal(await blueskyPostPanel(SOURCE, ['bluesky'], lookup({ ...POST, text: '', images: [] })), undefined, 'an empty post');
-  assert.equal(await blueskyPostPanel(SOURCE, ['bluesky'], lookup(null)), undefined, 'a refused or failed lookup');
+  assert.equal(await blueskyPostPanel(SOURCE, ['bluesky'], lookup(null)), undefined, 'an unverified post');
+  assert.equal(await blueskyPostPanel(SOURCE, ['bluesky'], lookup('unrenderable')), undefined, 'a video or a link card');
   assert.equal(await blueskyPostPanel(SOURCE, ['bluesky'], async () => { throw new Error('offline'); }), undefined);
   calls.length = 0;
   assert.equal(await blueskyPostPanel(`${SOURCE} ${SOURCE.replace(RKEY, 'another')}`, ['bluesky'], lookup(POST)), undefined);
@@ -102,7 +103,7 @@ test('Bluesky block readiness needs every image fetched as an image', () => {
   assert.equal(panelMediaReady({ components: block }, POST.images), false, 'not yet fetched');
 });
 
-function automatic({ lookupBlueskyReply = undefined as TopCommentLookup | undefined, replies = false, ready = true, mode = 'replace' as 'replace' | 'reply', lookup = async () => POST as BlueskyPost | null,
+function automatic({ lookupBlueskyReply = undefined as TopCommentLookup | undefined, replies = false, ready = true, mode = 'replace' as 'replace' | 'reply', lookup = async () => POST as BlueskyResult,
   verifyPreview = forbidden.forbid('A block carries its own media; no native card is checked') as
     (message: Message, expected: readonly ExpectedPreview[]) => Promise<PreviewResult> } = {}) {
   const client = new Client({ intents: [] }); Object.assign(client, { user: { id: BOT } });
@@ -166,7 +167,7 @@ const nativeOk = async (_message: unknown, expected: readonly ExpectedPreview[])
 test('automatic repost of a Bluesky image post sends one confirmed block and keeps it with Remove', async () => {
   const f = automatic();
   await f.run();
-  assert.deepEqual(f.lookups, [`${HANDLE}/${RKEY}`]);
+  assert.deepEqual(f.lookups, [`${HANDLE}/${RKEY}`, `${HANDLE}/${RKEY}`], 'checked first and again before publishing');
   assert.deepEqual(f.events, ['send block', 'ownership', 'delete original', 'controls']);
   const [sent] = f.sends;
   assert.equal(f.sends.length, 1, 'no native card is sent beside the block');
@@ -192,8 +193,8 @@ test('a text-only Bluesky post is one block without a gallery or a media wait', 
   assert(!f.events.includes('delete block')); assert.match(JSON.stringify(f.edits.at(-1)), /linky:remove/);
 });
 
-test('an empty Bluesky post, or a failed lookup, keeps the native bskx.app card', async () => {
-  for (const lookup of [async () => ({ ...POST, text: '', images: [] }), async () => null]) {
+test('an empty Bluesky post, or a verified one without a block, keeps the native bskx.app card', async () => {
+  for (const lookup of [async () => ({ ...POST, text: '', images: [] }), async () => 'unrenderable' as const]) {
     const f = automatic({ lookup, verifyPreview: nativeOk });
     await f.run();
     assert.deepEqual(f.events.slice(0, 1), ['send card']);
@@ -278,7 +279,7 @@ test('/fix of a Bluesky image post publishes one confirmed block with Original p
   await execute(f.interaction, config, { lookupBluesky: async id => { lookups.push(id); return POST; },
     verifyPreview: forbidden.forbid('A block carries its own media; no native card is checked'),
     observePreview: (_expected, result) => outcomes.push(result.ok) });
-  assert.deepEqual(lookups, [`${HANDLE}/${RKEY}`]);
+  assert.deepEqual(lookups, [`${HANDLE}/${RKEY}`, `${HANDLE}/${RKEY}`], 'checked first and again before publishing');
   const edits = f.events.filter(event => event.name === 'edit').map(event => event.payload!);
   const block = edits.find(edit => edit.flags === MessageFlags.IsComponentsV2)!;
   assert.equal(block.content, null);
@@ -321,7 +322,7 @@ for (const images of [true, false]) for (const replies of [false, true]) test(`a
   const asked: string[] = [];
   const f = automatic({ replies, lookup: async () => ({ ...POST, images: images ? POST.images : [], replyCount: 42 }),
     lookupBlueskyReply: async id => { asked.push(id); return REPLY; } });
-  await f.run(); assert.deepEqual(f.lookups, [`${HANDLE}/${RKEY}`]);
+  await f.run();
   assert.deepEqual(asked, replies ? [`${POST.author.did}/${RKEY}`] : []);
   assert.equal(JSON.stringify(f.edits.at(-1)).includes(SHOWN_REPLY), replies);
 });

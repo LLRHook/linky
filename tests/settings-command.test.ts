@@ -69,11 +69,8 @@ test('settings is restricted to server installs and Manage Server with optional 
   assert.deepEqual(command.contexts, [InteractionContextType.Guild]);
   assert.deepEqual(command.integration_types, [ApplicationIntegrationType.GuildInstall]);
   assert.equal(command.default_member_permissions, PermissionFlagsBits.ManageGuild.toString());
-  assert.deepEqual(command.options?.map(option => option.name), ['mode', 'reply_suppress_embeds', 'instagram', 'tiktok', 'x', 'youtube', 'bluesky', 'reddit', 'twitch', 'facebook', 'articles', 'pixiv', 'qbdimes', 'erome', 'erome_channels', 'replies', 'translate_tweets', 'youtube_display']);
-  const eromeChannels = command.options?.find(option => option.name === 'erome_channels');
-  assert(eromeChannels && 'choices' in eromeChannels);
-  assert.deepEqual(eromeChannels.choices?.map(({ name, value }) => ({ name, value })), [{ name: 'Age-restricted channels', value: 'age-restricted' },
-    { name: 'All enabled channels', value: 'all' }]);
+  assert.deepEqual(command.options?.map(option => option.name), ['mode', 'reply_suppress_embeds', 'instagram', 'tiktok', 'x', 'youtube', 'bluesky', 'reddit', 'twitch', 'facebook', 'articles', 'pixiv', 'qbdimes', 'erome', 'replies', 'translate_tweets', 'youtube_display']);
+  assert.doesNotMatch(JSON.stringify(command), /erome_channels/);
   assert.equal(command.options?.some(option => option.required), false);
 });
 
@@ -279,24 +276,31 @@ test('a saved retired Instagram choice is ignored and the next save drops it wit
   assert.match(events[1].payload.content, /YouTube display: Counts only/);
 });
 
-test('Erome channel policy defaults to restricted and an admin can change it without enabling any scope or platform', async () => {
+test('Erome channel policy stays age-restricted even when legacy eromeChannels:all is stored', async () => {
   const eromeConfig: Config = { ...config, rewritePlatforms: [...config.rewritePlatforms, 'erome'] };
-  assert.equal(effectivePreferences(config, {}).eromeChannels, 'age-restricted');
+  assert.equal(effectivePreferences(eromeConfig, {}).eromeChannels, 'age-restricted');
+  assert.equal(effectivePreferences(eromeConfig, { eromeChannels: 'all' }).eromeChannels, 'age-restricted');
   for (const enabled of [undefined, false, true]) {
     const path = file(), servers = new ServerSettings(path);
     if (enabled !== undefined) await servers.set(SERVER, enabled);
-    await servers.update(SERVER, { channelIds: [], platforms: { erome: false } });
-    const { command, events } = interaction({ erome_channels: 'all' });
-    await execute(command, eromeConfig, servers);
+    await servers.update(SERVER, { channelIds: [], platforms: { erome: false }, eromeChannels: 'all' });
     const restored = new ServerSettings(path);
     assert.equal(restored.get(SERVER), enabled);
     assert.deepEqual(restored.getPreferences(SERVER), { channelIds: [], platforms: { erome: false }, eromeChannels: 'all' });
+    const { command, events } = interaction({ erome_channels: 'all' });
+    await execute(command, eromeConfig, restored);
     assert.equal(events[0].payload.flags, MessageFlags.Ephemeral);
-    assert.match(events[1].payload.content, /Erome channels: All enabled channels/);
+    assert.match(events[1].payload.content, /Current server preferences/);
+    assert.match(events[1].payload.content, /Erome channels: Age-restricted channels only\./);
+    assert.doesNotMatch(events[1].payload.content, /All enabled channels|erome_channels/);
     assert.match(events[1].payload.content, /Erome: Off\./);
     assert.deepEqual(events[1].payload.allowedMentions, { parse: [] });
-    await execute(interaction({ erome_channels: 'age-restricted' }).command, eromeConfig, restored);
-    assert.equal(new ServerSettings(path).getPreferences(SERVER).eromeChannels, 'age-restricted');
+    const updated = interaction({ mode: 'reply' });
+    await execute(updated.command, eromeConfig, restored);
+    assert.equal(new ServerSettings(path).get(SERVER), enabled);
+    assert.equal(new ServerSettings(path).getPreferences(SERVER).mode, 'reply');
+    assert.equal(new ServerSettings(path).getPreferences(SERVER).eromeChannels, 'all');
+    assert.match(updated.events[1].payload.content, /Erome channels: Age-restricted channels only\./);
   }
 });
 

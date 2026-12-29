@@ -30,20 +30,20 @@ export async function execute(interaction: ChatInputCommandInteraction, settings
       preferences.mode === 'reply'
         ? 'Post a supported link and I reply with a cleaned link or preview, keeping your original message.'
         : 'Post a supported link and I repost with a cleaned link or preview and credit you; the original is removed only after replacement succeeds.',
-      'Automatic fixing checks for a useful preview before removal. Playback depends on Discord and providers.' +
+      'Linky checks for a useful preview. Playback depends on Discord and providers.' +
         (settings.rewritePlatforms.includes('pixiv') ? ' Pixiv: all-ages static art, up to four images; source kept.' : ''),
       isEromeAvailable(settings, interaction.guildId)
-        ? 'Automatic Erome previews follow Replace or Reply; Original post opens the album and eligible members can use hosted Load next item. Failures, manual fixes and retries keep the source. Age-restricted by default (/settings erome_channels:all). No DMs; 64 MiB, 5 min. Slow jobs show progress.' : EROME_UNAVAILABLE,
-      'Retry preview needs channel access, send permission and no timeout. Only the original sharer or manual requester can use Remove.',
+        ? 'Automatic Erome previews require an age-restricted server channel or a thread in one. No DMs.' : EROME_UNAVAILABLE,
+      'Retry needs send access and no timeout. Remove is for the sharer or manual requester.',
       preferences.translateTweets ? 'Non-English tweets show in English with a small source-language label when available.' : 'X translation is currently disabled.',
       `Top comment: ${preferences.replies ? 'On for single X, Bluesky, LinkedIn and YouTube posts.' : 'Off. Admins: /settings replies:true.'}`,
       'Instagram posts show their media without the caption. 🔗 privately sends a post’s link to copy.',
-      'Something wrong? Right-click the post → Apps → Report to Linky, or use /report.',
-      'I join silently.',
+      'For bugs use Apps → Report to Linky or /report. For abuse, rule violations, copyright, or data correction or deletion, email the hosted operator privately at victor.n.ivanov@gmail.com.',
+      '[Privacy](<https://linkybot.dev/privacy>) · [Terms](<https://linkybot.dev/terms>) · [Support](<https://linkybot.dev/support>). Self-hosted? Contact that bot’s operator.',
       'Use !nolinky anywhere to skip a message. Links in <angle brackets>, code or spoilers are left alone.',
       '/autofix enabled:false privately skips your messages in this server; enabled:true restores it. Manual commands still work.',
       'Use /fix media_only:true for private Bluesky image files, /fix link: or Apps → Fix with Linky for an explicit preview. Personal installs run commands only; no DM monitoring.',
-      'Admins with Manage Server: /setup selects channels, mode and platforms (Test here posts a sample on click). /diagnose checks privately; /settings has more choices; /leetify adds your key for Leetify match cards.',
+      'Manage Server: /setup selects channels, mode and platforms. Test here posts a sample. /diagnose checks privately. /settings has more choices. /leetify shows status.',
     ].join('\n\n'),
     flags: MessageFlags.Ephemeral,
     allowedMentions: { parse: [] },
