@@ -16,6 +16,10 @@ Cleanup state is separate from both histories: `data/reposts.json` retains owner
 
 ## What is recorded
 
+The startup event reports counts of configured channels and servers. The structured logger removes the top-level Discord delivery identifiers and configured ID lists, including child bindings. Historical logs and backups may still contain them. Keep event messages fixed and never put user input, identifiers or secrets into free text or nested context.
+
+The archive and private history share an attempt UUID to deduplicate restart backfill. Treat individual rows as linkable operational data. Use aggregated results for product improvement and avoid small groups or time windows that could identify a person. New problem reports omit the UUID and absolute start time. Startup skips expired private attempts before backfill.
+
 The `link replacement failed` operational log includes `errorName` only for a complete ASCII alphanumeric error class beginning with a letter, at most 64 characters. Invalid names are omitted. This adds no error message, stack, cause or arbitrary property to the existing numeric-code and delivery-context log. The delivery histories do not store the error name.
 
 An intended no-op after preparation, when no YouTube lookup was attempted (including `youtubeDisplay=preview` with an unchanged native message), is discarded from the local delivery history and the archive without adding an outcome value. An attempted YouTube lookup that fails or returns no statistics keeps its previous `cancelled` outcome. A real source-edit cancellation remains `cancelled`. Persisted file schemas are unchanged.

@@ -31,7 +31,8 @@ export interface DeliveryRecord extends DeliveryRequest {
   durationMs?: number;
   stages: DeliveryStageRecord[];
 }
-export type ReportedAttempt = Omit<ArchivedDelivery, 'outcome'> & { outcome: DeliveryOutcome | 'unfinished' };
+export type DeliveryStart = DeliveryRequest & { interactionId?: string };
+export type ReportedAttempt = Omit<ArchivedDelivery, 'id' | 'startedAt' | 'outcome'> & { outcome: DeliveryOutcome | 'unfinished' };
 export interface DeliveryDiagnosticsOptions {
   path: string;
   archive?: { record(value: unknown): boolean };
@@ -80,6 +81,8 @@ function restore(value: unknown): DeliveryRecord | undefined {
 export class DeliveryDiagnostics {
   readonly ready: Promise<void>;
   private records = new Map<string, DeliveryRecord>();
+  // A command can be matched while its record is live. Never persist its interaction ID.
+  private readonly commands = new WeakMap<DeliveryRecord, string>();
   private encodedCache = new Map<string, { json: string; bytes: number }>();
   private maxStartedAt = -Infinity;
   private needsSort = false;
@@ -106,7 +109,7 @@ export class DeliveryDiagnostics {
     this.maintenance.unref();
   }
 
-  begin(request: DeliveryRequest): DeliveryTrace {
+  begin(request: DeliveryStart): DeliveryTrace {
     const id = randomUUID();
     const start = this.monotonicNow();
     // The existing trace owns this bounded object. History eviction must not discard its later archive outcome.
@@ -122,6 +125,8 @@ export class DeliveryDiagnostics {
       else this.dirty = true;
     };
     if (record) {
+      if (record.mode === 'manual' && request.interactionId && LEGACY_SNOWFLAKE.test(request.interactionId))
+        this.commands.set(record, request.interactionId);
       this.insertRecord(record);
       this.changed();
     }
@@ -171,18 +176,17 @@ export class DeliveryDiagnostics {
     this.changed();
   }
 
-  /**
-   * What happened to one message, without identities: its latest attempts, or for a command, which names no message,
-   * that person's attempt in the channel closest to when Linky's answer appeared.
-   */
-  attemptsFor(messageId: string, requesterId: string, channelId: string, sentAt: number): ReportedAttempt[] {
-    const records = [...this.records.values()], own = records.filter(record => record.messageId === messageId).slice(-5);
-    const away = (record: DeliveryRecord) => Math.abs(record.startedAt - sentAt);
-    const found = own.length ? own : records.filter(record => !record.messageId && record.requesterId === requesterId &&
-      record.channelId === channelId && away(record) <= 60_000).sort((a, b) => away(a) - away(b)).slice(0, 1);
-    return found.flatMap(record => {
+  /** A nearby command can be unrelated. Only summarize the exact source or command behind this reply. */
+  attemptsFor(messageId: string, channelId: string, command?: { id: string; userId: string }): ReportedAttempt[] {
+    this.prune();
+    const found = [...this.records.values()].filter(record => record.channelId === channelId &&
+      (record.messageId === messageId || (command?.id && record.requesterId === command.userId &&
+        this.commands.get(record) === command.id)));
+    return found.slice(-5).flatMap(record => {
       const attempt = archiveDelivery({ ...record, outcome: record.outcome ?? 'interrupted' });
-      return attempt ? [{ ...attempt, outcome: record.outcome ?? 'unfinished' }] : [];
+      if (!attempt) return [];
+      const { id: _id, startedAt: _startedAt, ...summary } = attempt;
+      return [{ ...summary, outcome: record.outcome ?? 'unfinished' }];
     });
   }
 
@@ -289,15 +293,17 @@ export class DeliveryDiagnostics {
       const parsed: unknown = JSON.parse(content);
       if (!parsed || typeof parsed !== 'object' || !('version' in parsed) || parsed.version !== 1 ||
         !('attempts' in parsed) || !Array.isArray(parsed.attempts) || parsed.attempts.length > this.maxAttempts) return;
+      const restored: DeliveryRecord[] = [];
       for (const item of parsed.attempts) {
         const record = restore(item);
         if (record && !this.records.has(record.id)) {
           this.insertRecord(record);
+          restored.push(record);
           if (record.outcome === 'interrupted') this.changed();
-          this.archive(record);
         }
       }
       this.prune();
+      for (const record of restored) if (this.records.has(record.id)) this.archive(record);
     } catch { /* Missing, malformed or unreadable diagnostics never prevent startup. */ }
   }
 }

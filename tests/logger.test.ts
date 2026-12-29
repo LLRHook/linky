@@ -28,7 +28,7 @@ test('production Pino logging excludes a Discord error upload, message, URL, sta
     logger.error({ messageId: '123456789012345679', err }, 'link replacement failed');
   `);
   assert.equal(entry.msg, 'link replacement failed');
-  assert.equal(entry.messageId, '123456789012345679');
+  assert(!('messageId' in entry));
   assert.deepEqual(entry.err, { type: 'DiscordAPIError', code: 50035, status: 400, method: 'POST' });
 });
 
@@ -43,7 +43,23 @@ test('production logging retains known error classes and system codes without co
   `);
   assert.deepEqual(entries[0].err, { type: 'TypeError', code: 'ECONNRESET', method: 'GET' });
   assert.deepEqual(entries[1].err, { type: 'AbortError', code: 'ABORT_ERR' });
-  assert.equal(entries[1].channelId, '123456789012345678');
+  assert(!('channelId' in entries[1]));
+});
+
+test('production logs omit Discord delivery identifiers from direct fields and child bindings', () => {
+  const [direct, child] = logErrors(`
+    const fields = Object.fromEntries(['guildId', 'channelId', 'messageId', 'replacementId', 'sourceId',
+      'requesterId', 'authorId', 'userId', 'reporterId', 'interactionId', 'actorId', 'roleId', 'parentId', 'threadId']
+      .map(key => [key, 'PRIVATE_SENTINEL']));
+    logger.error({ ...fields, serverId: 'PRIVATE_SENTINEL', channelIds: ['PRIVATE_SENTINEL'],
+      serverIds: ['PRIVATE_SENTINEL'], errorCode: 50013, providers: ['canonical'] }, 'preview failure');
+    logger.child(fields).error({ errorCode: 50013 }, 'cleanup failure');
+  `);
+  for (const entry of [direct, child]) {
+    assert.equal(entry.errorCode, 50013);
+    assert(!Object.keys(entry).some(key => key.endsWith('Id')));
+  }
+  assert.deepEqual(direct.providers, ['canonical']);
 });
 
 test('unknown values and throwing error properties cannot leak text or interrupt logging', () => {
