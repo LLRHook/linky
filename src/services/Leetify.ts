@@ -19,11 +19,16 @@ export interface LeetifyTeam { score: number; players: LeetifyPlayer[] }
 /** The team with more rounds comes first. */
 export interface LeetifyMatch { url: string; map: string; source?: string; teams: [LeetifyTeam, LeetifyTeam]; finishedAt?: string }
 
-/** Match pages on any tab, shared from the public or the signed-in address, name one public match page. */
+const UUID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+const MATCH_PATH = new RegExp(`^/(?:public|app)/match-details/(${UUID})(?:/[a-z0-9-]{1,40})?/?$`, 'i');
+/** Leetify's route is feed/:game/:matchId/:userId; the user only picks whose post is shown. */
+const FEED_PATH = new RegExp(`^/home/feed/cs/(${UUID})/${UUID}/?$`, 'i');
+
+/** Match pages on any tab, shared from the public or the signed-in address, and feed posts name one public match page. */
 export function parseLeetifyUrl(raw: string): LeetifyLink | null {
   const url = strictHttpsUrl(raw);
   if (!url || !['leetify.com', 'www.leetify.com'].includes(url.hostname)) return null;
-  const match = /^\/(?:public|app)\/match-details\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\/[a-z0-9-]{1,40})?\/?$/i.exec(url.pathname);
+  const match = MATCH_PATH.exec(url.pathname) ?? FEED_PATH.exec(url.pathname);
   if (!match) return null;
   const id = match[1].toLowerCase();
   return { id, url: `https://leetify.com/public/match-details/${id}/overview` };

@@ -54,6 +54,22 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Fix:** src/services/PostText.ts renders the words of a linked post with each address as a short working link and never cuts one in half; LinkedIn, Truth Social, Mastodon, Pixiv, YouTube community and article cards use it instead of replacing addresses with [link]. Names and titles show the address as its site. Tests: tests/post-text.test.ts and the tests of each platform.
 - **Docs:** docs/article-previews.md, docs/srs/social.md, docs/ARCHITECTURE.md
 
+### [BUG-1798616117] Leetify feed post links get no match card
+- [x] **Severity:** med
+- **Area:** articles, leetify
+- **File(s):** src/services/Leetify.ts, tests/leetify.test.ts
+- **Observation:** A feed post shared from Leetify's home page, https://leetify.com/home/feed/cs/MATCH/USER, gets no scoreboard card. Linky recognized only /public/match-details/ID and /app/match-details/ID links.
+- **Expected:** A Counter-Strike feed post shows the scoreboard card of its match.
+- **Req:** SOC-FR-042
+- **Depends on:** none
+- **Repro / Notes:** tests/leetify.test.ts, 'a feed post becomes the card of its match, and the user ID is not sent'.
+- **Found by:** user
+- **Class:** presentation
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** Linky reads the match ID from Counter-Strike feed post links and shows that match's card. The user ID in the link is ignored and not sent.
+- **Docs:** README.md, docs/article-previews.md, docs/provider-checks.md
+
 ### [BUG-1798486556] A top X reply of only a photo or GIF shows just the poster's handle
 - [x] **Severity:** med
 - **Area:** replies, presentation
