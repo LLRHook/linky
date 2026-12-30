@@ -69,3 +69,147 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** fixed-pending-migration
 - **Fix:** Linky reads the match ID from Counter-Strike feed post links and shows that match's card. The user ID in the link is ignored and not sent.
 - **Docs:** README.md, docs/article-previews.md, docs/provider-checks.md
+
+### [BUG-1798486556] A top X reply of only a photo or GIF shows just the poster's handle
+- [x] **Severity:** med
+- **Area:** replies, presentation
+- **File(s):** src/services/XReplies.ts, src/services/TopComment.ts, src/services/TweetPanel.ts, src/services/SocialLinkService.ts, src/commands/fix.ts, src/commands/fixMedia.ts
+- **Observation:** When the most liked X reply holds only a photo or a GIF, the top reply line shows the handle of the post's author as its text, and the media is missing. FxTwitter returns the addressed handle with nothing after it, which the handle removal did not match, and reply media was never read.
+- **Expected:** The top reply shows its writer and its photos or GIF. The addressed handle is never shown as its text.
+- **Req:** RPL-FR-006, RPL-FR-014, RPL-FR-024
+- **Depends on:** none
+- **Repro / Notes:** https://x.com/hieywieyneue/status/2137307508695879867 with /settings replies:true. tests/x-replies.test.ts, 'a reply of only photos or a GIF keeps them and never shows the handle it answers'.
+- **Found by:** user
+- **Class:** presentation
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** The handles before a reply's words are removed even when nothing follows them. A reply's photos and GIFs from X's media hosts, up to four, are shown under its writer, with or without text; a GIF uses its gif.fxtwitter.com address.
+- **Docs:** README.md, docs/srs/replies.md, docs/media-blocks.md
+
+### [BUG-1798486910] GIFs in X posts are shown as videos
+- [x] **Severity:** med
+- **Area:** presentation, media
+- **File(s):** src/services/TweetPanel.ts, src/services/SocialLinkService.ts, src/commands/fix.ts
+- **Observation:** X keeps a GIF only as a silent MP4 under video.twimg.com/tweet_video. The post block puts that file in its gallery, so Discord draws a video with player controls instead of a looping GIF.
+- **Expected:** A GIF in an X post is shown as a GIF.
+- **Req:** SOC-FR-010
+- **Depends on:** none
+- **Repro / Notes:** https://x.com/glogni/status/2137400919788822925. tests/tweet-panel.test.ts, 'an X GIF is shown as a real GIF and is ready only when Discord loaded an image'.
+- **Found by:** user
+- **Class:** presentation
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** The block shows an X GIF at its gif.fxtwitter.com address, a real GIF. If Discord cannot load it, the block is edited to X's MP4 before the native card is tried.
+- **Docs:** README.md, docs/media-blocks.md, docs/srs/social.md
+
+### [BUG-1798513260] Reports and setup lack accessible privacy controls and minimize too little data
+- [x] **Severity:** high
+- **Area:** commands, privacy
+- **File(s):** src/commands/help.ts, src/commands/setupPanel.ts, src/commands/report.ts, src/services/ReportStore.ts, docs/discord-verification.md
+- **Observation:** No in-app privacy or modification link. Reports copy other authors and forwards, cache pending messages until another report and ignore failed expiry deletes.
+- **Expected:** Make choices and contacts explicit, minimize reports, enforce user and time boundaries and surface cleanup failures.
+- **Req:** none (Discord Developer Policy and Developer Terms review, FEAT-1796076300)
+- **Depends on:** none
+- **Repro / Notes:** Open a report on a forwarded post or inspect the help and expiry flows.
+- **Found by:** audit
+- **Class:** privacy and safety
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** Bind expiring sessions to reporters, limit copying to their own original guild text and attachment metadata, expose privacy and support, and surface cleanup failures.
+- **Docs:** docs/problem-reports.md, docs/discord-verification.md, docs/srs/commands.md, docs/DATA_CONTRACTS.md, VERIFICATION.md
+
+### [BUG-1798513261] Manual fixes can use the wrong send permission without a cached channel
+- [x] **Severity:** high
+- **Area:** commands, privacy
+- **File(s):** src/commands/fix.ts, tests/manual-fix.test.ts
+- **Observation:** With an account install and uncached thread, Send Messages alone allows a public response.
+- **Expected:** Use a private response unless send access is established.
+- **Req:** none (Discord Developer Policy and Developer Terms review, FEAT-1796076300)
+- **Depends on:** none
+- **Repro / Notes:** Run both manual commands without cached channel data and only the regular send bit.
+- **Found by:** audit
+- **Class:** privacy and safety
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** Require both possible send permissions for a public guild response when the channel type is unavailable. Preserve existing DM and media-only behavior.
+- **Docs:** docs/srs/commands.md, docs/discord-verification.md
+
+### [BUG-1798513262] Preview fallbacks can override explicit content restrictions
+- [x] **Severity:** high
+- **Area:** safety, previews
+- **File(s):** src/services/EromeDelivery.ts, src/services/BlueskyPost.ts, src/services/ArticlePreview.ts, src/services/TruthSocial.ts
+- **Observation:** Legacy Erome all bypasses channel restrictions. Labelled Bluesky and Truth content can reach preview fallbacks. Adult page ratings are ignored.
+- **Expected:** Respect explicit safety signals across lookups and restrict Erome to age-restricted channels.
+- **Req:** none (Discord Developer Policy and Developer Terms review, FEAT-1796076300)
+- **Depends on:** none
+- **Repro / Notes:** Test labelled provider data and the legacy all setting in a regular channel.
+- **Found by:** audit
+- **Class:** privacy and safety
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** Require an age-restricted server channel for Erome, respect Truth Social restrictions and adult page ratings, withhold uncertain Bluesky previews and preserve edited refreshes with a tracked Retry notice when checks fail.
+- **Docs:** README.md, docs/delivery-reliability.md, docs/provider-checks.md, docs/erome-previews.md, docs/article-previews.md, docs/srs/social.md
+
+### [BUG-1798513263] Leetify setup solicits API credentials in Discord
+- [x] **Severity:** high
+- **Area:** commands, privacy
+- **File(s):** src/commands/leetify.ts, src/services/LeetifyKeys.ts, src/commands/diagnose.ts
+- **Observation:** The private panel invites members to submit account credentials in a modal.
+- **Expected:** Offer status and legacy removal only. Refuse stale entry points without reading credentials.
+- **Req:** none (Discord Developer Policy and Developer Terms review, FEAT-1796076300)
+- **Depends on:** none
+- **Repro / Notes:** Inspect the manager panel and submit a stale form with synthetic input.
+- **Found by:** audit
+- **Class:** privacy and safety
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** Remove Discord key entry and validation, refuse stale forms without reading fields, preserve configured and legacy access and removal, and correct command advice.
+- **Docs:** docs/leetify-setup.md, docs/self-hosting.md, docs/DATA_CONTRACTS.md, VERIFICATION.md
+
+### [BUG-1798514972] Archiving a report during a final update can duplicate its ID and strand late notes
+- [x] **Severity:** high
+- **Area:** reports, privacy
+- **File(s):** src/services/ReportStore.ts, tests/report-retention.test.ts, docs/problem-reports.md
+- **Observation:** Moving open to done immediately before the atomic JSON write can recreate the same ID in open and acknowledge a note absent from the archive. Reusing an image name can overwrite archived bytes.
+- **Expected:** Respect atomic no-overwrite moves, protect archived images, refuse late edits and give new reports a fresh ID when needed.
+- **Req:** none (report data integrity, BUG-1798513260)
+- **Depends on:** none
+- **Repro / Notes:** Move a synthetic report immediately before or after its final JSON write, including with an existing screenshot.
+- **Found by:** panel-review
+- **Class:** privacy and safety
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** Reconcile the open file with the no-overwrite archive after publication. Use fresh image slots, keep committed files, refuse stale details and retry duplicates as new reports.
+- **Docs:** docs/problem-reports.md
+
+### [BUG-1798517271] Exclude Discord identifiers from structured operational logs
+- [x] **Severity:** med
+- **Area:** privacy, operations
+- **File(s):** src/logger.ts, tests/logger.test.ts
+- **Observation:** Delivery logs and child bindings retain Discord snowflakes through size-based rotation even when only an error code or outcome is needed.
+- **Expected:** Omit structured Discord identifiers from direct log entries and child bindings while preserving finite errors and provider observations.
+- **Req:** OPS-FR-031
+- **Depends on:** none
+- **Repro / Notes:** Emit a synthetic Discord error with source, replacement, channel and guild IDs through production Pino and inspect stdout.
+- **Found by:** audit
+- **Class:** privacy and safety
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** Omit structured top-level delivery and allowlist identifiers at the logger and emit configuration counts at startup. Preserve finite codes and provider labels. Covered by logger and bot startup fixtures.
+- **Docs:** docs/self-hosting.md, docs/operator-reliability.md, docs/srs/ops.md
+
+### [BUG-1798517272] Attach only exact, current delivery summaries to problem reports
+- [x] **Severity:** high
+- **Area:** privacy, reports
+- **File(s):** src/services/DeliveryDiagnostics.ts, src/commands/report.ts, src/commands/fix.ts, src/bot.ts
+- **Observation:** A report on an unrelated post can pick up a nearby manual request, carry its UUID and start time and reuse expired diagnostics before the next sweep.
+- **Expected:** Require matching source and channel or a Linky command interaction with the right actor and channel. Omit attempt UUIDs and start times, honor retention at lookup and skip expired restart backfill.
+- **Req:** CMD-FR-025
+- **Depends on:** none
+- **Repro / Notes:** Run a manual fix and report a different message in the same channel and minute. Test isolated synthetic records only.
+- **Found by:** audit
+- **Class:** privacy and safety
+- **Bump:** patch
+- **Status:** fixed-pending-migration
+- **Fix:** Associate manual deliveries through live command metadata, never a timestamp guess. Scope automatic deliveries to the source and channel. Prune before reporting and restart backfill. Omit UUID and absolute start time from new summaries. Covered by delivery diagnostics, manual fix, report and dispatch tests.
+- **Docs:** docs/problem-reports.md, docs/operator-reliability.md, docs/discord-verification.md, docs/DATA_CONTRACTS.md

@@ -26,7 +26,7 @@ export function blueskyPanelMedia(post: BlueskyPost): BlueskyImage[] | null {
 
 /**
  * The message's only link as one block: a visible Bluesky post with at most ten images of its own and in its quote. Any
- * other message, a disabled platform or a failed lookup has no block; the lookup already abstains on videos and link cards.
+ * other message, a disabled platform, or a post that is restricted, unverified or unrenderable (a video, a link card) has no block.
  */
 export async function blueskyPostPanel(original: string, platforms: readonly RewritePlatform[],
   lookup: BlueskyLookup): Promise<BlueskyPanel | undefined> {
@@ -42,8 +42,9 @@ export async function blueskyPostPanel(original: string, platforms: readonly Rew
   });
   if (linkCount !== 1 || !source) return undefined;
   const post = await lookup(source.id).catch(() => null);
-  const media = post && blueskyPanelMedia(post);
-  return post && media ? { post, media, source: source.fixed } : undefined;
+  if (!post || typeof post === 'string') return undefined;
+  const media = blueskyPanelMedia(post);
+  return media ? { post, media, source: source.fixed } : undefined;
 }
 
 /** Literal author text beside a fixed link to the post, as on an X post. */

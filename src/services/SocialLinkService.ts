@@ -18,6 +18,7 @@ import { prepareTweetDelivery, withTweetSensitivity, type TweetSources } from '.
 import type { InstagramPost } from './InstagramPost';
 import type { BlueskyLookup } from './BlueskyPost';
 import { blueskyPanelComponents, blueskyPostPanel } from './BlueskyPanel';
+import { hasBlueskyPosts, prepareBlueskyDelivery } from './BlueskyRestriction';
 import { addInstagramMedia, instagramPanelComponents, type InstagramPanel } from './InstagramPresentation';
 import { cardBlocks, isRefusal, publishPostBlock } from './PostBlock';
 import { redditBlock, type RedditTitleLookup } from './RedditPost';
@@ -32,7 +33,7 @@ import { evaluateScope } from './ServerScope';
 import type { RepostRecord, RepostRefreshResult } from './RepostRegistry';
 import { verifyPublishedPreviews, nextProviderContent, waitForPreviews, type PreviewResult, type ExpectedPreview } from './PreviewRecovery';
 import { translateRepost, tweetPostPanel } from './TweetPresentation';
-import { panelLead, tweetPanelComponents, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed } from './TweetPanel';
+import { panelLead, tweetPanelComponents, tweetPanelFallback, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed } from './TweetPanel';
 import { watchMessageMedia } from './MediaWatch';
 import { findReplyContext } from './ReplyContext';
 import { parseEromeUrl } from './Erome';
@@ -224,7 +225,29 @@ export function createLinkRepostHandler(
         : { blocked: false, sensitivity: new Map(), lookupTweet: undefined, translateTweet: undefined };
       // Keep the complete source, including attachments, before any media fetch, publication or fallback.
       if (tweetDelivery.blocked) { pendingDelivery?.discard(); return; }
-      if (normalizeMobileLinks && !mixedCommunity) {
+      const hasBluesky = () => activePlatforms.includes('bluesky') && hasBlueskyPosts(inputContent);
+      const blueskyDelivery = !mixedCommunity && !mixedArticles && hasBluesky()
+        ? await prepareBlueskyDelivery(inputContent, lookupBluesky) : undefined;
+      // A refresh has already removed the old reply, so stopping without 'retry' or a notice ends its tracking.
+      const refreshAgain = async () => {
+        if (!refresh) return false;
+        // After a shutdown the saved refresh runs again; changed preferences are judged by the next run.
+        if (signal?.aborted) return true;
+        if (!enabled(false)) return false;
+        if (!enabled()) return true;
+        const current = await message.fetch(true);
+        if (signal?.aborted) return true;
+        return enabled(false) && (!enabled() || sourceVersion(current) !== version || sourceVersion(message) !== version);
+      };
+      if (blueskyDelivery?.blocked) {
+        if (blueskyDelivery.blocked === 'restricted') pendingDelivery?.discard();
+        else pendingDelivery?.finish('unavailable');
+        if (await refreshAgain()) return 'retry';
+        if (!refresh || blueskyDelivery.blocked === 'restricted') return;
+      }
+      // Only an unverified refresh gets past the check above, and only as far as its Retry notice.
+      const blueskyUnverified = Boolean(blueskyDelivery?.blocked);
+      if (normalizeMobileLinks && !mixedCommunity && !blueskyUnverified) {
         inputContent = (await normalizeMobileLinks(inputContent, activePlatforms, signal)).content;
         if (!enabled() || !canCopy(message) || bypassLinky(message.content) || sourceVersion(message) !== version) {
           return refresh && enabled() ? 'retry' : undefined;
@@ -268,7 +291,8 @@ export function createLinkRepostHandler(
           if (!enabled()) return undefined;
         }
         const current = await message.fetch(true);
-        if (!enabled() || !canCopy(current) || sourceVersion(current) !== version) return undefined;
+        const superseded = (latest: Message) => refresh && enabled() && canCopy(latest) ? 'retry' : undefined;
+        if (!enabled() || !canCopy(current) || sourceVersion(current) !== version) return superseded(current);
         const initial = { content: text, components: repostControls(inputContent, { remove: false }),
           allowedMentions: { parse: [] as never[], repliedUser: false } };
         const notice = progressMessage ? await progressMessage.edit(initial) : await channel.send({ ...initial,
@@ -284,7 +308,7 @@ export function createLinkRepostHandler(
           return undefined;
         }
         const latest = await message.fetch(true);
-        if (!enabled() || !canCopy(latest) || sourceVersion(latest) !== version) { await notice.delete(); rollback = undefined; return undefined; }
+        if (!enabled() || !canCopy(latest) || sourceVersion(latest) !== version) { await notice.delete(); rollback = undefined; return superseded(latest); }
         const retainGuidance = async () => {
           const current = await message.fetch(true).catch(() => null);
           if (current && enabled() && !delivery.context.signal?.aborted && canCopy(current) && sourceVersion(current) === version) return true;
@@ -300,6 +324,32 @@ export function createLinkRepostHandler(
         }
         rollback = undefined;
         return undefined;
+      };
+      // Never retried automatically: a deleted post or too many links would stay unverified forever.
+      const unverifiedNotice = async () => {
+        if (!channel.permissionsFor(member)?.has(requiredRepostPermissions({ reply: true, thread: channel.isThread(),
+          attachments: false, erome: false }))) return undefined;
+        const outcome = await failureNotice('Linky could not check a Bluesky post for content labels, so it made no preview. Your original is still here. Retry in a minute.');
+        // A shutdown or a settings change ends the notice early; the saved refresh must survive both.
+        return outcome ?? (signal?.aborted || enabled(false) && !enabled() ? 'retry' : undefined);
+      };
+      if (blueskyUnverified) return await unverifiedNotice();
+      // Labels, or the means to read them, can change during any other work: checked again right before each publication.
+      // The check can take a while, so the sharer's roles, the settings and the source are checked after it.
+      const blueskyStop = async (cleanup?: () => Promise<void>): Promise<{ outcome: 'retry' | undefined } | undefined> => {
+        if (!hasBluesky()) return undefined;
+        const { blocked } = await prepareBlueskyDelivery(inputContent, lookupBluesky);
+        if (blocked) {
+          if (blocked === 'restricted') delivery.discard();
+          else delivery.finish('unavailable');
+          await cleanup?.();
+          if (await refreshAgain()) return { outcome: 'retry' };
+          return { outcome: refresh && blocked === 'unverified' ? await unverifiedNotice() : undefined };
+        }
+        const verdict = preferences.excludedRoleIds?.length ? await checkRoles() : 'allowed';
+        if (verdict === 'allowed' && enabled() && sourceVersion(message) === version) return undefined;
+        await cleanup?.();
+        return { outcome: refresh && verdict !== 'excluded' && verdict !== 'absent' ? 'retry' : undefined };
       };
       const articleStage = articleLinks.length ? delivery.context.trace?.startStage('resolve') : undefined;
       const prepared = articleLinks.length ? await prepareArticlePosts(articleLinks, lookupArticle, delivery.context.signal, message.guildId) : [];
@@ -373,8 +423,8 @@ export function createLinkRepostHandler(
         ? await tweetPostPanel(inputContent, activePlatforms, async (id) => { const tweet = await tweetDelivery.lookupTweet!(id); loneTweet = tweet ?? undefined; return tweet; },
           Boolean(translateTweet) && preferences.translateTweets !== false) : undefined;
       // A lone Bluesky post with images is one block too, read from the public AppView.
-      const blueskyPanel = !tweetPanel && lookupBluesky && activePlatforms.includes('bluesky') &&
-        !suppressPreviews ? await blueskyPostPanel(inputContent, activePlatforms, async id => { const post = await lookupBluesky(id); loneBluesky = post ?? undefined; return post; }) : undefined;
+      const blueskyPanel = !tweetPanel && blueskyDelivery &&
+        !suppressPreviews ? await blueskyPostPanel(inputContent, activePlatforms, async id => { const post = await blueskyDelivery.lookupBluesky(id); loneBluesky = post ?? undefined; return post; }) : undefined;
       // Fetched while the post is published and checked; the final controls edit adds it.
       const pendingComment = preferences.replies === true ? findTopComment({ tweet: loneTweet, bluesky: loneBluesky,
         linkedIn: articles.length === 1 ? articles[0].topComment : null }, { lookupXReply, lookupBlueskyReply }) : undefined;
@@ -492,6 +542,8 @@ export function createLinkRepostHandler(
         if (verdict === 'excluded' || verdict === 'absent') return;
         if (verdict === 'unknown') return refresh && enabled() ? 'retry' : undefined;
       }
+      const stopped = await blueskyStop();
+      if (stopped) return stopped.outcome;
       if (!enabled() || sourceVersion(message) !== version) return refresh ? 'retry' : undefined;
       if (delivery.context.signal?.aborted) {
         delivery.finish('timeout');
@@ -591,10 +643,10 @@ export function createLinkRepostHandler(
       let postVerified = inlinePost ? !panelMedia.length || await mediaWatcher!.verify(replacement) : false;
       mediaPreviewStage?.finish(eromeVerified || postVerified ? 'ok' : 'unavailable');
       // When a long X video cannot play inline in Discord, switch the Components V2 block in place to its pbs.twimg.com
-      // poster thumbnail with an explicit duration note before falling back to native cards.
+      // poster thumbnail with an explicit duration note before falling back to native cards. A GIF switches to X's MP4.
       if (inlinePost && !postVerified && tweetPanel && !posterFallbackUsed && enabled() && !delivery.context.signal?.aborted &&
           sourceVersion(message) === version) {
-        const posterFallback = tweetPanelPosterFallback(tweetPanel.tweet, panelLeadLine);
+        const posterFallback = tweetPanelFallback(tweetPanel.tweet, panelLeadLine);
         if (posterFallback) {
           mediaWatcher?.close();
           mediaWatcher = watchMessageMedia(message.client, channelId, value => panelMediaReady(value, posterFallback.media), {
@@ -614,7 +666,7 @@ export function createLinkRepostHandler(
           if (postVerified) {
             inlinePost = posterFallback.components;
             posterFallbackUsed = true;
-            log.info(resultContext, 'Post block video unconfirmed; published thumbnail fallback block instead');
+            log.info(resultContext, 'Post block media unconfirmed; published its fallback block instead');
           }
         }
       }
@@ -627,6 +679,9 @@ export function createLinkRepostHandler(
         mediaWatcher?.close();
         mediaWatcher = undefined;
         inlinePost = null;
+        const stopped = await blueskyStop();
+        if (stopped) return stopped.outcome;
+        if (!enabled() || sourceVersion(message) !== version) return refresh ? 'retry' : undefined;
         expected = expectations();
         const native = expected.filter(item => !item.explicitEmbeds);
         previewWatch?.close();
@@ -672,6 +727,9 @@ export function createLinkRepostHandler(
           providerHealth ? (candidates, item) => providerHealth.order(candidates, item) : undefined);
         // An alternate hostname can be longer, including once per repeated link.
         if (recovered === content || recovered.length > MAX_CONTENT_LENGTH) break;
+        const stopped = await blueskyStop(async () => { await removeReplacement(); rollback = undefined; });
+        if (stopped) return stopped.outcome;
+        if (!enabled() || sourceVersion(message) !== version || delivery.context.signal?.aborted) break;
         content = recovered;
         expected = expectations();
         previewWatch?.close();
@@ -792,13 +850,13 @@ export function createLinkRepostHandler(
       // A YouTube comment is shown only while its cleanup record exists, and leaves with the other YouTube data.
       const video = publication && preferences.replies === true && youtubeLinks.length === 1
         ? youtube.get(youtubeLinks[0].id)?.topComment : undefined;
-      const topComment = video ? formatTopComment({ name: video.author, text: video.text }, 'YouTube comment')
-        : rememberRepost ? await topCommentInTime(pendingComment, delivery.context.signal) : null;
+      const videoComment = video ? formatTopComment({ name: video.author, text: video.text }, 'YouTube comment') : null;
+      const topComment = !video && rememberRepost ? await topCommentInTime(pendingComment, delivery.context.signal) : null;
       const withComment = (block: NonNullable<typeof inlineBlock>) => topComment ? blockWithTopComment(block, topComment) : block;
       // Discord draws previews below the message text, so a card carries its comment inside, and a native X or Bluesky
       // preview goes without one. A YouTube player cannot be moved into a card.
-      const commentCard = topComment && !video && articles.length === 1 && embeds?.length === 1 && expected.every(item => item.explicitEmbeds)
-        ? cardWithTopComment(embeds[0], topComment) : null;
+      const commentCard = topComment && articles.length === 1 && embeds?.length === 1 && expected.every(item => item.explicitEmbeds)
+        ? cardWithTopComment(embeds[0], topComment.text) : null;
       // Remove is offered only now, after any deletion of the original has finished.
       const finalControls = () => repostControls(controlSource, { sharer });
       // Linky's own cards become the block an X post gets, once they are confirmed and saved. It needs the message to
@@ -819,7 +877,7 @@ export function createLinkRepostHandler(
           return false;
         }) : false;
       if (rememberRepost && !redrawn) await replacement.edit({
-        ...(originalMedia || inlineBlock || inlinePost ? {} : video && topComment ? { content: contentWithTopComment(content, topComment) }
+        ...(originalMedia || inlineBlock || inlinePost ? {} : videoComment ? { content: contentWithTopComment(content, videoComment) }
           : commentCard ? { embeds: [commentCard] } : {}),
         components: originalMedia ? eromeMediaComponents(originalMedia, content,
           finalControls().map(row => row.toJSON()).concat(albumControl ? [albumControl] : []))

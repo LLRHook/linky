@@ -89,7 +89,7 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
     `Manage Messages in this channel: ${permissions ? permissions.has(PermissionFlagsBits.ManageMessages) ? 'present' : 'missing; Reply still posts, native preview stays' : 'unknown'}.`,
     `Platforms: ${effective.platforms.map(platform => PLATFORM_NAMES[platform]).join(', ') || 'none'}.`,
     isEromeAvailable(config, interaction.guildId)
-      ? `Erome channels: ${effective.eromeChannels === 'all' ? 'All enabled channels (chosen by a server admin).' : 'Age-restricted channels only.'}` : EROME_UNAVAILABLE,
+      ? 'Erome channels: Age-restricted channels only.' : EROME_UNAVAILABLE,
     channel?.isSendable() ? undefined : 'This channel cannot receive Linky messages. For a forum or media post, check inside its thread.',
     missing === undefined ? 'Channel permissions could not be checked. Check Linky’s role and channel overrides.' :
       missing.length ? `Missing channel permissions: ${missing.join(', ')}.` : 'Required permissions for a plain link are present.',
@@ -123,11 +123,10 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
         lines.push('Linky shows a shared Dimes, Primetime or Keys result, or a challenge link, as one card. The result is in the shared text, so the plain site link alone has none. Automatic fixing only; no request was made.');
       } else if (platform === 'erome') {
         if (permissions && !permissions.has(PermissionFlagsBits.AttachFiles)) lines.push('Missing Erome permission: Attach Files.');
-        if (canPreviewErome(channel, effective.eromeChannels)) {
-          lines.push(effective.eromeChannels === 'all' ? 'The server admin permits Erome in all enabled channels.'
-            : 'This channel meets the server’s age restriction for Erome.');
+        if (canPreviewErome(channel)) {
+          lines.push('This channel meets the age restriction for Erome.');
           lines.push('When enabled here, automatic Erome previews follow Replace or Reply mode and retain full-album access through Original post. Failed previews, manual fixes and retries keep the source. Video limits: 64 MiB input and 5 minutes; hosted originals fit 24 MiB. JPEG/PNG images fit 8 MiB. Eligible channel members can use hosted Load next item; anyone viewing a public preview can open Details for private delivery timings. Remove remains owner-only. No media was fetched by this check.');
-        } else lines.push('Erome previews require an age-restricted server channel or a thread in one under this server’s setting. An admin can change /settings erome_channels. No media was fetched.');
+        } else lines.push('Erome previews require an age-restricted server channel or a thread in one. No media was fetched.');
       } else if (platform === 'articles' && isMastodonHost(new URL(link).hostname)) {
         lines.push('Mastodon supports only mastodon.social and hachyderm.io under the Articles setting. A local public status with sensitive:false and no content warning can show author, text, first approved static image, counts and time. Unlisted, private, direct, sensitive, warned, boosted, remote, deleted or unverified statuses and non-status pages keep the source, without an article fallback. Audio and video are excluded. No post was fetched by this check.');
       } else if (platform === 'articles' && parseTruthSocialUrl(link)) {
@@ -135,7 +134,7 @@ export async function execute(interaction: ChatInputCommandInteraction, config: 
       } else if (platform === 'articles' && parseLeetifyUrl(link)) {
         lines.push(interaction.guildId && hasLeetifyKey(interaction.guildId)
           ? 'Leetify match links use a Linky card with the map, score, match type and each player’s kills, deaths, assists, ADR and Leetify Rating. A match Leetify has not finished processing keeps the original. The Articles setting controls these cards. No match was fetched by this check.'
-          : 'Leetify match cards need this server’s own free Leetify key. An admin can add one with /leetify. Until then the original link stays unchanged.');
+          : 'Leetify match cards need operator configuration. Check /leetify for status. Never send a key in Discord.');
       } else if (platform === 'articles' && isLinkedInPostUrl(link)) {
         lines.push('Public LinkedIn posts use a Linky card with the author, post text, first image, reactions, comments and post time. A video post uploads its MP4 (up to 15 MiB) so Discord plays it; without Attach Files, or when the video is larger or slow, the card shows the poster and a Play video link. lnkd.in share links resolve to the post first. The Articles setting controls these cards. No post was fetched by this check.');
       } else if (platform === 'articles') {

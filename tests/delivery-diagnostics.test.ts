@@ -293,24 +293,51 @@ test('intermediate stage updates coalesce without extra disk writes while finish
 test('a message finds its own attempts however late, unfinished ones included, and never another message', async t => {
   let now = 1_000_000;
   const path = await fixture(t), diagnostics = createDiagnostics({ path, wallNow: () => now });
-  const MESSAGE = '100000000000000005', find = (id = MESSAGE) => diagnostics.attemptsFor(id, request.requesterId, request.channelId, 1_000_000);
+  const MESSAGE = '100000000000000005', find = (id = MESSAGE) => diagnostics.attemptsFor(id, request.channelId);
   for (let index = 0; index < 6; index++) diagnostics.begin({ ...request, messageId: `10000000000000001${index}` }).finish('confirmed');
   assert.deepEqual(find(), [], 'an automatic attempt for another message is not a guess');
   diagnostics.begin({ ...request, messageId: MESSAGE }).finish('confirmed');
   now += 3_600_000;
   diagnostics.begin({ ...request, messageId: MESSAGE });
   assert.deepEqual(find().map(attempt => attempt.outcome), ['confirmed', 'unfinished']);
+  assert.deepEqual(diagnostics.attemptsFor(MESSAGE, '100000000000000003'), []);
+  for (const attempt of find()) assert(!('id' in attempt || 'startedAt' in attempt));
   assert(!/1000000000000000/.test(JSON.stringify(find())), 'no identity is copied');
 });
 
-test('a command answer finds that person\'s closest attempt in the channel within a minute', async t => {
-  let now = 0;
-  const diagnostics = createDiagnostics({ path: await fixture(t), wallNow: () => now }), sentAt = 1_000_000;
-  const run = (at: number, overrides: Partial<DeliveryRequest> = {}) => { now = sentAt + at; const trace = diagnostics.begin({ ...request, mode: 'manual', ...overrides }); trace.finish('unavailable'); return trace.id; };
-  const find = () => diagnostics.attemptsFor('100000000000000005', request.requesterId, request.channelId, sentAt).map(attempt => attempt.id);
-  run(-60_001); assert.deepEqual(find(), []);
-  const early = run(-60_000); assert.deepEqual(find(), [early]);
-  const nearest = run(-2_000);
-  run(0, { requesterId: '100000000000000009' }); run(0, { channelId: '100000000000000009' }); run(5_000);
-  assert.deepEqual(find(), [nearest]);
+test('report summaries match an exact in-memory command, never a nearby post or command', async t => {
+  const path = await fixture(t), diagnostics = createDiagnostics({ path, wallNow: () => 1_000_000 });
+  const id = '100000000000000005', command = { id: '100000000000000006', userId: request.requesterId };
+  const other = '100000000000000009';
+  const trace = diagnostics.begin({ ...request, mode: 'manual', interactionId: command.id });
+  trace.finish('unavailable');
+  diagnostics.begin({ ...request, mode: 'manual', interactionId: other }).finish('confirmed');
+  assert.deepEqual(diagnostics.attemptsFor(id, request.channelId), []);
+  assert.deepEqual(diagnostics.attemptsFor(id, other, command), []);
+  assert.deepEqual(diagnostics.attemptsFor(id, request.channelId, { ...command, userId: other }), []);
+  const summaries = diagnostics.attemptsFor(id, request.channelId, command);
+  assert.deepEqual(summaries.map(item => item.outcome), ['unavailable']);
+  assert(!('id' in summaries[0] || 'startedAt' in summaries[0]));
+  assert(!JSON.stringify(summaries).includes(trace.id));
+  await diagnostics.close();
+  assert(!(await readFile(path, 'utf8')).includes(command.id));
+  const restarted = createDiagnostics({ path, wallNow: () => 1_000_000 });
+  await restarted.ready;
+  assert.deepEqual(restarted.attemptsFor(id, request.channelId, command), []);
+});
+
+test('expired diagnostics never enter a new report or restart backfill', async t => {
+  let now = 1_000_000;
+  const path = await fixture(t), options = { path, wallNow: () => now, retentionMs: 100 };
+  const diagnostics = createDiagnostics(options), messageId = '100000000000000005';
+  diagnostics.begin({ ...request, messageId }).finish('confirmed');
+  await diagnostics.flush();
+  now += 100;
+  assert.deepEqual(diagnostics.attemptsFor(messageId, request.channelId), []);
+  const archived: unknown[] = [];
+  const restarted = createDiagnostics({ ...options, archive: { record(value) { archived.push(value); return true; } } });
+  await restarted.ready;
+  assert.deepEqual(archived, []);
+  await restarted.flush();
+  assert.deepEqual(JSON.parse(await readFile(path, 'utf8')).attempts, []);
 });

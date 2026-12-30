@@ -29,11 +29,11 @@ Automatic Replace/Reply, `/fix` and **Apps → Fix with Linky** use the existing
 
 ## Leetify matches
 
-The Articles setting also controls Leetify match cards. Each server adds its own free key with `/leetify`; see the [setup guide](leetify-setup.md). An operator's `LEETIFY_API_KEY` serves the servers in `LEETIFY_GUILD_IDS`, or every server when that is unset. Without a key, Linky makes no request and leaves the link alone.
+The Articles setting also controls Leetify match cards. An operator's `LEETIFY_API_KEY` serves the servers in `LEETIFY_GUILD_IDS`, or every server when that is unset. A key that a server saved earlier is used first and keeps working until it is removed with `/leetify`. Linky accepts no new keys through Discord; see the [guide](leetify-setup.md). Without a key, Linky makes no request and leaves the link alone.
 
 Linky accepts `https://leetify.com/public/match-details/ID` and `/app/match-details/ID` on any tab, and feed posts at `/home/feed/cs/ID/USER`. It ignores the feed post's user ID and sends only the match ID and the key to Leetify's public API. One card shows the map, score, match type and finish time, then a scoreboard for each team, winners first and players by Leetify Rating. Player names are shortened to 14 characters. The card links the public match page and carries Leetify's credit.
 
-A match that Leetify has not finished processing, an unknown match, or a response that lacks either team keeps the original. Profiles, highlights and other Leetify pages are not covered. Automatic Replace/Reply, `/fix` and **Apps → Fix with Linky** use the same confirmation rules as other cards, and `/diagnose` says whether the server still needs a key.
+A match that Leetify has not finished processing, an unknown match, or a response that lacks either team keeps the original. Profiles, highlights and other Leetify pages are not covered. Automatic Replace/Reply, `/fix` and **Apps → Fix with Linky** use the same confirmation rules as other cards, and `/diagnose` says whether a key covers the server.
 
 ## Truth Social posts
 

@@ -50,6 +50,13 @@ const predicates = {
   isModalSubmit: () => false, isButton: () => false, isStringSelectMenu: () => false, isChannelSelectMenu: () => false, isRoleSelectMenu: () => false,
 };
 
+test('startup records configured counts without exposing the operator allowlists', () => {
+  const { logs } = fixture({ channelIds: ['private-channel'], serverIds: ['private-server', 'another-server'] });
+  assert.doesNotMatch(JSON.stringify(logs), /private-channel|private-server|another-server/);
+  assert.match(JSON.stringify(logs), /"configuredChannels":1/);
+  assert.match(JSON.stringify(logs), /"configuredServers":2/);
+});
+
 async function dispatch(client: Client, input: Record<string, unknown>): Promise<void> {
   for (const listener of client.listeners(Events.InteractionCreate)) {
     await listener({ ...predicates, ...input } as unknown as Interaction);
@@ -334,6 +341,8 @@ test('/help describes the active link features privately and without mentions', 
   assert.match(replies[0].content!, /enabled in this channel/);
   assert.match(replies[0].content!, /X, Instagram, TikTok/);
   assert.match(replies[0].content!, /English with a small source-language label/);
+  for (const page of ['privacy', 'terms', 'support']) assert.ok(replies[0].content!.includes(`https://linkybot.dev/${page}`));
+  assert.match(replies[0].content!, /rule violations.*copyright.*correction or deletion.*@gmail\.com/);
 });
 
 test('/autofix dispatch saves a private per-server choice and restart cleanup retains only joined guilds', async () => {
@@ -486,7 +495,9 @@ test('registration installs the public slash commands and message context action
     put: async (route, options) => { calls.push([route, options]); return []; },
   });
   assert.deepEqual(calls, [Routes.oauth2CurrentApplication(), [Routes.applicationCommands('application-id'), { body: commandDefinitions }]]);
-  assert.deepEqual(commandDefinitions.map(command => command.name), ['help', 'setup', 'settings', 'diagnose', 'fix', 'prompt', 'autofix', 'leetify', 'report', 'Fix with Linky', 'Report to Linky']);
+  assert.deepEqual(commandDefinitions.map(command => command.name), ['help', 'setup', 'settings', 'diagnose', 'fix', 'prompt', 'autofix', 'personal', 'leetify', 'report', 'Fix with Linky', 'Report to Linky']);
+  const fix = commandDefinitions.find(command => command.name === 'fix');
+  assert(fix && 'options' in fix && fix.options?.some(option => option.name === 'replies' && !option.required));
   assert.equal(data.toJSON().name, 'help');
 });
 
@@ -669,9 +680,67 @@ test('/help distinguishes whole-server scope from unconfigured servers and DMs',
   const active = (await command(client, 'help', 'new-channel', 'whole-server'))[0];
   assert.match(active.content!, /enabled throughout this server/);
   assert.equal(active.flags, MessageFlags.Ephemeral);
-  for (const guildId of ['other-server', null]) {
-    assert.match((await command(client, 'help', 'new-channel', guildId))[0].content!, /disabled in this channel/);
-  }
+  assert.match((await command(client, 'help', 'new-channel', 'other-server'))[0].content!, /disabled in this channel/);
+  const dm = (await command(client, 'help', 'new-channel', null))[0];
+  assert.equal(dm.flags, MessageFlags.Ephemeral);
+  assert.match(dm.content!, /Top comment: On/);
+  assert.match(dm.content!, /\/personal/);
+  assert.doesNotMatch(dm.content!, /disabled in this channel|Manage Server/);
+});
+
+test('DM dispatch honors saved choices and one-shot overrides on both manual YouTube entry points', async t => {
+  const path = join(mkdtempSync(join(directory, 'manual-video-')), 'settings.json');
+  const videoId = 'abcdefghijk', url = 'https://www.youtube.com/watch?v=' + videoId;
+  const user = { id: '111111111111111111' }, bot = { id: '222222222222222222' };
+  const calls: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: string) => {
+    const endpoint = new URL(input).pathname;
+    calls.push(endpoint);
+    if (endpoint.endsWith('/videos')) return Response.json({ items: [{ id: videoId,
+      status: { privacyStatus: 'public', embeddable: true }, statistics: { viewCount: '24', commentCount: '5' } }] });
+    if (endpoint.endsWith('/commentThreads')) return Response.json({ items: [{ snippet: { videoId,
+      topLevelComment: { snippet: { authorDisplayName: 'Visitor', textDisplay: 'A synthetic comment' } } } }] });
+    throw new Error('Unexpected endpoint');
+  });
+  const { client, errors } = fixture({ settingsPath: path, rewritePlatforms: ['youtube'], youtubeApiKey: 'unused' });
+  Object.assign(client, { user: bot });
+  const base = { guildId: null, channelId: '333333333333333333', user, inGuild: () => false };
+  const personal = async (setting: string, enabled: boolean) => {
+    const messages: InteractionReplyOptions[] = [];
+    await dispatch(client, { ...base, isChatInputCommand: () => true, commandName: 'personal',
+      options: { getBoolean: (key: string) => setting === key ? enabled : null, getString: () => null },
+      deferReply: async (p: InteractionReplyOptions) => { assert.equal(p.flags, MessageFlags.Ephemeral); },
+      editReply: async (p: InteractionReplyOptions) => { messages.push(p); } });
+    assert.match(messages[0].content!, /preferences were (saved|reset)/);
+  };
+  const check = async (menu: boolean, show: boolean, once?: boolean) => {
+    const response = { id: '444444444444444444', channelId: base.channelId, author: bot,
+      embeds: [{ toJSON: () => ({ url, video: { url: 'https://www.youtube.com/embed/' + videoId } }) }] };
+    const posts: InteractionReplyOptions[] = [], details: InteractionReplyOptions[] = [];
+    await dispatch(client, { ...base, isChatInputCommand: () => !menu, isMessageContextMenuCommand: () => menu,
+      commandName: menu ? 'Fix with Linky' : 'fix', options: { getString: () => url, getBoolean: (key: string) => key === 'replies' ? once : null },
+      targetMessage: { content: url, channel: null, fetch: async () => assert.fail('No channel access in account-only DMs') },
+      deferReply: async () => {}, fetchReply: async () => response,
+      editReply: async (p: InteractionReplyOptions) => { posts.push(p); return response; },
+      followUp: async (p: InteractionReplyOptions) => { details.push(p); return { id: '555555555555555555' }; } });
+    assert.deepEqual(errors, []);
+    assert.equal(posts.at(-1)?.content, url);
+    assert.doesNotMatch(JSON.stringify(posts), /synthetic comment|YouTube stats/);
+    assert.match(JSON.stringify(posts.at(-1)?.components), show ? /linky:dm-video:full/ : /linky:dm-video:counts/);
+    assert.equal(details.length, 1);
+    assert.equal(details[0].flags, MessageFlags.Ephemeral);
+    assert.match(JSON.stringify(details), /Views/);
+    assert.equal(JSON.stringify(details).includes('A synthetic comment'), show);
+  };
+  await check(false, true);
+  await check(false, false, false);
+  await personal('replies', false);
+  await check(true, false);
+  await check(false, true, true);
+  await check(false, false);
+  await personal('reset', true);
+  await check(true, true);
+  assert.deepEqual(calls, ['/youtube/v3/videos', '/youtube/v3/commentThreads']);
 });
 
 test('/help respects selected channel restrictions instead of reporting an excluded channel active', async () => {
@@ -1391,7 +1460,7 @@ test('/report asks what is wrong, opens a form and saves it beside the settings'
   const home = mkdtempSync(join(directory, 'report-'));
   const { client, errors } = fixture({ settingsPath: join(home, 'servers.json') });
   let customId = '', answer = '';
-  await dispatch(client, { isChatInputCommand: () => true, commandName: 'report', id: '1', guildId: null, channelId: '2',
+  await dispatch(client, { isChatInputCommand: () => true, commandName: 'report', id: '1', guildId: null, channelId: '2', user: { id: '3' },
     reply: async ({ components }: { components: { toJSON(): { components: { custom_id: string }[] } }[] }) => { customId = components[0].toJSON().components[0].custom_id; } });
   await dispatch(client, { isButton: () => true, customId, user: { id: '3' },
     showModal: async (modal: { toJSON(): { custom_id: string } }) => { customId = modal.toJSON().custom_id; } });

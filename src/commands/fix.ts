@@ -10,6 +10,9 @@ import type { Config } from '../config';
 import { mapLinks, visibleLink } from '../services/LinkTokens';
 import { getProviderCandidates, parseSocialUrl } from '../services/SocialProviders';
 import { parseYouTubeUrl } from '../services/YouTube';
+import type { LinkRepostOptions } from '../services/SocialLinkService';
+import { directVideoButton, enrichManualYouTube } from './fixYouTube';
+import { findQbDimesShare, qbDimesBlock, type QbDimesDayLookup } from '../services/QbDimes';
 import { parseArticleUrl, type ArticleLookup } from '../services/ArticlePreview';
 import { parseLeetifyUrl } from '../services/Leetify';
 import { ARTICLE_MIXED_GUIDANCE, findAuthoredLinks, articleAttachments, articleEmbeds, fitArticleFiles, hasMixedArticleLinks,
@@ -37,8 +40,9 @@ import { cardBlocks, publishPostBlock } from '../services/PostBlock';
 import { redditBlock, type RedditTitleLookup } from '../services/RedditPost';
 import type { BlueskyLookup } from '../services/BlueskyPost';
 import { blueskyPanelComponents, blueskyPostPanel } from '../services/BlueskyPanel';
+import { prepareBlueskyDelivery, withheldBlueskyNotice, type BlueskyDeliverySnapshot } from '../services/BlueskyRestriction';
 import { translateRepost, tweetPostPanel } from '../services/TweetPresentation';
-import { tweetPanelComponents, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed } from '../services/TweetPanel';
+import { tweetPanelComponents, tweetPanelFallback, tweetPanelPosterFallback, panelMediaReady, panelMediaFailed, panelMediaServed } from '../services/TweetPanel';
 import { watchMessageMedia } from '../services/MediaWatch';
 import type { TweetLookup, TweetTranslation } from '../services/TweetTranslation';
 import { prepareTweetDelivery, sensitiveTweetNotice, withTweetSensitivity, type TweetSources } from '../services/TweetSensitivity';
@@ -53,7 +57,9 @@ export const data = new SlashCommandBuilder().setName('fix').setDescription('Mak
   .setIntegrationTypes(...installs).setContexts(...contexts)
   .addStringOption(option => option.setName('link').setDescription('A public article, supported social post, video or clip URL.').setRequired(true).setMaxLength(1500))
   .addBooleanOption(option => option.setName('media_only')
-    .setDescription('Return only static images as private files (public Bluesky image posts)'));
+    .setDescription('Return only static images as private files (public Bluesky image posts)'))
+  .addBooleanOption(option => option.setName('replies')
+    .setDescription('Show a top comment for this preview. Defaults on in DMs. Server settings still apply.'));
 export const contextData = new ContextMenuCommandBuilder().setName('Fix with Linky').setType(ApplicationCommandType.Message)
   .setIntegrationTypes(...installs).setContexts(...contexts);
 
@@ -94,9 +100,11 @@ export function manualLinks(content: string, config: Pick<Config, 'rewritePlatfo
 
 export async function execute(interaction: ChatInputCommandInteraction | MessageContextMenuCommandInteraction,
   config: Config, { verifyPreview = waitForPreviews, observePreview, prepareErome, verifyErome = verifyEromeAttachment,
-    prepareEromeMedia, bindEromeMedia, releaseEromeMedia, cancelMediaReservation, serverPreferences,
+    prepareEromeMedia, bindEromeMedia, releaseEromeMedia, cancelMediaReservation, serverPreferences, directPreferences, lookupQbDimesDay,
     diagnostics, armPreview, providerHealth, albums, normalizeMobileLinks, translateTweet, lookupTweet, lookupTweetStatus, lookupBluesky, lookupRedditTitle, lookupInstagram, lookupYouTubeCommunity,
-    lookupArticle, probeMedia, preparePrivateMedia, signal, lookupXReply, lookupBlueskyReply }: TweetSources & TopCommentSources & {
+    lookupArticle, probeMedia, preparePrivateMedia, signal, lookupXReply, lookupBlueskyReply,
+    lookupYouTube, publishYouTube, youtubeInScope }: TweetSources & TopCommentSources & Pick<LinkRepostOptions, 'lookupYouTube' | 'publishYouTube'> & {
+    youtubeInScope?: (guildId: string, channelId: string, parentId?: string) => boolean;
     verifyPreview?: typeof waitForPreviews;
     observePreview?: (expected: readonly ExpectedPreview[], result: PreviewResult) => void;
     prepareErome?: EromePreparer;
@@ -106,6 +114,8 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     cancelMediaReservation?: (reservation: string) => Promise<void>;
     verifyErome?: typeof verifyEromeAttachment;
     serverPreferences?: (guildId: string) => ServerPreferences;
+    directPreferences?: (userId: string) => ServerPreferences;
+    lookupQbDimesDay?: QbDimesDayLookup;
     diagnostics?: DeliveryDiagnostics;
     armPreview?: PreviewWatcher['arm'];
     providerHealth?: ProviderHealth;
@@ -126,10 +136,11 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
   let content = interaction.isChatInputCommand() ? interaction.options.getString('link', true) : interaction.targetMessage.content;
   const sourceContent = content;
   const sourceEditedAt = interaction.isChatInputCommand() ? undefined : interaction.targetMessage.editedTimestamp;
-  const preferences = interaction.guildId ? serverPreferences?.(interaction.guildId) ?? {} : {};
+  const readPreferences = () => interaction.guildId ? serverPreferences?.(interaction.guildId) ?? {}
+    : directPreferences?.(interaction.user.id) ?? {};
+  const preferences = readPreferences();
   const preferenceVersion = JSON.stringify(preferences);
-  const preferencesCurrent = () => !interaction.guildId ||
-    JSON.stringify(serverPreferences?.(interaction.guildId) ?? {}) === preferenceVersion;
+  const preferencesCurrent = () => JSON.stringify(readPreferences()) === preferenceVersion;
   const activeConfig = { ...config,
     rewritePlatforms: config.rewritePlatforms.filter(platform => preferences.platforms?.[platform] !== false) };
   if (interaction.isChatInputCommand() && interaction.options.getBoolean?.('media_only') === true) {
@@ -137,7 +148,12 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
       preferencesCurrent, signal });
     return;
   }
-  const sendPermission = interaction.channel?.isThread() ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages;
+  const requestedReplies = interaction.isChatInputCommand() ? interaction.options.getBoolean?.('replies') : undefined;
+  const replies = interaction.guildId ? preferences.replies === true && requestedReplies !== false
+    : requestedReplies ?? preferences.replies ?? true;
+  // Account installs can have no cached channel. Don't guess that a thread is a regular channel.
+  const sendPermission = !interaction.channel ? PermissionFlagsBits.SendMessages | PermissionFlagsBits.SendMessagesInThreads
+    : interaction.channel.isThread() ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages;
   const privateResponse = interaction.inGuild() && !interaction.memberPermissions?.has(sendPermission);
   let deferred = false;
   const defer = async () => {
@@ -150,10 +166,39 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     if (deferred) await interaction.editReply({ content, allowedMentions: { parse: [] } });
     else await interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
   };
+  // A user install can resolve a selected message without granting channel access.
+  // Decide once. A failed recheck after reading an accessible source must still stop publication.
+  const historyAccess = interaction.appPermissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory]);
+  const recheckSource = !interaction.isChatInputCommand() && interaction.guildId && historyAccess && interaction.targetMessage.channel;
+  const originalCurrent = async () => {
+    if (signal?.aborted || !preferencesCurrent()) return false;
+    if (interaction.isChatInputCommand()) return true;
+    try {
+      const source = interaction.targetMessage;
+      const current = recheckSource ? await source.fetch(true) : source;
+      return !signal?.aborted && preferencesCurrent() && current.content === sourceContent && current.editedTimestamp === sourceEditedAt;
+    } catch { return false; }
+  };
+  const score = activeConfig.rewritePlatforms.includes('qbdimes') ? findQbDimesShare(content) : undefined;
+  if (score) {
+    await defer();
+    // Only render the score, never copy the surrounding words of a selected message.
+    const block = await qbDimesBlock(score, '', lookupQbDimesDay);
+    if (!block || !await originalCurrent()) {
+      await reject('The score or preview settings changed. Try the current score again.');
+      return;
+    }
+    const controls = manualButtons([]).rows().map(row => row.toJSON());
+    await interaction.editReply({ flags: MessageFlags.IsComponentsV2, components: [...block, ...controls], allowedMentions: { parse: [] } });
+    if (!await originalCurrent()) await interaction.editReply({ components: [
+      { type: ComponentType.TextDisplay, content: 'The score or preview settings changed. Try the current score again.' }, ...controls],
+      allowedMentions: { parse: [] } });
+    return;
+  }
   const mixedArticles = hasMixedArticleLinks(content, activeConfig.rewritePlatforms);
   if (mixedArticles || hasMixedYouTubeCommunityLinks(content, activeConfig.rewritePlatforms.filter(platform =>
     platform !== 'erome' || isEromeAvailable(config, interaction.guildId)))) {
-    const attempt = createDeliveryAttempt({ requesterId: interaction.user.id, channelId: interaction.channelId,
+    const attempt = createDeliveryAttempt({ requesterId: interaction.user.id, channelId: interaction.channelId, interactionId: interaction.id,
       guildId: interaction.guildId ?? undefined, mode: 'manual', platform: deliveryPlatform(content) }, diagnostics, undefined, signal);
     try {
       attempt.context.trace?.setPath('explicit');
@@ -218,7 +263,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     return;
   }
   if (links.some(link => parseEromeUrl(link.source)) && !eromeAllowed()) {
-    await reject('Erome requires a server channel allowed by its settings. Use an age-restricted channel, or ask a server admin to set /settings erome_channels:all.');
+    await reject('Erome requires an age-restricted server channel or a thread in one.');
     return;
   }
   if (!links.length) {
@@ -240,8 +285,17 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     return;
   }
   await defer();
+  // Every final Bluesky link, alone or beside others, is checked before any media preparation or fixer card.
+  const checkBluesky = () => prepareBlueskyDelivery(links.map(link => link.source).join('\n'), lookupBluesky);
+  const withheldBluesky = (check: BlueskyDeliverySnapshot): InteractionEditReplyOptions => ({ content: withheldBlueskyNotice(check),
+    embeds: [], components: [], attachments: [], flags: MessageFlags.SuppressEmbeds, allowedMentions: { parse: [], repliedUser: false } });
+  const blueskyDelivery = await checkBluesky();
+  if (blueskyDelivery.blocked) {
+    await interaction.editReply(withheldBluesky(blueskyDelivery));
+    return;
+  }
   const progress = createDeliveryProgress(text => interaction.editReply({ content: text, allowedMentions: { parse: [] } }), { delayMs: 500 });
-  const attempt = createDeliveryAttempt({ requesterId: interaction.user.id, channelId: interaction.channelId,
+  const attempt = createDeliveryAttempt({ requesterId: interaction.user.id, channelId: interaction.channelId, interactionId: interaction.id,
     guildId: interaction.guildId ?? undefined, mode: 'manual', platform: deliveryPlatform(links.map(link => link.source).join('\n')) },
     diagnostics, progress.update, signal);
   const context = attempt.context;
@@ -271,15 +325,19 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
         embeds: [], attachments: [], flags: MessageFlags.SuppressEmbeds, components: buttonRows(), allowedMentions: { parse: [] } });
       return true;
     };
-    const sourceCurrent = async () => {
-      if (context.signal?.aborted || !preferencesCurrent()) return false;
-      if (interaction.isChatInputCommand()) return true;
-      try {
-        const source = interaction.targetMessage;
-        const current = typeof source.fetch === 'function' ? await source.fetch(true) : source;
-        return !context.signal?.aborted && preferencesCurrent() && current.content === sourceContent && current.editedTimestamp === sourceEditedAt;
-      } catch { return false; }
+    // Labels, or the means to read them, can change during any other work: checked again right before each publication.
+    const stopWithheldBluesky = async (block = false) => {
+      const check = await checkBluesky();
+      if (!check.blocked) return false;
+      if (check.blocked === 'restricted') attempt.discard();
+      else attempt.finish('unavailable');
+      // A published block accepts later text only as a component.
+      await respond(block ? { flags: MessageFlags.IsComponentsV2, content: null, embeds: [], attachments: [],
+        components: [{ type: ComponentType.TextDisplay, content: withheldBlueskyNotice(check) }],
+        allowedMentions: { parse: [], repliedUser: false } } : withheldBluesky(check));
+      return true;
     };
+    const sourceCurrent = async () => !context.signal?.aborted && await originalCurrent() && !context.signal?.aborted;
     const community = communityLinks.length
       ? await prepareYouTubeCommunityPosts(communityLinks, lookupYouTubeCommunity, context.signal) : [];
     if (await stopChangedPreferences()) return;
@@ -301,13 +359,17 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     if (articles === null || articles.length && !await sourceCurrent()) {
       await progress.stop();
       attempt.finish(context.signal?.aborted ? 'cancelled' : 'unavailable');
-      await interaction.editReply({ content: findPixivLinks(content).length ? 'Pixiv preview unavailable: restricted or unverified rating/visibility, deleted, unsupported ugoira, invalid gallery or failed request. Use /diagnose for recent observations. The original is unchanged.' : articleLinks.some(link => parseLeetifyUrl(link)) ? 'The Leetify match could not be shown. The server may need its own free Leetify key: an admin can add one with /leetify. A match Leetify has not finished processing also stays unavailable. The original is unchanged.' : 'The page preview could not be verified, or its source changed. The original is unchanged. Usable public metadata, a public PDF or a supported publisher link card is required.',
+      await interaction.editReply({ content: findPixivLinks(content).length ? 'Pixiv preview unavailable: restricted or unverified rating/visibility, deleted, unsupported ugoira, invalid gallery or failed request. Use /diagnose for recent observations. The original is unchanged.' : articleLinks.some(link => parseLeetifyUrl(link)) ? 'The Leetify match could not be shown. A server manager can check access with /leetify. Never send a key in Discord. A match Leetify has not finished processing also stays unavailable. The original is unchanged.' : 'The page preview could not be verified, or its source changed. The original is unchanged. Usable public metadata, a public PDF or a supported publisher link card is required.',
         embeds: [], components: buttonRows(), allowedMentions: { parse: [] } });
       return;
     }
     const explicitPosts = [...community, ...articles];
-    const previewName = articles.length ? 'article' : community.length ? 'community' : 'translated';
-    const checkSource = explicitPosts.length > 0 || Boolean(tweetTranslator);
+    const video = links.length === 1 && activeConfig.rewritePlatforms.includes('youtube') ? parseYouTubeUrl(links[0].source) : null;
+    if (video && !interaction.guildId && lookupYouTube && preferences.youtubeDisplay !== 'preview') {
+      buttons.splice(1, 0, directVideoButton(replies && preferences.youtubeDisplay !== 'counts'));
+    }
+    const previewName = articles.length ? 'article' : community.length ? 'community' : video ? 'video' : 'translated';
+    const checkSource = explicitPosts.length > 0 || Boolean(tweetTranslator) || Boolean(video);
     if (explicitPosts.length) context.trace?.setPath('explicit');
     const stopChangedSource = async () => {
       if (!checkSource || await sourceCurrent()) return false;
@@ -365,8 +427,8 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     let loneBluesky: BlueskyPost | undefined;
     const tweetPanel = tweetDelivery.lookupTweet && links.length === 1 && parseSocialUrl(links[0].source)?.platform === 'x'
       ? await tweetPostPanel(links[0].source, activeConfig.rewritePlatforms, async (id) => { const tweet = await tweetDelivery.lookupTweet!(id); loneTweet = tweet ?? undefined; return tweet; }, Boolean(tweetTranslator)) : undefined;
-    const blueskyPanel = !tweetPanel && lookupBluesky && links.length === 1 && parseSocialUrl(links[0].source)?.platform === 'bluesky'
-      ? await blueskyPostPanel(links[0].source, activeConfig.rewritePlatforms, async id => { const post = await lookupBluesky(id); loneBluesky = post ?? undefined; return post; }) : undefined;
+    const blueskyPanel = !tweetPanel && links.length === 1 && parseSocialUrl(links[0].source)?.platform === 'bluesky'
+      ? await blueskyPostPanel(links[0].source, activeConfig.rewritePlatforms, async id => { const post = await blueskyDelivery.lookupBluesky(id); loneBluesky = post ?? undefined; return post; }) : undefined;
     const presentation = await addInstagramMedia(original, tweetPresentation ?? { content: rendered }, lookupInstagram, 1800);
     if (context.signal?.aborted || !preferencesCurrent()) {
       attempt.finish(context.signal?.aborted ? 'timeout' : 'disabled');
@@ -403,9 +465,10 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
         : hlsPosterFallback ? hlsPosterFallback.components
           : blueskyPanel ? blueskyPanelComponents(blueskyPanel, '') : instagramPanelComponents(instagramPanel!, '') : null;
     // Fetched while the preview is published and checked; the final edit adds it.
-    const pendingComment = preferences.replies === true ? findTopComment({ tweet: loneTweet, bluesky: loneBluesky,
+    const pendingComment = replies ? findTopComment({ tweet: loneTweet, bluesky: loneBluesky,
       linkedIn: links.length === 1 && articles.length === 1 ? articles[0].topComment : null }, { lookupXReply, lookupBlueskyReply }) : undefined;
     let blockUnconfirmed = false;
+    if (await stopWithheldBluesky()) return;
     if (postBlock) {
       context.trace?.setPath('explicit');
       const watcher = watchMessageMedia(interaction.client, interaction.channelId,
@@ -422,7 +485,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
           videoMetadata: panelMedia.length > 0 && !(hlsPosterFallback && !tweetPanel) }) === 'unconfirmed';
       } finally { watcher.close(); }
       if (blockUnconfirmed && tweetPanel) {
-        const posterFallback = tweetPanelPosterFallback(tweetPanel.tweet, '');
+        const posterFallback = tweetPanelFallback(tweetPanel.tweet, '');
         if (posterFallback) {
           const posterWatcher = watchMessageMedia(interaction.client, interaction.channelId,
             value => panelMediaReady(value, posterFallback.media), { timeoutMs: 10_000,
@@ -437,6 +500,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
         }
       }
       if (!blockUnconfirmed) return;
+      if (await stopWithheldBluesky(true)) return;
       context.trace?.setPath('native');
     }
     const inlineVideo = !erome && !presentation.embeds?.length && !community.length && !presentation.translationFiles?.length
@@ -496,6 +560,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
       const recovered = nextProviderContent(rendered, preview.missing, attempted,
         providerHealth ? (candidates, item) => providerHealth.order(candidates, item) : undefined);
       if (recovered === rendered) break;
+      if (await stopWithheldBluesky() || await stopChangedPreferences()) return;
       rendered = recovered;
       expected = expectations();
       previewWatch?.close();
@@ -533,7 +598,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
     // Linky's own cards become the block an X post gets, when the reply holds nothing else.
     const cardPost = preview.ok && embeds.length && !presentation.embeds?.length && files.length === articleUploads.length &&
       expected.every(item => item.explicitEmbeds) ? cardBlocks(embeds, '') : null;
-    const commentCard = topComment ? cardWithTopComment(embeds[0], topComment) : null;
+    const commentCard = topComment ? cardWithTopComment(embeds[0], topComment.text) : null;
     const redditPost = preview.ok && links.length === 1 && expected.length === 1 && expected[0].platform === 'reddit' && !files.length && !embeds.length
       ? await redditBlock(reply(message), expected[0].source, '', lookupRedditTitle,
         activeConfig.rewritePlatforms.includes('articles') ? lookupArticle : undefined) : null;
@@ -554,6 +619,19 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
       await respond({ components: buttonRows(), embeds: [commentCard], allowedMentions: { parse: [] } });
       if (await stopChangedPreferences()) return;
       if (await stopChangedSource()) return;
+    }
+    if (video && preview.ok && lookupYouTube && !privateResponse) {
+      const direct = !interaction.guildId;
+      // A user install can reply where the bot cannot fetch and clean up the original a day later.
+      const canEnrich = () => !interaction.guildId || Boolean(
+        historyAccess &&
+        youtubeInScope?.(interaction.guildId, interaction.channelId,
+          interaction.channel?.isThread() ? interaction.channel.parentId ?? undefined : undefined));
+      if (canEnrich()) {
+        await enrichManualYouTube({ interaction, message, video, content: rendered, direct, replies, lookupYouTube, publishYouTube,
+          display: preferences.youtubeDisplay, signal: context.signal, current: async () => await sourceCurrent() && canEnrich() });
+        if (await stopChangedPreferences() || await stopChangedSource()) return;
+      }
     }
     attempt.finish(context.signal?.aborted ? 'timeout' : preview.ok ? articles.some(post => post.partial) ? 'partial' : 'confirmed' : 'metadata-unconfirmed');
   } catch (error) {

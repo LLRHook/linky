@@ -97,7 +97,7 @@ The system shall choose the most liked usable direct X reply, newest on a tie.
 - Delivery evidence: src/services/XReplies.ts; README.md / Top comment
 - UI: Discord — X replies thread
 - Acceptance:
-  - Given one conversation page, when parsed, then the anchor ID must match, and replies that are malformed, not direct, sensitive, without likes, by the poster or empty after their leading handles are skipped; given none left, then no comment is shown.
+  - Given one conversation page, when parsed, then the anchor ID must match, and replies that are malformed, not direct, sensitive, without likes, by the poster, or without both text after their leading handles and photos or GIFs on X's media hosts are skipped; given none left, then no comment is shown.
 - Traces: API-037, CMP-077
 
 - Tickets: FEAT-1795541460
@@ -225,7 +225,7 @@ The system shall make provider names and comment text inert before showing them.
 - Delivery evidence: src/services/ReplyText.ts; src/services/TopComment.ts
 - UI: Discord — copied comment pages
 - Acceptance:
-  - Given provider prose, when shown, then Markdown and mentions are escaped, addresses become [link], the text is at most 200 serialized characters and the name at most 60 on two lines; a comment that is empty or only addresses is not shown.
+  - Given provider prose, when shown, then Markdown and mentions are escaped, addresses become [link], the text is at most 200 serialized characters and the name at most 60 on two lines; a comment that is empty or only addresses is not shown, unless it is an X reply with photos or a GIF, which shows its writer's line alone.
 - Traces: CMP-057, CMP-109
 
 #### RPL-FR-015 — Reply media presentation
@@ -336,7 +336,7 @@ The system shall prove the listed surviving reply-thread guard mutations with na
 - Tickets: FEAT-1795575314
 
 #### RPL-FR-024 — Top comment display
-The system shall show one top comment inside its own confirmed post when the setting is on.
+The system shall show one available top comment for a confirmed eligible preview when enabled. YouTube details in DMs are private.
 
 - Priority: Should
 - Rationale: Top comment display supports one bounded, reviewable top comment.
@@ -347,11 +347,12 @@ The system shall show one top comment inside its own confirmed post when the set
 - Delivery evidence: src/services/TopComment.ts; src/services/SocialLinkService.ts; src/commands/fix.ts; src/commands/fixMedia.ts; README.md / Top comment
 - UI: Discord — line under the post
 - Acceptance:
-  - Given replies enabled, when a message or manual request holds a single X, Bluesky, LinkedIn or YouTube post with a usable comment, then the edit that adds controls also adds its writer, like count and text to that post, after the post's own content (above the native player for YouTube only), needing no thread or further permission; several links, an X or Bluesky post kept as a native card, a full message, a full card or a full block get none.
+  - With replies enabled for a single X, Bluesky or LinkedIn post, include an available eligible reply after the content, with up to four X reply photos or GIFs. Multiple posts, native X or Bluesky fallbacks and full cards or blocks omit it.
+  - For one server YouTube video, show an available comment above the native player only with tracked cleanup and the configured display. In DMs show a private video snapshot under the caller’s display preferences.
 - Traces: ENT-001, API-037, API-040, API-041, API-048, CMP-109, CMP-068
 
 #### RPL-FR-025 — Off means no lookup
-The system shall send no reply lookup and leave posts unchanged while the setting is off or unset.
+The system shall skip X and Bluesky reply lookups when replies are off. Absent preferences mean off in servers and on in DMs.
 
 - Priority: Should
 - Rationale: Off means no lookup supports one bounded, reviewable top comment.
@@ -362,7 +363,7 @@ The system shall send no reply lookup and leave posts unchanged while the settin
 - Delivery evidence: src/services/SocialLinkService.ts; src/commands/fix.ts
 - UI: none (background)
 - Acceptance:
-  - Given replies false or unset, when a post is delivered, then no X conversation or Bluesky reply request is sent and the published payloads equal those without the feature.
+  - Given replies disabled for the request or unset in a server, when a post is delivered, then no X conversation or Bluesky reply request is sent and the published payloads equal those without the feature.
 - Traces: ENT-001, API-037, API-040, CMP-109, CMP-068
 
 #### RPL-FR-026 — Optional enrichment

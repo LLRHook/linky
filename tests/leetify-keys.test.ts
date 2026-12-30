@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, test } from 'node:test';
-import { PermissionsBitField, type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction } from 'discord.js';
+import { MessageFlags, PermissionsBitField, type ButtonInteraction, type ChatInputCommandInteraction, type ModalSubmitInteraction } from 'discord.js';
 import { execute, handleLeetify } from '../src/commands/leetify';
 import { createArticleLookup } from '../src/services/ArticlePreview';
-import { checkLeetifyKey, LeetifyKeys } from '../src/services/LeetifyKeys';
+import { LeetifyKeys } from '../src/services/LeetifyKeys';
 import { commandInteraction, createForbidden, TEST_GUILD_ID, type InteractionEvent } from './support/discord';
 
 const directory = mkdtempSync(join(tmpdir(), 'linky-leetify-'));
@@ -17,90 +17,86 @@ let file = 0;
 const path = () => join(directory, `${file++}.json`);
 const KEY = 'synthetic-server-key-1', OTHER = 'synthetic-server-key-2', OTHER_GUILD = '987654321098765433';
 
-function press(events: InteractionEvent[], customId: string, value?: string, permissions = PermissionsBitField.Flags.ManageGuild) {
-  return commandInteraction(events, { customId, memberPermissions: new PermissionsBitField(permissions),
-    isButton: () => value === undefined, isModalSubmit: () => value !== undefined, fields: { getTextInputValue: () => value },
-    showModal: async (payload: { toJSON(): unknown }) => { events.push({ name: 'modal', payload: payload.toJSON() }); } }) as unknown as ButtonInteraction & ModalSubmitInteraction;
+/** Key entry has ended, so a stored key can only come from a file an earlier version wrote. */
+function stored(values: Record<string, unknown>) {
+  const saved = path();
+  writeFileSync(saved, JSON.stringify(values));
+  return saved;
 }
 
-test('keys persist per server, and a bad file, key or server ID is refused without naming the key', async () => {
-  const saved = path(), keys = new LeetifyKeys(saved);
-  await keys.set(TEST_GUILD_ID, KEY);
-  await keys.set(OTHER_GUILD, OTHER);
-  assert.equal(new LeetifyKeys(saved).get(TEST_GUILD_ID), KEY);
-  await assert.rejects(keys.set(TEST_GUILD_ID, 'bad key\n'), error => !String(error).includes('bad key'));
-  await assert.rejects(keys.set('guild', KEY));
+function press(events: InteractionEvent[], customId: string, permissions = PermissionsBitField.Flags.ManageGuild, extra: object = {}) {
+  return commandInteraction(events, { customId, memberPermissions: new PermissionsBitField(permissions), ...extra }) as unknown as ButtonInteraction & ModalSubmitInteraction;
+}
+
+test('saved keys still load and are removed per server, and a bad file is refused without naming the key', async () => {
+  const saved = stored({ [TEST_GUILD_ID]: KEY, [OTHER_GUILD]: OTHER }), keys = new LeetifyKeys(saved);
+  assert.equal(keys.get(TEST_GUILD_ID), KEY);
   await keys.retainGuilds([OTHER_GUILD]);
   assert.deepEqual(JSON.parse(readFileSync(saved, 'utf8')), { [OTHER_GUILD]: OTHER });
   await keys.remove(OTHER_GUILD);
   assert.equal(new LeetifyKeys(saved).get(OTHER_GUILD), undefined);
+  assert.equal(new LeetifyKeys(path()).get(TEST_GUILD_ID), undefined, 'no file means no keys');
   assert.throws(() => new LeetifyKeys(directory), /Could not load/);
-});
-
-test('a failed save keeps the previous key', async () => {
-  let fail = false;
-  const keys = new LeetifyKeys(path(), async () => { if (fail) throw new Error('disk full'); });
-  await keys.set(TEST_GUILD_ID, KEY);
-  fail = true;
-  await assert.rejects(keys.set(TEST_GUILD_ID, OTHER));
-  assert.equal(keys.get(TEST_GUILD_ID), KEY);
-});
-
-test('Leetify decides whether a key works; an outage is not a refusal', async () => {
-  for (const [status, expected] of [[200, true], [401, false], [403, false], [429, null], [500, null]] as const) {
-    let sent: RequestInit | undefined;
-    assert.equal(await checkLeetifyKey(KEY, async (url, init) => {
-      assert.equal(url, 'https://api-public.cs-prod.leetify.com/api-key/validate');
-      sent = init;
-      return new Response('ok', { status });
-    }), expected);
-    assert.equal((sent!.headers as Record<string, string>).Authorization, `Bearer ${KEY}`);
-    assert.equal(sent!.redirect, 'error');
+  for (const bad of [{ [TEST_GUILD_ID]: 'bad key\n' }, { guild: KEY }]) {
+    assert.throws(() => new LeetifyKeys(stored(bad)), error => /Invalid Leetify key file/.test(String(error)) && !/bad key|synthetic/.test(String(error)));
   }
-  assert.equal(await checkLeetifyKey(KEY, async () => { throw new Error('offline'); }), null);
 });
 
-test('/leetify links the free key page and guide, and says whose key is used', async () => {
-  const keys = new LeetifyKeys(path());
-  const show = async (operator: boolean) => {
+test('/leetify says whose key is used, never asks for one, and offers Remove key only for a saved key', async () => {
+  const show = async (keys: LeetifyKeys, operator: boolean) => {
     const events: InteractionEvent[] = [];
     await execute(commandInteraction(events, { memberPermissions: new PermissionsBitField(PermissionsBitField.Flags.ManageGuild) }) as unknown as ChatInputCommandInteraction, keys, () => operator);
-    return { content: events[0].payload.content as string, shown: JSON.stringify(events[0].payload) };
+    const shown = JSON.stringify(events[0].payload);
+    assert.match(shown, /docs\/leetify-setup\.md/);
+    assert.match(shown, /does not accept API keys through Discord/);
+    assert.doesNotMatch(shown, /leetify\.com\/app\/developer|linky:leetify:(?:add|form)|(?:Add|Replace) key|synthetic/);
+    return { content: events[0].payload.content as string, removable: shown.includes('linky:leetify:remove') };
   };
-  const off = await show(false);
+  const none = new LeetifyKeys(path());
+  const off = await show(none, false), operator = await show(none, true);
   assert.match(off.content, /are off/);
-  assert.match(off.shown, /leetify\.com\/app\/developer/);
-  assert.match(off.shown, /docs\/leetify-setup\.md/);
-  assert.match((await show(true)).content, /bot operator's key/);
-  await keys.set(TEST_GUILD_ID, KEY);
-  const own = await show(false);
+  assert.match(operator.content, /bot operator's key/);
+  const own = await show(new LeetifyKeys(stored({ [TEST_GUILD_ID]: KEY })), true);
   assert.match(own.content, /this server's key/);
-  assert(!own.shown.includes(KEY));
+  assert.deepEqual([off, operator, own].map(value => value.removable), [false, false, true]);
 });
 
-test('the form saves only a key Leetify accepts, Remove deletes it, and members without Manage Server change nothing', async () => {
-  const keys = new LeetifyKeys(path()), events: InteractionEvent[] = [];
-  const run = (customId: string, value?: string, check: (key: string) => Promise<boolean | null> = async () => true) =>
-    handleLeetify(press(events, customId, value), keys, () => false, check);
-  assert.equal(await run('linky:other'), false);
-  await run('linky:leetify:add');
-  assert.equal(events.at(-1)!.name, 'modal');
-  await run('linky:leetify:form', KEY, async () => false);
-  assert.match(events.at(-1)!.payload.content, /did not accept/);
-  await run('linky:leetify:form', KEY, async () => null);
-  assert.match(events.at(-1)!.payload.content, /could not be reached/);
-  await run('linky:leetify:form', 'has spaces in the key', forbidden.forbid('A malformed key is not sent') as never);
-  assert.equal(keys.get(TEST_GUILD_ID), undefined);
-  await run('linky:leetify:form', ` ${KEY} `);
-  assert.equal(keys.get(TEST_GUILD_ID), KEY);
-  assert(!JSON.stringify(events).includes(KEY), 'the key is never shown');
-  for (const [id, value] of [['linky:leetify:remove'], ['linky:leetify:form', OTHER]] as const) {
-    await handleLeetify(press(events, id, value, PermissionsBitField.Flags.SendMessages), keys, () => false, forbidden.forbid('No check without permission') as never);
-    assert.match(events.at(-1)!.payload.content, /Manage Server/);
-    assert.equal(keys.get(TEST_GUILD_ID), KEY);
+test('an old Add button or key form is refused privately, even for admins, without reading, sending or saving anything', async t => {
+  const network = t.mock.method(globalThis, 'fetch', forbidden.forbid('No request for a refused key') as never);
+  const saved = stored({ [TEST_GUILD_ID]: KEY }), keys = new LeetifyKeys(saved, forbidden.forbid('No write for a refused key'));
+  const { Administrator, ManageGuild, SendMessages } = PermissionsBitField.Flags;
+  for (const customId of ['linky:leetify:add', 'linky:leetify:form']) {
+    for (const permissions of [Administrator, ManageGuild, SendMessages]) {
+      const events: InteractionEvent[] = [];
+      assert.equal(await handleLeetify(press(events, customId, permissions, {
+        fields: new Proxy({}, { get: forbidden.forbidSync('The submitted key is not read') }),
+        showModal: forbidden.forbid('No key form is opened'),
+      }), keys, () => false), true);
+      assert.equal(events.length, 1);
+      assert.equal(events[0].name, 'reply');
+      assert.equal(events[0].payload.flags, MessageFlags.Ephemeral);
+      assert.match(events[0].payload.content, /no longer accepts API keys/);
+      assert.equal(events[0].payload.components, undefined);
+    }
   }
-  await run('linky:leetify:remove');
-  assert.equal(keys.get(TEST_GUILD_ID), undefined);
+  assert.equal(network.mock.callCount(), 0);
+  assert.deepEqual(JSON.parse(readFileSync(saved, 'utf8')), { [TEST_GUILD_ID]: KEY });
+});
+
+test('Remove key needs Manage Server, deletes the saved key, and keeps it when the save fails', async () => {
+  const saved = stored({ [TEST_GUILD_ID]: KEY }), keys = new LeetifyKeys(saved), events: InteractionEvent[] = [];
+  assert.equal(await handleLeetify(press(events, 'linky:other'), keys, () => false), false);
+  await handleLeetify(press(events, 'linky:leetify:remove', PermissionsBitField.Flags.SendMessages), keys, () => false);
+  assert.match(events.at(-1)!.payload.content, /Manage Server/);
+  assert.equal(keys.get(TEST_GUILD_ID), KEY);
+  const failing = new LeetifyKeys(saved, async () => { throw new Error('disk full'); });
+  await assert.rejects(handleLeetify(press(events, 'linky:leetify:remove'), failing, () => false), /disk full/);
+  assert.match(events.at(-1)!.payload.content, /could not be saved/);
+  assert.equal(failing.get(TEST_GUILD_ID), KEY);
+  await handleLeetify(press(events, 'linky:leetify:remove'), keys, () => false);
+  assert.match(events.at(-1)!.payload.content, /Key removed[^]*are off/);
+  assert.deepEqual(JSON.parse(readFileSync(saved, 'utf8')), {});
+  assert(!JSON.stringify(events).includes(KEY), 'the key is never shown');
 });
 
 test('each server\'s match uses its own key, and a refused key does not hide the match elsewhere', async () => {

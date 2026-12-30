@@ -98,7 +98,7 @@ export function createPrivateMediaPreparer({ dns = resolve4, connect = connectHt
       };
       const post = await regionalAbortable(fetchBlueskyPost(source.postId!, metadataFetch, deadline), deadline);
       // Quoted media is a different post and never belongs to this single-post extraction.
-      if (!post || post.quote || !post.images.length) return null;
+      if (!post || typeof post === 'string' || post.quote || !post.images.length) return null;
       const urls = post.images.map(image => image.url);
       const did = post.author.did;
       if (!urls.length || urls.length > MAX_FILES || !urls.every(url => mediaAllowed(url, did))) return null;

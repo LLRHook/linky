@@ -1,5 +1,5 @@
 import type { DeliveryContext, DeliveryOutcome } from './DeliveryContext';
-import type { DeliveryDiagnostics, DeliveryRequest } from './DeliveryDiagnostics';
+import type { DeliveryDiagnostics, DeliveryRequest, DeliveryStart } from './DeliveryDiagnostics';
 import { mapLinks, visibleLink } from './LinkTokens';
 import { parsePixivUrl } from './Pixiv';
 import { findQbDimesShare } from './QbDimes';
@@ -27,7 +27,7 @@ export function deliveryPlatform(content: string): DeliveryRequest['platform'] {
 }
 
 /** Shared deadline and private diagnostics for automatic and explicit deliveries. */
-export function createDeliveryAttempt(request: DeliveryRequest, diagnostics?: DeliveryDiagnostics,
+export function createDeliveryAttempt(request: DeliveryStart, diagnostics?: DeliveryDiagnostics,
   progress?: DeliveryContext['progress'], parentSignal?: AbortSignal) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 120_000);

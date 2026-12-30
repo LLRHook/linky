@@ -163,9 +163,9 @@ Logical source modules below are not separate processes. The nine `api/` wrapper
 | CMP-112 | [Leetify](../src/services/Leetify.ts) | Recognize Leetify match links, validate the public API's match and lay out one scoreboard card | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | API-065 |
 | CMP-113 | [RedditPost](../src/services/RedditPost.ts) | Read a lone text or link post from its confirmed vxReddit embed, add the article it links to, and lay it out as one block | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | API-043, API-066 |
 | CMP-114 | [ReportStore](../src/services/ReportStore.ts) | Keep bounded problem reports, one file each, that operator tools can move while the bot runs, and their screenshots | §4.1 bot | ENT-016 | Module exports / workflow entry | CMP-007 |
-| CMP-115 | [LeetifyKeys](../src/services/LeetifyKeys.ts) | Keep each server's own Leetify key and check a new one with Leetify | §4.1 bot | ENT-015 | API-070 | CMP-007, CMP-035 |
+| CMP-115 | [LeetifyKeys](../src/services/LeetifyKeys.ts) | Read and delete the Leetify keys servers saved earlier; no new keys are accepted | §4.1 bot | ENT-015 | Module exports / workflow entry | CMP-007, CMP-035 |
 | CMP-116 | [report](../src/commands/report.ts) | Take a one-tap problem report with a message copy, then optional details, and answer privately | §4.1 bot | none (stateless or memory-only) | API-068, API-069 | CMP-114 |
-| CMP-117 | [leetify](../src/commands/leetify.ts) | Private panel and form for a server's Leetify key | §4.1 bot | none (stateless or memory-only) | API-067 | CMP-115 |
+| CMP-117 | [leetify](../src/commands/leetify.ts) | Private panel that shows whose Leetify key a server uses and removes a saved one; refuses old key entry controls | §4.1 bot | none (stateless or memory-only) | API-067 | CMP-115 |
 | CMP-118 | [PostText](../src/services/PostText.ts) | Show a linked post's words, names and titles literally, with addresses as short working links | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-074 |
 | CMP-119 | [PostBlock](../src/services/PostBlock.ts) | Lay out Linky's cards as blocks like an X post, and publish a block without pictures Discord does not confirm | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-074 |
 
@@ -455,3 +455,4 @@ Consequences: Only one comment is visible, chosen from the provider's first page
 | 11 | 2026-12-26 | FEAT-1798325733 | REVISION | CMP-113 adds the linked article |
 | 12 | 2026-12-27 | BUG-1798353278 | REVISION | CMP-118 added |
 | 13 | 2026-12-27 | FEAT-1798353278 | REVISION | CMP-119 added |
+| 14 | 2026-12-28 | BUG-1798513263 | REVISION | CMP-115 and CMP-117 no longer accept or check new keys |

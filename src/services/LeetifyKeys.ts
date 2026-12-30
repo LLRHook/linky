@@ -3,9 +3,9 @@ import { resolve } from 'node:path';
 import { atomicWrite } from './AtomicWrite';
 import { DISCORD_ID } from './LinkConfiguration';
 
-export const LEETIFY_KEY = /^[A-Za-z0-9_-]{16,128}$/;
+const LEETIFY_KEY = /^[A-Za-z0-9_-]{16,128}$/;
 
-/** Each server's own Leetify API key. Keys are only ever sent to Leetify: never shown, logged or put in an error. */
+/** Leetify API keys servers saved before Linky stopped accepting them. Only ever sent to Leetify: never shown, logged or put in an error. */
 export class LeetifyKeys {
   private values = new Map<string, string>();
   private pending = Promise.resolve();
@@ -28,11 +28,6 @@ export class LeetifyKeys {
 
   get(guildId: string): string | undefined { return this.values.get(guildId); }
 
-  set(guildId: string, key: string): Promise<void> {
-    if (!DISCORD_ID.test(guildId) || !LEETIFY_KEY.test(key)) return Promise.reject(new Error('Invalid server ID or Leetify key.'));
-    return this.change(next => { next.set(guildId, key); return true; });
-  }
-
   remove(guildId: string): Promise<void> { return this.change(next => next.delete(guildId)); }
 
   /** Forget the keys of servers the bot left while offline, using the complete ready-time server list. */
@@ -53,14 +48,4 @@ export class LeetifyKeys {
     this.pending = saved.catch(() => {});
     return saved;
   }
-}
-
-/** Ask Leetify whether it accepts a key. Null when Leetify could not be reached. */
-export async function checkLeetifyKey(key: string, request: typeof fetch = fetch): Promise<boolean | null> {
-  try {
-    const response = await request('https://api-public.cs-prod.leetify.com/api-key/validate', {
-      headers: { Authorization: `Bearer ${key}` }, redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(5_000) });
-    void response.body?.cancel().catch(() => {});
-    return response.ok ? true : response.status === 401 || response.status === 403 ? false : null;
-  } catch { return null; }
 }

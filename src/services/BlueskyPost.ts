@@ -18,8 +18,15 @@ export interface BlueskyPart {
 /** A public, unlabelled post and the one post it quotes, when that is a plain or image post. */
 export interface BlueskyPost extends BlueskyPart { replyCount?: number; quote?: BlueskyPart }
 
+/**
+ * A post; `unrenderable` when it is verified and unlabelled but has no block (a video or a link card); `restricted`
+ * when Bluesky labels it, its author or a post it quotes; or null when it could not be verified (an outage, a timeout,
+ * an oversized or malformed answer, too many lookups). Only a post or `unrenderable` may have a fixer card.
+ */
+export type BlueskyResult = BlueskyPost | 'unrenderable' | 'restricted' | null;
+
 /** Look up one post by the `actor/rkey` identity `parseSocialUrl` gives a Bluesky link. */
-export type BlueskyLookup = (postId: string) => Promise<BlueskyPost | null>;
+export type BlueskyLookup = (postId: string) => Promise<BlueskyResult>;
 
 export const BLUESKY_APPVIEW = 'https://public.api.bsky.app';
 const MAX_BODY_BYTES = 256 * 1024;
@@ -173,8 +180,78 @@ export function parseBlueskyThread(value: unknown, actor: string, rkey: string):
     ...(quote ? { quote } : {}), ...(typeof post.replyCount === 'number' && Number.isSafeInteger(post.replyCount) && post.replyCount >= 0 ? { replyCount: post.replyCount } : {}) };
 }
 
+type Verdict = 'clear' | 'restricted' | null;
+const POST_TYPE = 'app.bsky.feed.post', QUOTE_VIEW = 'app.bsky.embed.record#view', QUOTE_MEDIA_VIEW = 'app.bsky.embed.recordWithMedia#view';
+const MEDIA_EMBEDS = ['images', 'gallery', 'video', 'external'].map(name => `app.bsky.embed.${name}`);
+const MEDIA_VIEWS: readonly unknown[] = MEDIA_EMBEDS.map(name => `${name}#view`), MEDIA_SOURCES: readonly unknown[] = MEDIA_EMBEDS;
+const LISTED_QUOTES: readonly unknown[] = ['app.bsky.feed.defs#generatorView', 'app.bsky.graph.defs#listView',
+  'app.bsky.labeler.defs#labelerView', 'app.bsky.graph.defs#starterPackViewBasic'];
+const MAX_QUOTE_DEPTH = 4;
+
+/** Any label but the automated-account `bot` one, which rates no content. Labels that cannot be read count too. */
+function restrictedLabels(value: unknown): boolean {
+  if (value === undefined) return false;
+  const labels = Array.isArray(value) ? value : record(value).values;
+  return !Array.isArray(labels) || labels.some(label => record(label).val !== 'bot');
+}
+
+/** Labels on a post or quoted record, its author or creator, or its own record. */
+const restrictedView = (view: Record<string, unknown>): boolean =>
+  [view.labels, record(view.author).labels, record(view.creator).labels, record(view.record).labels, record(view.value).labels].some(restrictedLabels);
+
+/** What a post shows beside its words. Media is covered by the post's own labels; every quote needs its own check. */
+function embedVerdict(source: unknown, views: readonly unknown[], depth: number): Verdict {
+  let verdict: Verdict = 'clear', quoted = false;
+  for (const value of views) {
+    const view = record(value), withMedia = view.$type === QUOTE_MEDIA_VIEW;
+    let next: Verdict = null;
+    if (MEDIA_VIEWS.includes(view.$type)) next = 'clear';
+    else if (withMedia || view.$type === QUOTE_VIEW) {
+      quoted = true;
+      next = quoteVerdict(withMedia ? record(view.record).record : view.record, depth + 1);
+      if (next === 'clear' && withMedia && !MEDIA_VIEWS.includes(record(view.media).$type)) next = null;
+    }
+    if (next === 'restricted') return next;
+    if (next === null) verdict = null;
+  }
+  // A record can name a quote, or something unknown, that its view leaves out.
+  const type = record(source).$type;
+  if (!quoted && (type === 'app.bsky.embed.record' || type === 'app.bsky.embed.recordWithMedia') ||
+      !views.length && source !== undefined && !MEDIA_SOURCES.includes(type)) return null;
+  return verdict;
+}
+
+function quoteVerdict(value: unknown, depth: number): Verdict {
+  const view = record(value);
+  if (restrictedView(view)) return 'restricted';
+  if (LISTED_QUOTES.includes(view.$type)) {
+    const did = record(view.creator).did;
+    return typeof did === 'string' && did.startsWith('did:') && blueskyActor(did) === did ? 'clear' : null;
+  }
+  const uri = parseBlueskyPostUri(view.uri), words = record(view.value);
+  const embeds = view.embeds === undefined ? [] : view.embeds;
+  if (view.$type !== 'app.bsky.embed.record#viewRecord' || !uri?.actor.startsWith('did:') || uri.actor !== record(view.author).did ||
+      words.$type !== POST_TYPE || !Array.isArray(embeds) || depth > MAX_QUOTE_DEPTH) return null;
+  return embedVerdict(words.embed, embeds, depth);
+}
+
+/**
+ * Whether a thread response is the requested post (record key and author, by DID or handle) and what its labels say,
+ * whatever it embeds. Null when the response is another post, or leaves any part of the answer open.
+ */
+export function blueskyThreadVerdict(value: unknown, actor: string, rkey: string): Verdict {
+  const thread = record(record(value).thread), post = record(thread.post), author = record(post.author), words = record(post.record);
+  const uri = parseBlueskyPostUri(post.uri);
+  const handle = typeof author.handle === 'string' && author.handle !== 'handle.invalid' ? blueskyActor(author.handle) : null;
+  if (thread.$type !== 'app.bsky.feed.defs#threadViewPost' || !uri?.actor.startsWith('did:') || uri.rkey !== rkey ||
+      uri.actor !== author.did || actor !== (actor.startsWith('did:') ? author.did : handle)) return null;
+  if (restrictedView(post)) return 'restricted';
+  if (words.$type !== POST_TYPE || typeof words.text !== 'string') return null;
+  return embedVerdict(words.embed, post.embed === undefined ? [] : [post.embed], 0);
+}
+
 /** Fetch one public post from the Bluesky AppView. Only the post's actor and record key are sent. */
-export async function fetchBlueskyPost(postId: string, fetchJson: typeof fetch = fetch, outerSignal?: AbortSignal): Promise<BlueskyPost | null> {
+export async function fetchBlueskyPost(postId: string, fetchJson: typeof fetch = fetch, outerSignal?: AbortSignal): Promise<BlueskyResult> {
   const identity = parsePostId(postId);
   if (!identity) return null;
   try {
@@ -185,17 +262,19 @@ export async function fetchBlueskyPost(postId: string, fetchJson: typeof fetch =
       headers: { Accept: 'application/json', 'User-Agent': 'LinkyBot/1.0 (+https://linkybot.dev)' },
     });
     if (!response.ok) { void response.body?.cancel().catch(() => {}); return null; }
-    return parseBlueskyThread(await readBoundedJson(response, MAX_BODY_BYTES, signal), identity.actor, identity.rkey);
+    const value = await readBoundedJson(response, MAX_BODY_BYTES, signal);
+    const verdict = blueskyThreadVerdict(value, identity.actor, identity.rkey);
+    return verdict === 'clear' ? parseBlueskyThread(value, identity.actor, identity.rkey) ?? 'unrenderable' : verdict;
   } catch { return null; }
 }
 
 /**
- * Post lookup with bounded memory and duplicate suppression: one AppView request per post for five minutes (30 s after
- * a failure), at most 100 entries and eight requests in flight. Each caller receives its own copy.
+ * Post lookup with bounded memory and duplicate suppression: one AppView request per verified or restricted post
+ * for five minutes (30 s after a failure), at most 100 entries and eight requests in flight. Each caller receives its own copy.
  */
 export function createBlueskyLookup(fetchJson: typeof fetch = fetch): BlueskyLookup {
-  const cache = new Map<string, { value: BlueskyPost | null; expiresAt: number }>();
-  const pending = new Map<string, Promise<BlueskyPost | null>>();
+  const cache = new Map<string, { value: BlueskyResult; expiresAt: number }>();
+  const pending = new Map<string, Promise<BlueskyResult>>();
   let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 
   function expire(): void {

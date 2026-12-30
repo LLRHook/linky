@@ -8,7 +8,7 @@ import type { EromeAlbumSessions } from '../services/EromeAlbumSessions';
 import { eromeMediaComponents, messageHasEromeMedia, sendEromeMedia, watchEromeMedia,
   type EromeMedia, type EromeMediaBinding } from '../services/EromeMedia';
 import { preparePrivateMedia, privateMediaSource, type PrivateMediaPreparer } from '../services/PrivateMedia';
-import { blockWithTopComment, topCommentInTime } from '../services/TopComment';
+import { blockWithTopComment, topCommentInTime, type ShownComment } from '../services/TopComment';
 import type { ExpectedPreview, PreviewResult } from '../services/PreviewRecovery';
 
 interface ManualMediaBlockDelivery {
@@ -26,7 +26,7 @@ interface ManualMediaBlockDelivery {
   /** The caller can publish a card in place of a block whose media is not confirmed. */
   fallback?: boolean;
   /** Added to the block after its media is confirmed, when it is ready in time. */
-  pendingComment?: Promise<string | null>;
+  pendingComment?: Promise<ShownComment | null>;
   /** Reported to `observePreview` on success; false for poster-thumbnail fallbacks. */
   videoMetadata?: boolean;
 }
@@ -69,6 +69,7 @@ export async function publishManualMediaBlock({ interaction, attempt, verifyMedi
       // The confirmed preview stays as it is when Discord refuses this optional edit.
       await interaction.editReply({ components: [...blockWithTopComment(block, topComment), ...buttonRows().map(row => row.toJSON())],
         allowedMentions: { parse: [] } }).catch(() => {});
+      if (!await current()) { await rollback(); return undefined; }
     }
     observePreview?.(expected, { ok: true, missing: [], videoMetadata });
     attempt.finish('confirmed');
@@ -84,7 +85,8 @@ export function manualButtons(links: readonly { source: string }[]): {
   buttons: ButtonBuilder[]; rows: () => ActionRowBuilder<ButtonBuilder>[];
 } {
   const buttons = links.map((link, index) => originalPostButton(link.source, index));
-  buttons.push(copyLinkButton(), new ButtonBuilder().setStyle(ButtonStyle.Secondary).setLabel('Remove').setCustomId('linky:remove-manual'));
+  if (links.length) buttons.push(copyLinkButton());
+  buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Secondary).setLabel('Remove').setCustomId('linky:remove-manual'));
   const rows = () => [0, 5].filter(start => buttons.length > start)
     .map(start => new ActionRowBuilder<ButtonBuilder>().addComponents(buttons.slice(start, start + 5)));
   return { buttons, rows };

@@ -107,7 +107,8 @@ export function buildSetupPanel(context: PanelContext, config: Config, servers: 
     ? 'Selected parent channels include their accessible threads.' : 'Existing channel access still applies.';
   const text = (content: string) => new TextDisplayBuilder().setContent(content);
   const card = new ContainerBuilder().setAccentColor(scope.enabled ? 0x24c8d5 : 0x747f8d)
-    .addTextDisplayComponents(text(`## Linky setup\n${status}\n-# ${access}`))
+    .addTextDisplayComponents(text(`## Linky setup\n${status}\n-# ${access}\n` +
+      'Enabling Linky lets it read messages in scope and send links or post IDs to preview providers. Replace can copy text and attachments, then delete the original. Tell members about /autofix and !nolinky. [Hosted privacy](<https://linkybot.dev/privacy>) · [Terms](<https://linkybot.dev/terms>)'))
     .addSeparatorComponents(new SeparatorBuilder())
     .addTextDisplayComponents(text('**Posting mode**\n' +
       '**Reply example:** your original link stays; Linky adds an attributed reply with the available preview.\n' +

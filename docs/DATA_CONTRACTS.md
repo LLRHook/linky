@@ -27,7 +27,7 @@ System of record: CMP-065 ([source](../src/services/ServerSettings.ts)). File: `
 | channelIds | snowflake[] | no | Unique<=25;empty means none | PII / internal | Owner parser field |
 | excludedRoleIds | snowflake[] | no | Up to 25 input IDs; strict 17-20 digit snowflakes, deduplicated; empty omitted; excludes the guild ID (`@everyone`) | PII / internal | Guild-owned automatic-preview deny list |
 | youtubeDisplay | enum | no | preview/counts/counts-and-comment | PII / internal | Owner parser field |
-| eromeChannels | enum | no | age-restricted/all | PII / internal | Owner parser field |
+| eromeChannels | enum | no | age-restricted/all | PII / internal | Legacy values load, but only age-restricted channels qualify |
 
 Serialized shape: Map server snowflake -> legacy boolean or object: enabled?,mode?(replace/reply), platforms?(known-name: boolean), translateTweets?,replies?,replySuppressEmbeds?,channelIds?,youtubeDisplay?(preview/counts/counts-and-comment), eromeChannels?(age-restricted/all), excludedRoleIds?(unique role snowflakes).
 
@@ -303,8 +303,8 @@ System of record: CMP-114 ([source](../src/services/ReportStore.ts)). Files: `re
 | id, createdAt, version | string | yes | Generated ID, ISO time, Linky version | internal | Report identity |
 | guildId, channelId, messageId | snowflake | no | Discord interaction | PII / internal | Where the problem was |
 | links | string[] | yes | 5 links of 512 characters | User content | Links in the message |
-| message | object | no | type, content, embeds, components, attachment names and forwarded parts; no author, except the credit on Linky's own cards; over 20,000 characters only text of 8,000 and `cut` | User content | Copy of the reported message |
-| attempts | object[] | no | Up to 5 archive records without identities; outcome can be `unfinished` | internal | What the delivery log holds for the message |
+| message | object | no | type, content and attachment metadata. Legacy records can include cards, components and forwarded parts. New copies only for non-forwarded server messages by the reporter. No author field, over 20,000 characters only text of 8,000 and `cut` | User content | Copy of the reported message |
+| attempts | object[] | no | Up to 5 delivery summaries. New summaries omit attempt IDs and start timestamps. Outcome can be `unfinished` | internal | Exact source and channel, or live command interaction, requester and channel. Interaction IDs stay in memory |
 | notes | object[] | yes | Up to 10: at, reporterId, kind (`broken`, `looks-wrong`); optional text of 1,000, link of 512, device, 3 image names | PII / user content | Untrusted descriptions |
 
 Serialized shape: One object per file; at most 200 open.
@@ -349,7 +349,7 @@ Response: Private scope/readiness/saved choice. Errors / idempotency / paginatio
 ### API-003 — Settings (v1.0.0)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `/settings`. Owner/consumer: CMP-092.
 
-Auth: Guild admin gate. Request: Optional mode replace/reply; instagram, tiktok, x, youtube, bluesky, reddit, twitch, facebook, articles, erome, pixiv, qbdimes, replies, translate_tweets booleans; erome_channels age-restricted/all; youtube_display preview/counts/counts-and-comment.
+Auth: Guild admin gate. Request: Optional mode replace/reply; instagram, tiktok, x, youtube, bluesky, reddit, twitch, facebook, articles, erome, pixiv, qbdimes, replies, translate_tweets booleans; youtube_display preview/counts/counts-and-comment.
 
 Response: Private read/saved patch. Errors / idempotency / pagination / rate limits: Cannot enable operator-disabled feature; no options reads. Source: owning module in Architecture §4.
 
@@ -359,6 +359,10 @@ Direction: **exposed**. Style: Discord RPC. Endpoint: `/autofix`. Owner/consumer
 Auth: Own guild preference. Request: Optional enabled: boolean.
 
 Response: Private current choice/saved opt-out. Errors / idempotency / pagination / rate limits: Repeated choice no-op; no old scan; full/failed store explained. Source: owning module in Architecture §4.
+
+#### Private preview preferences
+
+`/personal` is available in DMs and group DMs. The caller can read, update or reset their DM preview settings privately. `direct-preferences.json` stores only the caller’s Discord ID and deviations from the enabled defaults for supported platforms, translation, top replies and YouTube display. No conversation or channel is stored in that file. A reset or restoring defaults removes the entry. No automatic expiry. The store rejects invalid keys or values and limits writes to 10,000 users and 4 MiB. This file is independent of the server opt-out store.
 
 ### API-005 — Diagnose (v1.0.0)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `/diagnose`. Owner/consumer: CMP-086.
@@ -370,9 +374,11 @@ Response: Private scope/permission/support observations. Errors / idempotency / 
 ### API-006 — Manual preview (v1.0.0)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `/fix`. Owner/consumer: CMP-087.
 
-Auth: Guild/user install, permissions/upload allowance/Erome policy. Request: Required link: string<=1500;up to 3 supported links or5 community posts within shared card limits.
+Auth: Guild/user install, permissions/upload allowance/Erome policy. Request: A required link or score share up to 1,500 characters, with up to three supported links or five community posts within shared card limits. Optional `media_only` and `replies` flags apply to one request. A positive reply override cannot bypass a server setting.
 
 Response: Preview or private failure/guidance. Errors / idempotency / pagination / rate limits: Always keep source; requester owns Remove; mixed unsupported sets explained. Source: owning module in Architecture §4.
+
+Both manual commands use the same preview settings. A single eligible video can have public, journaled YouTube details in an enabled server. In DMs the requester receives a private snapshot. A button in the shared message can request another private snapshot for up to 24 hours. The handler checks the original application message and video, viewer preferences and expiry. No persistent DM interaction token or DM video metadata record is needed.
 
 ### API-007 — Message context action (v1.0.0)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `Fix with Linky`. Owner/consumer: CMP-087.
@@ -426,9 +432,9 @@ Response: Private message with only the links, at most 2,000 characters, whole l
 ### API-067 — Leetify key (v1.0.0)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `/leetify`, `linky:leetify:add`, `linky:leetify:remove`, `linky:leetify:form`. Owner/consumer: CMP-117.
 
-Auth: Manage Server, checked on every use. Request: Discord context; the form carries the key.
+Auth: Manage Server, checked on every use. Request: Discord context; status or removal. Retired add and form interactions are refused without reading the key.
 
-Response: Private panel; the key is never returned. Errors / idempotency / pagination / rate limits: A refused key or unreachable Leetify saves nothing; a failed save keeps the previous key. Source: owning module in Architecture §4.
+Response: Private panel; the key is never returned. Errors / idempotency / pagination / rate limits: A failed removal leaves the previous key in place. Source: owning module in Architecture §4.
 
 ### API-068 — Report a problem (v2.0.0)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `/report`, `linky:report:{broken,looks-wrong,more,form}:<id>`. Owner/consumer: CMP-116.
@@ -440,7 +446,7 @@ Response: Private answer. Errors / idempotency / pagination / rate limits: Five 
 ### API-069 — Report a message (v2.0.0)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `Report to Linky`. Owner/consumer: CMP-116.
 
-Auth: Any user who can use the message action. Request: Discord-resolved target message and a kind, saved at once; optional form afterwards.
+Auth: Any user who can use the message action. Request: Discord-resolved target and a kind, with an optional form afterwards. Only the initiating user may continue. DMs, forwards, Linky reposts and other users’ messages contribute IDs and diagnostics without message copies or extracted links.
 
 Response: As API-068; a post with an open report takes the note instead. Errors / idempotency / pagination / rate limits: As API-068. Source: owning module in Architecture §4.
 
@@ -654,7 +660,7 @@ Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://public.api.bsky
 
 Auth: Signed-out, credentials omit. Request: AT URI, depth0,parentHeight0.
 
-Response: Validated post/images. Timeout / redirects / byte caps / failure behavior: 5 seconds; redirect error;256 KiB; outer20 seconds; unsupported native fallback. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
+Response: Post, verified unsupported panel, restricted or unverified. Timeout / redirects / byte caps / failure behavior: 5 seconds, redirect error, 256 KiB. Check at most 10 posts, four at once, with a 20-second batch limit. Only verified results can use a native fallback. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
 
 ### API-040 — Bluesky replies (v1.0.0)
 Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread`. Consumer: CMP-011.
@@ -831,12 +837,8 @@ Auth: The server's own Bearer key (ENT-015), or the operator's `LEETIFY_API_KEY`
 
 Response: JSON `id` (must match), `map_name`, `data_source`, `finished_at`, two `team_scores` and per-player `stats`. Timeout / redirects / byte caps / failure behavior: 5-second deadline; pinned public IPv4 DNS; zero redirects; 512 KiB cap; a missing key, refusal, mismatch or incomplete scoreboard keeps the source. Idempotency/pagination/rate limits: GET reads do not mutate origin; shares article concurrency/rate/cache limits (30/min, 5-minute memory cache), below Leetify's 60/min.
 
-### API-070 — Leetify key check (v1.0.0)
-Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://api-public.cs-prod.leetify.com/api-key/validate`. Consumer: `src/services/LeetifyKeys.ts`.
-
-Auth: The submitted Bearer key. Request: Nothing else.
-
-Response: Status only: 200 accepts, 401 or 403 refuses, anything else is unknown. Timeout / redirects / byte caps / failure behavior: 5-second deadline; redirects refused; body discarded; unknown saves nothing. Idempotency/pagination/rate limits: GET reads do not mutate origin; one request per submitted form.
+### API-070 — Leetify key check (retired)
+The bot no longer accepts credentials through Discord or calls the key validation endpoint. Existing server keys remain removable.
 
 ### API-066 — Reddit post title (v1.0.0)
 Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://www.reddit.com/oembed?url=<post URL>`. Consumer: `src/services/RedditPost.ts`.

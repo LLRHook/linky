@@ -2,7 +2,7 @@ import { ReplyThreads } from './services/ReplyThreads';
 import { readReplyThreadHistory } from './services/ReplyCreationHistory';
 import { ReplyCleanupJournal } from './services/ReplyCleanupJournal';
 import { createXReplies } from './services/XReplies';
-import { Client, Events, GatewayIntentBits, MessageFlags, Partials, PermissionFlagsBits, SnowflakeUtil, type Interaction, type Message, type PartialMessage } from 'discord.js';
+import { Client, Events, GatewayIntentBits, MessageFlags, Partials, PermissionFlagsBits, type Interaction, type Message, type PartialMessage } from 'discord.js';
 import { dirname, join } from 'node:path';
 import type { Config } from './config';
 import type { logger } from './logger';
@@ -11,11 +11,14 @@ import { execute as setup } from './commands/setup';
 import { execute as preferences } from './commands/settings';
 import { execute as diagnose } from './commands/diagnose';
 import { execute as fix, removeManual } from './commands/fix';
+import { directVideoDetails } from './commands/fixYouTube';
 import { execute as prompt, handleStatus as promptStatus } from './commands/prompt';
 import { handleSetupComponent } from './commands/setupPanel';
 import { commandDefinitions } from './commands/register';
 import { ServerSettings } from './services/ServerSettings';
 import { PersonalPreferences } from './services/PersonalPreferences';
+import { DirectPreferences } from './services/DirectPreferences';
+import { execute as personalSettings } from './commands/personal';
 import { execute as autofix } from './commands/autofix';
 import { execute as leetify, handleLeetify } from './commands/leetify';
 import { REPORT_COMMAND, ReportForms } from './commands/report';
@@ -74,6 +77,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   });
   let youtubeStats: YouTubeStats | undefined;
   const personal = new PersonalPreferences(join(dirname(settings.settingsPath), 'personal-preferences.json'));
+  const direct = new DirectPreferences(join(dirname(settings.settingsPath), 'direct-preferences.json'));
   const leetifyKeys = new LeetifyKeys(join(dirname(settings.settingsPath), 'leetify-keys.json'));
   const operatorLeetify = (guildId: string | null) => Boolean(settings.leetifyApiKey &&
     (!settings.leetifyGuildIds || guildId && settings.leetifyGuildIds.includes(guildId)));
@@ -121,8 +125,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   // A preview's attempt belongs to the person who shared the link, found through its saved source or its /fix command.
   const reportForms = new ReportForms(reports, { attempts: message => {
     const record = registry?.findByReplacement(message.id);
-    return diagnostics.attemptsFor(record?.sourceId ?? message.id, record?.authorId ?? message.interactionMetadata?.user.id ?? message.author.id,
-      message.channelId, SnowflakeUtil.timestampFrom(record?.sourceId ?? message.id));
+    return diagnostics.attemptsFor(record?.sourceId ?? message.id, message.channelId, record ? undefined : message.command);
   } });
   const scheduler = createEromeWorkScheduler({ observe: event => {
     if (event.kind === 'finished' || event.kind === 'rejected' || event.kind === 'quarantined')
@@ -189,6 +192,8 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
       await replyThreads.cleanup(target);
     }, reason => log.warn(reason ?? 'Replies cleanup will be retried'));
   const deliveryOptions = { diagnostics, armPreview: previews.arm.bind(previews), providerHealth, albums,
+    lookupYouTube, lookupQbDimesDay: createQbDimesDays(),
+    publishYouTube: (message: Message, embeds: Parameters<YouTubeStats['publish']>[1]) => youtubeStats?.publish(message, embeds) ?? Promise.resolve(null),
     normalizeMobileLinks,
     translateTweet: settings.translateTweets ? async (id: string) => (await tweets(id, { translate: true })).translation : undefined,
     lookupTweet: async (id: string, options: { translate: boolean }) => (await tweets(id, options)).post,
@@ -208,7 +213,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
           log.warn({ unfinished: work.size }, 'Shutdown cancelled deliveries that did not finish in time');
         shutdown.abort();
         albums?.close(); previews.close();
-        const results = await Promise.allSettled([scheduler.close(), mediaReady.then(media => media?.close()), personal.flush(), leetifyKeys.flush(), reports.flush(), saved]);
+        const results = await Promise.allSettled([scheduler.close(), mediaReady.then(media => media?.close()), personal.flush(), direct.flush(), leetifyKeys.flush(), reports.flush(), saved]);
         const historySaved = await diagnostics.close();
         const archiveSaved = await archive.close();
         if (!historySaved || !archiveSaved) log.warn('Delivery history shutdown could not be confirmed');
@@ -225,8 +230,6 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     serverIds: settings.serverIds,
     platforms: settings.rewritePlatforms,
     eromeAvailable: guildId => isEromeAvailable(settings, guildId),
-    lookupYouTube,
-    lookupQbDimesDay: createQbDimesDays(),
     prepareErome,
     ...mediaOptions,
     ...deliveryOptions,
@@ -235,7 +238,6 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     findRepost: id => registry?.findByReplacement(id),
     suppressReplyEmbeds: (source, replacementId) => registry?.suppressSourceEmbeds(source, replacementId) ?? Promise.resolve(false),
     removeRepost: record => registry?.queueRemoval(record) ?? Promise.resolve(false),
-    publishYouTube: (message, embeds) => youtubeStats?.publish(message, embeds) ?? Promise.resolve(null),
   });
   // Message.member resolves the SDK cache even when a packet omits member data. Only the same
   // synchronous Gateway dispatch with an explicit roles array can attest that this cache is fresh.
@@ -309,8 +311,8 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
       .catch(() => log.warn('Source edit synchronization will be retried')));
   });
   log.info({
-    channelIds: settings.channelIds,
-    serverIds: settings.serverIds,
+    configuredChannels: settings.channelIds.length,
+    configuredServers: settings.serverIds.length,
     platforms: settings.rewritePlatforms,
     translateTweets: settings.translateTweets,
     truthSocialRelay: Boolean(settings.truthSocialRelay),
@@ -322,23 +324,29 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
       if (interaction.isRepliable()) await interaction.reply({ content: RESTARTING_REPLY, flags: MessageFlags.Ephemeral });
     } catch { /* The interaction may already have expired. */ }
   };
+  const youtubeInScope = (guildId: string, channelId: string, threadParentId?: string) =>
+    client.guilds.cache.has(guildId) && evaluateScope({ guildId, channelId, threadParentId,
+      serverEnabled: servers.get(guildId), preferences: servers.getPreferences(guildId),
+      operatorChannelIds: settings.channelIds, operatorServerIds: settings.serverIds }).enabled;
+  const manualOptions = { prepareErome, ...mediaOptions, ...deliveryOptions, youtubeInScope,
+    serverPreferences: (id: string) => servers.getPreferences(id), directPreferences: (id: string) => direct.get(id),
+    observePreview: health.record.bind(health) };
   const interact = async (interaction: Interaction) => {
     try {
       if (interaction.isChatInputCommand()) {
-        if (interaction.commandName === 'help') await help(interaction, settings, servers);
+        if (interaction.commandName === 'help') await help(interaction, settings, servers, direct);
+        else if (interaction.commandName === 'personal') await personalSettings(interaction, settings, direct);
         else if (interaction.commandName === 'setup') await setup(interaction, servers, settings);
         else if (interaction.commandName === 'settings') await preferences(interaction, settings, servers);
         else if (interaction.commandName === 'autofix') await autofix(interaction, personal, guildId => client.guilds.cache.has(guildId));
         else if (interaction.commandName === 'diagnose') await diagnose(interaction, settings, servers, async link => isPixivUrl(link) ? lookupPixiv.describe(link) : health.describe(link),
           guildId => Boolean(leetifyKeys.get(guildId)) || operatorLeetify(guildId));
-        else if (interaction.commandName === 'fix') await fix(interaction, settings, { prepareErome, ...mediaOptions, ...deliveryOptions,
-          serverPreferences: id => servers.getPreferences(id), observePreview: (expected, result) => health.record(expected, result) });
+        else if (interaction.commandName === 'fix') await fix(interaction, settings, manualOptions);
         else if (interaction.commandName === 'prompt') await prompt(interaction, prompts);
         else if (interaction.commandName === 'leetify') await leetify(interaction, leetifyKeys, operatorLeetify);
         else if (interaction.commandName === 'report') await reportForms.show(interaction);
       } else if (interaction.isMessageContextMenuCommand()) {
-        if (interaction.commandName === 'Fix with Linky') await fix(interaction, settings, { prepareErome, ...mediaOptions, ...deliveryOptions,
-          serverPreferences: id => servers.getPreferences(id), observePreview: (expected, result) => health.record(expected, result) });
+        if (interaction.commandName === 'Fix with Linky') await fix(interaction, settings, manualOptions);
         else if (interaction.commandName === REPORT_COMMAND) await reportForms.show(interaction);
       } else if (interaction.isModalSubmit()) {
         if (await reportForms.submit(interaction)) return;
@@ -350,6 +358,8 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
         if (interaction.isButton() && await replyThreads.handle(interaction)) return;
         if (interaction.isButton() && await albums?.handle(interaction)) return;
         if (interaction.isButton() && await promptStatus(interaction, prompts)) return;
+        if (interaction.isButton() && await directVideoDetails(interaction,
+          settings.rewritePlatforms.includes('youtube') ? lookupYouTube : undefined, manualOptions.directPreferences)) return;
         if (interaction.isButton() && await replyToYouTubeControl(interaction, {
           stats: youtubeStats, lookup: lookupYouTube,
           enabled: (guildId, channelId, action) => {

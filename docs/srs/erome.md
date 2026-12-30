@@ -26,7 +26,7 @@ The system shall admit Erome only in a server enabled by the operator platform a
 - Traces: ENT-001, API-006, API-007, CMP-024
 
 #### ERO-FR-002 — Saved channel admission
-The system shall apply the saved Erome age-restricted channel policy to automatic and manual requests.
+The system shall require age-restricted channels for automatic and manual Erome requests.
 
 - Priority: Should
 - Rationale: Uses channel policy without inspecting video content
@@ -37,7 +37,7 @@ The system shall apply the saved Erome age-restricted channel policy to automati
 - UI: Discord - Erome channel admission
 - Acceptance:
   - Given the default policy, when the channel or thread parent is not age-restricted, then Erome is rejected.
-  - Given the all policy, when the server channel or thread parent has a known nsfw boolean, then it is eligible subject to existing permissions; DMs and unknown channels are excluded.
+  - A legacy all policy does not bypass the age restriction. DMs and unknown channels are excluded.
   - Given policy or permissions are revoked during preparation, when publication is attempted, then fresh checks prevent delivery.
 - Traces: ENT-001, API-050, CMP-022, CMP-025
 

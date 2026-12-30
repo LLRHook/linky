@@ -401,6 +401,16 @@ test('manual fixing falls back to a private guild reply when the requester canno
   assert.equal(f.events[0].payload.flags, MessageFlags.Ephemeral);
 });
 
+test('uncached account-install channels require both send permissions for a public guild fix', async () => {
+  const { SendMessages, SendMessagesInThreads } = PermissionFlagsBits;
+  for (const context of [false, true]) for (const permission of [SendMessages, SendMessagesInThreads, SendMessages | SendMessagesInThreads]) {
+    const f = command(undefined, context);
+    Object.assign(f.input, { channel: null, memberPermissions: new PermissionsBitField(permission) });
+    await execute(f.interaction, config);
+    assert.deepEqual(f.events[0].payload, permission === (SendMessages | SendMessagesInThreads) ? {} : { flags: MessageFlags.Ephemeral });
+  }
+});
+
 test('manual fixing uses thread-send permission in threads', async () => {
   const denied = command();
   denied.input.channel.isThread = () => true;
@@ -721,6 +731,75 @@ test('manual YouTube uses native video metadata without requiring an API key or 
   assert(!f.events.some(event => event.payload?.embeds || event.payload?.files));
 });
 
+test('confirmed server YouTube fixes use journaled controls and inline replies only in eligible channels', async () => {
+  const id = 'abcdefghijk', canonical = 'https://www.youtube.com/watch?v=' + id;
+  for (const mode of ['slash', 'context', 'off', 'no-history', 'out-of-scope', 'preview', 'stale', 'no-journal'] as const) {
+    const f = command(canonical, mode === 'context' || mode === 'stale');
+    const preview = previewChecks(f), actions: string[] = [];
+    const eligible = !['no-history', 'out-of-scope', 'preview'].includes(mode);
+    Object.assign(f.response, { edit: async (payload: { content: string }) => {
+      assert.match(payload.content, /Top YouTube comment/);
+      actions.push('comment');
+    } });
+    f.input.appPermissions = new PermissionsBitField(mode === 'no-history' ? PermissionFlagsBits.ViewChannel :
+      [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory]);
+    f.state.render = () => [{ url: canonical, video: { url: 'https://www.youtube.com/embed/' + id } }];
+    await execute(f.interaction, { ...config, rewritePlatforms: ['youtube'] }, { ...preview.dependencies,
+      serverPreferences: () => ({ replies: mode !== 'off', youtubeDisplay: mode === 'preview' ? 'preview' : 'counts-and-comment' }),
+      youtubeInScope: () => mode !== 'out-of-scope',
+      lookupYouTube: async ids => {
+        assert.deepEqual(ids, [id]);
+        actions.push('lookup');
+        if (mode === 'stale') f.input.targetMessage.editedTimestamp = 1;
+        return new Map([[id, { viewCount: '18', topComment: { author: 'Visitor', text: 'A test reply' } }]]);
+      },
+      publishYouTube: async (message, cards) => {
+        assert.equal(message.id, f.response.id);
+        assert.equal(cards[0].url, canonical);
+        actions.push('journal');
+        return mode === 'no-journal' ? null : { remove: async () => { actions.push('remove'); } };
+      },
+    });
+    assert.deepEqual(actions, !eligible ? [] : mode === 'stale' ? ['lookup'] : mode === 'off' || mode === 'no-journal'
+      ? ['lookup', 'journal'] : ['lookup', 'journal', 'comment'], mode);
+    if (mode === 'stale') assert.match(f.response.content, /source changed/);
+    else assert.equal(f.response.content, canonical);
+  }
+});
+
+test('account-only guild message commands keep native video and score previews without reading inaccessible history', async () => {
+  const url = 'https://www.youtube.com/watch?v=abcdefghijk';
+  for (const source of [url, 'https://qbdimes.io/?c=17_1600.1500.2000.600.2000_mc0']) {
+    for (const cached of [false, true]) {
+      const f = command(source, true);
+      let reads = 0;
+      Object.assign(f.input.targetMessage, { channel: cached ? f.input.channel : null,
+        fetch: async () => { reads++; throw new Error(cached ? 'Missing Access' : 'ChannelNotCached'); } });
+      if (!cached) f.input.appPermissions = new PermissionsBitField([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory]);
+      await execute(f.interaction, { ...config, rewritePlatforms: ['youtube', 'qbdimes'] }, {
+        ...previewChecks(f).dependencies, youtubeInScope: () => false,
+        lookupYouTube: async () => assert.fail('Cannot publish server data on an account-only install'),
+      });
+      assert.equal(reads, 0);
+      if (source === url) assert.equal(f.response.content, url);
+      else assert.match(JSON.stringify(f.response.components), /Dimes No. 17/);
+    }
+  }
+});
+
+test('both manual commands support QB Dimes in DMs, without copying other text or offering a dead link control', async () => {
+  const score = 'Private note\nDimes Keys No. 17\n7/8 right reads · 1.02s\n🟩🟨🟧🟩🟩🟩🟩🟩\nqbdimes.io';
+  for (const menu of [true, false]) {
+    const f = command(score, menu);
+    f.input.guildId = null;
+    await execute(f.interaction, { ...config, rewritePlatforms: ['qbdimes'] });
+    const components = JSON.stringify(f.response.components);
+    assert.match(components, /Dimes Keys No. 17/);
+    assert.match(components, /linky:remove-manual/);
+    assert.doesNotMatch(components, /Private note|copy-link/);
+  }
+});
+
 test('an Instagram reel thumbnail or a YouTube counts card cannot count as manual video recovery', async () => {
   for (const [source, embed] of [
     ['https://instagram.com/reel/ABC/', { url: 'https://oginstagram.com/reel/ABC/', thumbnail: { url: 'https://media.example/photo.jpg' } }],
@@ -1018,7 +1097,8 @@ test('manual unavailable or changed source cannot publish a verified community c
   for (const kind of ['missing', 'edited', 'preferences']) {
     const f = communityCommand(COMMUNITY_URL, true);
     let preferences: ServerPreferences = {};
-    Object.assign(f.input.targetMessage, { fetch: async () => {
+    f.input.appPermissions.add(PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory);
+    Object.assign(f.input.targetMessage, { channel: f.input.channel, fetch: async () => {
       if (kind === 'missing') throw Error('Unknown Message');
       if (kind === 'preferences') preferences = { platforms: { youtube: false } };
       return { ...f.input.targetMessage, ...(kind === 'edited' ? { content: COMMUNITY_URL + ' edited' } : {}) };
@@ -1081,6 +1161,18 @@ test('manual article parser respects platform settings, hidden links, bypasses a
   for (const unsafe of ['https://127.0.0.1/article', 'https://intranet.local/article', 'https://erome.com/a/Example',
     'https://youtube.com/account', 'https://instagram.com/someone']) {
     assert.deepEqual(manualLinks(unsafe, { ...articleConfig, rewritePlatforms: ['articles'] }), [], unsafe);
+  }
+});
+
+test('manual fixes pass the initiating interaction to private diagnostics for exact report matching', async t => {
+  for (const context of [false, true]) {
+    const f = communityCommand(ARTICLE_URL, context), diagnostics = diagnosticsStub();
+    const interactionId = '100000000000000016';
+    Object.assign(f.interaction, { id: interactionId });
+    const begin = t.mock.method(diagnostics, 'begin');
+    await execute(f.interaction, articleConfig, { diagnostics, lookupArticle: async source => articlePost(source) });
+    assert.equal(begin.mock.callCount(), 1);
+    assert.equal(begin.mock.calls[0].arguments[0].interactionId, interactionId);
   }
 });
 
@@ -1307,6 +1399,20 @@ test('manual video panels revoke media when source, settings or cancellation cha
 });
 
 const TRUTH_URL = 'https://truthsocial.com/@realDonaldTrump/117497314507062631';
+test('manual refusals give current guidance without inviting credentials or an age override', async () => {
+  for (const context of [false, true]) {
+    const match = command('https://leetify.com/public/match-details/0a1b2c3d-1111-4222-8333-444455556666', context);
+    await execute(match.interaction, { ...config, rewritePlatforms: ['articles'] }, { lookupArticle: async () => null });
+    assert.match(match.events.at(-1)!.payload.content, /check access with \/leetify.*Never send a key/);
+    const album = command('https://www.erome.com/a/Synthetic01', context);
+    Object.assign(album.input.channel, { nsfw: false });
+    await execute(album.interaction, { ...config, rewritePlatforms: ['erome'] }, {
+      serverPreferences: () => ({ eromeChannels: 'all' }), prepareErome: async () => assert.fail('no media request') });
+    assert.match(album.events.at(-1)!.payload.content, /age-restricted server channel or a thread in one/);
+    assert.doesNotMatch(album.events.at(-1)!.payload.content, /erome_channels/);
+  }
+});
+
 test('Leetify manual slash and Apps fixes show the match card', async () => {
   const id = '0a1b2c3d-1111-4222-8333-444455556666', url = `https://leetify.com/public/match-details/${id}/overview`;
   for (const context of [false, true]) {
@@ -1466,7 +1572,8 @@ test('manual article source edits, deletions, shutdown and preference changes pr
   for (const kind of ['edited', 'deleted', 'cancelled', 'preferences'] as const) {
     const f = communityCommand(ARTICLE_URL, true), controller = new AbortController();
     let preferences: ServerPreferences = {};
-    Object.assign(f.input.targetMessage, { fetch: async () => {
+    f.input.appPermissions.add(PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory);
+    Object.assign(f.input.targetMessage, { channel: f.input.channel, fetch: async () => {
       if (kind === 'deleted') throw Error('Unknown Message');
       return f.input.targetMessage;
     } });
