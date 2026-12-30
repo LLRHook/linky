@@ -6,7 +6,7 @@ import { createArticleLookup, formatArticlePreview, type ArticleLookupOptions } 
 import { formatLeetifyMatch, parseLeetifyMatch, parseLeetifyUrl } from '../src/services/Leetify';
 import { expectedPreviews, inspectPreviews } from '../src/services/PreviewRecovery';
 
-const id = '0a1b2c3d-1111-4222-8333-444455556666', key = 'synthetic-leetify-key';
+const id = '0a1b2c3d-1111-4222-8333-444455556666', user = '9f8e7d6c-1111-4222-8333-444455556666', key = 'synthetic-leetify-key';
 const url = `https://leetify.com/public/match-details/${id}/overview`;
 const link = parseLeetifyUrl(url)!;
 const player = (team: number, name: string, overrides: Record<string, unknown> = {}) => ({ initial_team_number: team, name,
@@ -23,12 +23,15 @@ function fixture(respond: () => Response = () => json(match()), extra: ArticleLo
   return { lookup, calls };
 }
 
-test('Leetify links accept public and signed-in match pages on any tab and reject everything else', () => {
+test('Leetify links accept public and signed-in match pages on any tab and feed posts, and reject everything else', () => {
   for (const raw of [url, `https://leetify.com/public/match-details/${id}`, `https://leetify.com/app/match-details/${id}/rating-breakdown`,
-    `https://www.leetify.com/app/match-details/${id.toUpperCase()}/?utm=1#top`]) assert.deepEqual(parseLeetifyUrl(raw), { id, url }, raw);
+    `https://www.leetify.com/app/match-details/${id.toUpperCase()}/?utm=1#top`,
+    `https://leetify.com/home/feed/cs/${id}/${user}`, `https://www.leetify.com/home/feed/cs/${id.toUpperCase()}/${user}/?utm=1#top`]) assert.deepEqual(parseLeetifyUrl(raw), { id, url }, raw);
   for (const raw of [url.replace('https:', 'http:'), url.replace('leetify.com', 'leetify.com.evil.com'), url.replace('leetify.com', 'evil-leetify.com'),
     url.replace('leetify.com', 'u@leetify.com'), url.replace('leetify.com', 'leetify.com:443'), url.replace(id, '../x'), url.replace(id, id.slice(1)),
-    `${url}/extra`, 'https://leetify.com/app/profile/76561190000000000', 'https://leetify.com/']) assert.equal(parseLeetifyUrl(raw), null, raw);
+    `${url}/extra`, `https://leetify.com/home/feed/cs/${id}`, `https://leetify.com/home/feed/cs/${id}/overview`,
+    `https://leetify.com/home/feed/cs/${id}/${user}/extra`, `https://leetify.com/home/feed/other/${id}/${user}`, `https://leetify.com/public/feed/cs/${id}/${user}`,
+    'https://leetify.com/home/feed', 'https://leetify.com/app/profile/76561190000000000', 'https://leetify.com/']) assert.equal(parseLeetifyUrl(raw), null, raw);
 });
 
 test('a match becomes one scoreboard card that delivery can confirm, and only the key and match ID are sent', async () => {
@@ -55,6 +58,17 @@ test('a match becomes one scoreboard card that delivery can confirm, and only th
   assert.equal(headers.cookie, undefined);
   await f.lookup(shared);
   assert.equal(f.calls.length, 1, 'the scoreboard is cached');
+});
+
+test('a feed post becomes the card of its match, and the user ID is not sent', async () => {
+  const shared = `https://leetify.com/home/feed/cs/${id}/${user}`, f = fixture();
+  const posts = await prepareArticlePosts([shared], f.lookup);
+  const [card] = posts![0].embeds;
+  assert.equal(card.url, url);
+  assert.equal(card.title, 'Cache · 13–10 · Premier');
+  assert.equal(inspectPreviews([card], expectedPreviews(shared, `<${shared}>`, [], posts!)).ok, true);
+  assert.deepEqual(f.calls.map(call => call.path), [`/v2/matches/${id}`]);
+  assert.doesNotMatch(JSON.stringify([f.calls, posts![0].embeds]), new RegExp(user));
 });
 
 test('without a key a match link makes no request, and the key is never sent to another site', async () => {
