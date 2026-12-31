@@ -142,6 +142,10 @@ Operators use `/root/linky`, configure `LINKY_DEPLOY_HOST`, `LINKY_SSH_KEY` and 
 
 The bot also writes a separate, bounded operator archive alongside its persistent settings. It defaults to 30 days; `DELIVERY_LOG_RETENTION_DAYS` accepts 1–90 days. The 64 MiB storage cap can expire older data sooner. The archive contains only sanitized delivery measurements and random attempt IDs, not Discord identities or message content. The short local delivery history keeps its own seven-day retention. See [operator reliability](operator-reliability.md) for reporting, coverage checks and backups.
 
+## Private usage totals
+
+Linky stores daily counts in `usage-daily/` beside the settings file on the existing data volume. The bot needs one writer and a private, writable directory. Each snapshot covers a UTC date and expires after the following calendar year. `DELIVERY_LOG_RETENTION_DAYS` only controls the short delivery archive. Run `docker exec linky node dist/ops/wrapped.js` to see the current year. See the [Wrapped guide](wrapped.md) for exports, coverage and deletion of private copies. Describe the counts and retention to your users before enabling your instance.
+
 ## Operational logs
 
 The current error serializer keeps a bounded set of error names, numeric API/status codes, known system codes and HTTP methods. It excludes arbitrary error messages, stacks, request bodies, URLs and uploaded bytes. The current structured logger removes top-level Discord delivery identifiers and the configured server and channel lists. Startup reports their counts. Check older logs for identifiers. Earlier releases could include request content in error logs; historical copies and backups need separate retention handling. The Compose configuration rotates each container's JSON logs at 10 MiB with three files; this is a size limit, not a time-based deletion guarantee. See the [public privacy notice](https://linkybot.dev/privacy) for current data flows.

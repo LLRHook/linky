@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { open } from 'node:fs/promises';
 import { atomicWrite } from './AtomicWrite';
 import { archiveDelivery, type ArchivedDelivery } from './DeliveryArchive';
-import { DELIVERY_OUTCOMES, DELIVERY_PATHS, DELIVERY_PLATFORMS, DELIVERY_STAGES, STAGE_OUTCOMES, type DeliveryOutcome, type DeliveryPath,
+import { ARTICLE_SOURCES, DELIVERY_OUTCOMES, DELIVERY_PATHS, DELIVERY_PLATFORMS, DELIVERY_STAGES, STAGE_OUTCOMES, type ArticleSource, type DeliveryOutcome, type DeliveryPath,
   type DeliveryPlatform, type DeliveryStage, type DeliveryTrace, type StageOutcome } from './DeliveryContext';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -31,11 +31,15 @@ export interface DeliveryRecord extends DeliveryRequest {
   durationMs?: number;
   stages: DeliveryStageRecord[];
 }
-export type DeliveryStart = DeliveryRequest & { interactionId?: string };
+export type DeliveryStart = DeliveryRequest & { interactionId?: string; articleSource?: ArticleSource | 'mixed' };
+export type DeliverySummary = Pick<DeliveryRecord, 'mode' | 'path' | 'cache'> &
+  { platform: DeliveryPlatform | ArticleSource; outcome: DeliveryOutcome; durationMs: number };
 export type ReportedAttempt = Omit<ArchivedDelivery, 'id' | 'startedAt' | 'outcome'> & { outcome: DeliveryOutcome | 'unfinished' };
 export interface DeliveryDiagnosticsOptions {
   path: string;
   archive?: { record(value: unknown): boolean };
+  /** Live finalizations only. The archive also receives restored records on restart. */
+  onFinalized?: (summary: DeliverySummary) => void;
   maxAttempts?: number;
   maxBytes?: number;
   retentionMs?: number;
@@ -112,6 +116,8 @@ export class DeliveryDiagnostics {
   begin(request: DeliveryStart): DeliveryTrace {
     const id = randomUUID();
     const start = this.monotonicNow();
+    const source = request.platform === 'articles' && request.articleSource &&
+      (request.articleSource === 'mixed' || ARTICLE_SOURCES.includes(request.articleSource)) ? request.articleSource : undefined;
     // The existing trace owns this bounded object. History eviction must not discard its later archive outcome.
     const record: DeliveryRecord | undefined = validRequest(request) ? {
       id, requesterId: request.requesterId, channelId: request.channelId, guildId: request.guildId,
@@ -163,6 +169,10 @@ export class DeliveryDiagnostics {
           for (const finish of openSpans) finish(stageOutcome);
           record.outcome = outcome; record.durationMs = duration(start); changed(true);
           this.archive(record);
+          try {
+            const { mode, platform, path, cache, durationMs } = record;
+            this.options.onFinalized?.({ mode, platform: source ?? platform, path, cache, durationMs, outcome });
+          } catch { /* Optional statistics cannot fail the delivery. */ }
         }
       },
     };

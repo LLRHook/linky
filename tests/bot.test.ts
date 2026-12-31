@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, Collection, ComponentType, Events, GatewayIntentBits, MessageFlags, MessageFlagsBitField, MessageType, Partials, PermissionFlagsBits, PermissionsBitField, Routes, type APIEmbed, type ClientEvents, type Interaction, type Guild, type Message, type MessageCreateOptions, type InteractionReplyOptions } from 'discord.js';
 import { createBot, RESTARTING_REPLY, SHUTDOWN_DRAIN_MS } from '../src/bot';
+import { buttonInteraction, commandInteraction, type InteractionEvent } from './support/discord';
 import type { Config } from '../src/config';
 import { data } from '../src/commands/help';
 import { REWRITE_PLATFORMS } from '../src/services/LinkConfiguration';
@@ -71,6 +72,46 @@ async function command(client: Client, name: string, channelId = 'configured-cha
   });
   return replies;
 }
+
+test('Wrapped records dispatch and finalized preview counts separately and drains them on shutdown', async () => {
+  const root = mkdtempSync(join(directory, 'wrapped-'));
+  const { client, errors } = fixture({ settingsPath: join(root, 'servers.json'), rewritePlatforms: ['x', 'articles'] });
+  const events: InteractionEvent[] = [];
+  const input = 'https://publisher.example.com/news/article https://x.com/jack/status/20';
+  await dispatch(client, commandInteraction(events, { commandName: 'fix', isChatInputCommand: () => true,
+    options: { getString: () => input } }));
+  await dispatch(client, commandInteraction(events, { commandName: 'Fix with Linky', isMessageContextMenuCommand: () => true,
+    targetMessage: { content: input } }));
+  await dispatch(client, buttonInteraction(events, { isButton: () => true, customId: 'linky:copy-link', message: { components: [] } }));
+  await dispatch(client, { isChatInputCommand: () => true, commandName: 'unregistered' });
+  await client.destroy();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(events.map(event => event.name), ['reply', 'reply', 'reply']);
+  const folder = join(root, 'usage-daily');
+  const json = readdirSync(folder).map(name => readFileSync(join(folder, name), 'utf8'));
+  assert.doesNotMatch(json.join(''), /https|publisher|jack|777777777|123456789|987654321|unregistered/);
+  const counts: Record<string, number> = {};
+  for (const text of json) for (const [key, n] of Object.entries(JSON.parse(text).counts as Record<string, number>))
+    counts[key] = (counts[key] ?? 0) + n;
+  assert.equal(counts['call.slash.fix'], 1);
+  assert.equal(counts['call.message.fix'], 1);
+  assert.equal(counts['call.button.copy-link'], 1);
+  assert.equal(counts['attempt.manual.mixed.unsupported'], 2);
+  assert.equal(counts['path.explicit'], 2);
+});
+
+test('a broken Wrapped directory leaves the response intact and logs a bounded warning', async () => {
+  const root = mkdtempSync(join(directory, 'wrapped-failure-'));
+  writeFileSync(join(root, 'usage-daily'), 'private-state');
+  const { client, warnings, errors } = fixture({ settingsPath: join(root, 'servers.json') });
+  const events: InteractionEvent[] = [];
+  await dispatch(client, buttonInteraction(events, { isButton: () => true, customId: 'linky:copy-link', message: { components: [] } }));
+  await client.destroy();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(events.map(event => event.name), ['reply']);
+  assert.match(JSON.stringify(warnings), /write_failed/);
+  assert.doesNotMatch(JSON.stringify(warnings), /private-state|usage-daily|wrapped-failure/);
+});
 
 async function retryFixture(t: TestContext) {
   const caseDirectory = mkdtempSync(join(directory, 'shared-retry-'));

@@ -42,3 +42,34 @@ test('production image saves private measurements and runs the operator report w
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('production image writes a private Wrapped snapshot and exports it without credentials or npm', {
+  skip: process.env.LINKY_ARCHIVE_RUNTIME_TEST !== 'true',
+}, async () => {
+  assert.notEqual(process.getuid(), 0);
+  const root = await mkdtemp('/app/data/wrapped-smoke-');
+  const directory = join(root, 'usage-daily');
+  const require = createRequire(join(process.cwd(), 'package.json'));
+  const { UsageLedger } = require('./dist/services/UsageLedger.js');
+  const year = new Date().getUTCFullYear() - 1;
+  const ledger = new UsageLedger({ directory, now: () => Date.UTC(year, 0, 1) });
+  try {
+    ledger.sample();
+    ledger.call('slash.fix');
+    ledger.delivery({ platform: 'linkedin', mode: 'manual', outcome: 'confirmed', durationMs: 420, path: 'explicit' });
+    assert(await ledger.close());
+    assert.equal((await stat(directory)).mode & 0o777, 0o700);
+    assert.equal((await stat(join(directory, year + '-01-01.json'))).mode & 0o777, 0o600);
+    const run = format => execFileSync(process.execPath, ['dist/ops/wrapped.js', '--year', String(year), format], {
+      env: { LINK_SETTINGS_PATH: join(root, 'servers.json') }, encoding: 'utf8', timeout: 10_000,
+    });
+    const report = JSON.parse(run('--json'));
+    assert.equal(report.totals.actions['slash.fix'], 1);
+    assert.equal(report.totals.confirmedByPlatform.linkedin, 1);
+    assert.equal(report.coverage.observedDays, 1);
+    assert.match(run('--csv'), /attempt\.manual\.linkedin\.confirmed,1/);
+  } finally {
+    await ledger.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

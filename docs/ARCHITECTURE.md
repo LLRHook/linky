@@ -50,7 +50,7 @@ Logical source modules below are not separate processes. The nine `api/` wrapper
 | Id | Component | Responsibility | Technology | Owns data | Exposes | Depends on |
 |---|---|---|---|---|---|---|
 | CMP-001 | [index](../src/index.ts) | Start, log in and drain bot on signals | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-002, CMP-003, CMP-004 |
-| CMP-002 | [bot](../src/bot.ts) | Wire gateway, interactions, catch-up and service lifecycle | §4.1 bot | none (stateless or memory-only) | API-029, API-034, API-035 | CMP-058, CMP-054, CMP-077, CMP-003, CMP-004, CMP-089, CMP-093, CMP-092, CMP-086, CMP-087, CMP-090, CMP-094, CMP-091, CMP-065, CMP-045, CMP-085, CMP-043, CMP-068, CMP-074, CMP-032, CMP-010, CMP-011, CMP-078, CMP-083, CMP-080, CMP-006, CMP-084, CMP-063, CMP-013, CMP-046, CMP-082, CMP-064, CMP-048, CMP-020, CMP-029, CMP-030, CMP-018, CMP-014, CMP-017, CMP-047, CMP-067, CMP-049, CMP-023, CMP-022, CMP-024, CMP-025, CMP-028, CMP-015, CMP-031, CMP-066, CMP-111, CMP-113, CMP-114, CMP-115, CMP-116, CMP-117 |
+| CMP-002 | [bot](../src/bot.ts) | Wire gateway, interactions, catch-up and service lifecycle | §4.1 bot | none (stateless or memory-only) | API-029, API-034, API-035 | CMP-058, CMP-054, CMP-077, CMP-003, CMP-004, CMP-089, CMP-093, CMP-092, CMP-086, CMP-087, CMP-090, CMP-094, CMP-091, CMP-065, CMP-045, CMP-085, CMP-043, CMP-068, CMP-074, CMP-032, CMP-010, CMP-011, CMP-078, CMP-083, CMP-080, CMP-006, CMP-084, CMP-063, CMP-013, CMP-046, CMP-082, CMP-064, CMP-048, CMP-020, CMP-029, CMP-030, CMP-018, CMP-014, CMP-017, CMP-047, CMP-067, CMP-049, CMP-023, CMP-022, CMP-024, CMP-025, CMP-028, CMP-015, CMP-031, CMP-066, CMP-111, CMP-113, CMP-114, CMP-115, CMP-116, CMP-117, CMP-120, CMP-122 |
 | CMP-003 | [config](../src/config.ts) | Validate operator configuration and optional feature admission | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-035, CMP-029, CMP-024, CMP-006, CMP-071 |
 | CMP-004 | [logger](../src/logger.ts) | Serialize safe structured operational logs | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | Runtime / external services |
 | CMP-005 | [ArticlePosts](../src/services/ArticlePosts.ts) | Compose article cards, upload bundles and attachment-free fallback | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-006, CMP-035, CMP-036, CMP-058, CMP-071, CMP-075, CMP-119 |
@@ -168,6 +168,10 @@ Logical source modules below are not separate processes. The nine `api/` wrapper
 | CMP-117 | [leetify](../src/commands/leetify.ts) | Private panel that shows whose Leetify key a server uses and removes a saved one; refuses old key entry controls | §4.1 bot | none (stateless or memory-only) | API-067 | CMP-115 |
 | CMP-118 | [PostText](../src/services/PostText.ts) | Show a linked post's words, names and titles literally, with addresses as short working links | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-074 |
 | CMP-119 | [PostBlock](../src/services/PostBlock.ts) | Lay out Linky's cards as blocks like an X post, and publish a block without pictures Discord does not confirm | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-074 |
+| CMP-120 | [UsageActions](../src/services/UsageActions.ts) | Map recognized Discord interaction types to fixed feature labels | §4.1 bot | none | Module exports | none |
+| CMP-121 | [UsageCounts](../src/services/UsageCounts.ts) | Define daily metrics, validate totals and read bounded snapshots | §4.1 bot | ENT-017 | Module exports | CMP-014, CMP-016, CMP-120 |
+| CMP-122 | [UsageLedger](../src/services/UsageLedger.ts) | Count calls and live finalizations, sample readiness and flush private UTC days | §4.1 bot | ENT-017 | Module exports | CMP-007, CMP-120, CMP-121 |
+| CMP-123 | [wrapped](../src/ops/wrapped.ts) | Report the current or previous year from daily counts | §4.1 operations | ENT-017 | API-071 | CMP-121 |
 
 ### 4.1 Stack decision
 Source: stack-detection Stack Profile refreshed at `7a2c0ff`, 2026-11-26 from manifests/lockfile, tsconfigs, Dockerfile, Compose, workflows and source. The cached earlier profile contained stale TypeScript/version/instruction/health facts; the detected source values below take precedence. ADR-001 records the existing choice. Layout: root application plus `api/` regional entries and `workers/truth-social-relay/`. Root runner: npm, no workspaces. Lockfile owns exact package versions; manifest major.minor values follow.
@@ -266,6 +270,12 @@ sequenceDiagram
   Restart->>Discord: Login and bounded reconciliation
 ```
 Catch-up defaults off; enabled recovery covers two minutes, twenty recent channels and fifty messages/channel, four channels concurrent. Expendable invalid state omits recovery; invalid ownership/preferences never silently reset authority.
+
+### Linky Wrapped
+
+The bot increments a fixed label when it dispatches a recognized interaction. On live trace completion, diagnostics forwards only mode, platform, outcome, method, cache observation and elapsed time. The Articles switch can supply a more specific platform label for Wrapped without changing the archive. Neither stored diagnostics nor startup replay feeds these counters.
+
+One writer batches the counters on the private volume and flushes after the shutdown drain. The [yearly CLI](wrapped.md) reads only daily snapshots, including readiness samples for coverage. It has no token or network dependency. The website collector stays separate.
 
 ## 6. Deployment view
 One non-root production container runs on the Hostinger VPS with JSON state on the named volume at `/app/data`. Successful GitHub Actions CI for a main push enables Deploy for that exact tested SHA. Restricted SSH invokes `ops/deploy.sh`, which confirms startup/Discord connection and supports rollback. No CI/deploy pipeline was invoked by this adoption.
@@ -459,3 +469,4 @@ Consequences: Only one comment is visible, chosen from the provider's first page
 | 12 | 2026-12-27 | BUG-1798353278 | REVISION | CMP-118 added |
 | 13 | 2026-12-27 | FEAT-1798353278 | REVISION | CMP-119 added |
 | 14 | 2026-12-28 | BUG-1798513263 | REVISION | CMP-115 and CMP-117 no longer accept or check new keys |
+| 15 | 2026-12-31 | FEAT-1798743894 | REVISION | CMP-120 through CMP-123 implement local Wrapped counts and reports |

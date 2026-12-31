@@ -1,4 +1,4 @@
-import type { DeliveryContext, DeliveryOutcome } from './DeliveryContext';
+import type { ArticleSource, DeliveryContext, DeliveryOutcome } from './DeliveryContext';
 import type { DeliveryDiagnostics, DeliveryRequest, DeliveryStart } from './DeliveryDiagnostics';
 import { mapLinks, visibleLink } from './LinkTokens';
 import { parsePixivUrl } from './Pixiv';
@@ -7,23 +7,37 @@ import { parseSocialUrl } from './SocialProviders';
 import { parseYouTubeUrl } from './YouTube';
 import { parseYouTubeCommunityUrl } from './YouTubeCommunity';
 import { parseEromeUrl } from './EromeAlbum';
-import { parseArticleUrl } from './ArticlePreview';
+import { articleSource, parseArticleUrl } from './ArticlePreview';
 import { hasMobileShareLinks } from './MobileShareLinks';
 
 export function deliveryPlatform(content: string): DeliveryRequest['platform'] {
-  if (findQbDimesShare(content)) return 'qbdimes';
+  return deliveryLabels(content).platform;
+}
+
+export function deliveryLabels(content: string): Pick<DeliveryStart, 'platform' | 'articleSource'> {
+  if (findQbDimesShare(content)) return { platform: 'qbdimes' };
   const platforms = new Set<DeliveryRequest['platform']>();
+  const sources = new Set<ArticleSource | 'articles'>();
   mapLinks(content, (url, position) => {
     if (visibleLink(content, position)) {
       const platform = parseSocialUrl(url)?.platform ??
         (parseYouTubeUrl(url) || parseYouTubeCommunityUrl(url) ? 'youtube' : parseEromeUrl(url) ? 'erome' : parsePixivUrl(url) ? 'pixiv' : undefined) ??
-        (['instagram', 'reddit', 'facebook'] as const).find(platform => hasMobileShareLinks(url, [platform])) ??
-        (parseArticleUrl(url) ? 'articles' : undefined);
+        (['instagram', 'reddit', 'facebook'] as const).find(platform => hasMobileShareLinks(url, [platform]));
       if (platform) platforms.add(platform);
+      else {
+        const article = parseArticleUrl(url);
+        if (article) {
+          platforms.add('articles');
+          sources.add(articleSource(article));
+        }
+      }
     }
     return url;
   });
-  return platforms.size === 1 ? platforms.values().next().value! : 'mixed';
+  const platform = platforms.size === 1 ? platforms.values().next().value! : 'mixed';
+  if (platform !== 'articles') return { platform };
+  const source = sources.size === 1 ? sources.values().next().value : 'mixed';
+  return source && source !== 'articles' ? { platform, articleSource: source } : { platform };
 }
 
 /** Shared deadline and private diagnostics for automatic and explicit deliveries. */

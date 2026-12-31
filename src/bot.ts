@@ -48,6 +48,8 @@ import { createEromeMediaRuntime } from './services/EromeMediaRuntime';
 import { createEromeWorkScheduler } from './services/EromeWorkScheduler';
 import { DeliveryDiagnostics } from './services/DeliveryDiagnostics';
 import { DeliveryArchive } from './services/DeliveryArchive';
+import { usageAction } from './services/UsageActions';
+import { UsageLedger } from './services/UsageLedger';
 import { handleCopyLink } from './services/CopyLink';
 import { handleDeliveryDetails } from './services/DeliveryDetails';
 import { PreviewWatcher } from './services/PreviewWatcher';
@@ -121,7 +123,10 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   const archive = new DeliveryArchive({ directory: join(dirname(settings.settingsPath), 'delivery-logs'),
     retentionDays: settings.deliveryLogRetentionDays,
     onWarning: code => log.warn({ code }, 'Delivery archive needs attention') });
-  const diagnostics = new DeliveryDiagnostics({ path: join(dirname(settings.settingsPath), 'delivery-diagnostics.json'), archive });
+  const usage = new UsageLedger({ directory: join(dirname(settings.settingsPath), 'usage-daily'),
+    onWarning: code => log.warn({ code }, 'Wrapped counts need attention') });
+  const diagnostics = new DeliveryDiagnostics({ path: join(dirname(settings.settingsPath), 'delivery-diagnostics.json'), archive,
+    onFinalized: summary => usage.delivery(summary) });
   // A preview's attempt belongs to the person who shared the link, found through its saved source or its /fix command.
   const reportForms = new ReportForms(reports, { attempts: message => {
     const record = registry?.findByReplacement(message.id);
@@ -214,9 +219,9 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
         shutdown.abort();
         albums?.close(); previews.close();
         const results = await Promise.allSettled([scheduler.close(), mediaReady.then(media => media?.close()), personal.flush(), direct.flush(), leetifyKeys.flush(), reports.flush(), saved]);
-        const historySaved = await diagnostics.close();
-        const archiveSaved = await archive.close();
+        const [historySaved, archiveSaved, usageSaved] = await Promise.all([diagnostics.close(), archive.close(), usage.close()]);
         if (!historySaved || !archiveSaved) log.warn('Delivery history shutdown could not be confirmed');
+        if (!usageSaved) log.warn('Wrapped counts could not be saved on shutdown');
         if (results.some(result => result.status === 'rejected')) log.warn('Some shutdown cleanup could not be confirmed');
       } finally { await destroy(); }
     })();
@@ -332,6 +337,10 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     serverPreferences: (id: string) => servers.getPreferences(id), directPreferences: (id: string) => direct.get(id),
     observePreview: health.record.bind(health) };
   const interact = async (interaction: Interaction) => {
+    try {
+      const action = usageAction(interaction);
+      if (action) usage.call(action);
+    } catch { /* Measuring a request must never prevent its handler from running. */ }
     try {
       if (interaction.isChatInputCommand()) {
         if (interaction.commandName === 'help') await help(interaction, settings, servers, direct);
@@ -473,6 +482,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
       registry.start();
       replyCleanup.start();
       await checkpoint.start();
+      if (accepting) usage.start(() => accepting && client.isReady());
       // Only a clean stop is reported; after a crash the time it stopped is unknown.
       if (previous?.stoppedAt !== undefined) {
         const offlineMs = Math.max(0, readyAt - previous.stoppedAt);

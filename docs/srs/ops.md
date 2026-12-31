@@ -452,6 +452,22 @@ The system shall serialize operational errors through the bounded logger allowli
   - Given an SDK error, when logged, then only recognized type, allowed system or numeric code, HTTP status and known method are copied; arbitrary message, stack, cause, URLs, request content and bytes are excluded. LOG_LEVEL defaults info, production emits JSON and development uses pretty output; preview-failure event errorName is separately limited to a letter-led ASCII alphanumeric class of at most 64 characters and is not added to delivery history.
 - Traces: CMP-004, CMP-068
 
+#### OPS-FR-032 — Linky Wrapped usage totals
+The system shall count recognized interactions and live preview finalizations on the bot host and report each UTC year separately.
+
+- Priority: Should
+- Rationale: A short diagnostic history cannot answer which requests and previews were most frequent across a year.
+- Source: FEAT-1798743894, [operator guide](../wrapped.md)
+- Verification: Test
+- Status: Approved
+- Delivery: Implemented
+- UI: Local operator CLI
+- Acceptance:
+  - Given a recognized request, dispatch increments one fixed action label. A live finalized trace increments one platform, mode and outcome combination. Archive replay and discarded work do not increment it.
+  - Given a restart or a new UTC day, saved counts survive without event records or identifiers. The bot expires groups older than the previous calendar year. Measurement faults leave interaction and delivery handling available.
+  - Given an operator query, text and JSON distinguish calls from attempts and show monthly totals, ties and coverage. CSV preserves gaps and daily counts. Unknown dates never become zeroes.
+- Traces: ENT-017, API-071, CMP-002, CMP-018, CMP-120, CMP-121, CMP-122, CMP-123
+
 ### 3.2 Performance requirements
 
 #### OPS-NFR-001 — Archive retention and capacity
@@ -587,6 +603,7 @@ Daily review first checks coverage, then the previous daily window and seven-day
 | `OPS-FR-029` | Could | Not started | — | — | CMP-001, CMP-002, CMP-097 | Inspection |
 | `OPS-FR-030` | Could | Not started | — | API-029 | CMP-103 | Inspection |
 | `OPS-FR-031` | Should | Implemented | — | — | CMP-004, CMP-068 | Inspection |
+| `OPS-FR-032` | Should | Implemented | ENT-017 | API-071 | CMP-002, CMP-018, CMP-120, CMP-121, CMP-122, CMP-123 | Test |
 | `OPS-NFR-001` | Should | Implemented | ENT-010, ENT-011 | — | CMP-014, CMP-003 | Inspection |
 | `OPS-NFR-002` | Should | Implemented | ENT-011 | — | CMP-014 | Inspection |
 | `OPS-IR-001` | Should | Implemented | ENT-010 | API-026 | CMP-014, CMP-095 | Inspection |
@@ -599,3 +616,4 @@ Daily review first checks coverage, then the previous daily window and seven-day
 | 1 | 2026-11-26T15:44:02-05:00 | f1b9689364a5 | ADOPT | Initial OPS-FR-001 through OPS-FR-031; OPS-NFR-001 through OPS-NFR-002; OPS-IR-001; OPS-CON-001 |
 | 2 | 2026-12-26 | FEAT-1798320754 | REVISION | Configuration covers LEETIFY_GUILD_IDS and REPORT_CHANNEL_ID |
 | 3 | 2026-12-26 | FEAT-1798323120 | REVISION | REPORT_CHANNEL_ID removed |
+| 4 | 2026-12-31 | FEAT-1798743894 | REVISION | OPS-FR-032 adds private daily counts and yearly reports |

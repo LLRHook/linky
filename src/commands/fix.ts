@@ -27,7 +27,7 @@ import type { ServerPreferences } from '../services/ServerSettings';
 import { attachmentBudget, fitsAttachmentBudget } from '../services/AttachmentLimits';
 import { onlyEromeLinks, type EromeMedia, type EromeMediaBinding, type EromeMediaPreparer } from '../services/EromeMedia';
 import { createDeliveryProgress } from '../services/DeliveryProgress';
-import { createDeliveryAttempt, deliveryPlatform } from '../services/DeliveryAttempt';
+import { createDeliveryAttempt, deliveryLabels } from '../services/DeliveryAttempt';
 import type { DeliveryDiagnostics } from '../services/DeliveryDiagnostics';
 import type { PreviewWatcher, PreviewWatch } from '../services/PreviewWatcher';
 import type { ProviderHealth, ProviderAttempt } from '../services/ProviderHealth';
@@ -199,7 +199,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
   if (mixedArticles || hasMixedYouTubeCommunityLinks(content, activeConfig.rewritePlatforms.filter(platform =>
     platform !== 'erome' || isEromeAvailable(config, interaction.guildId)))) {
     const attempt = createDeliveryAttempt({ requesterId: interaction.user.id, channelId: interaction.channelId, interactionId: interaction.id,
-      guildId: interaction.guildId ?? undefined, mode: 'manual', platform: deliveryPlatform(content) }, diagnostics, undefined, signal);
+      guildId: interaction.guildId ?? undefined, mode: 'manual', ...deliveryLabels(content) }, diagnostics, undefined, signal);
     try {
       attempt.context.trace?.setPath('explicit');
       attempt.finish('unsupported');
@@ -296,7 +296,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
   }
   const progress = createDeliveryProgress(text => interaction.editReply({ content: text, allowedMentions: { parse: [] } }), { delayMs: 500 });
   const attempt = createDeliveryAttempt({ requesterId: interaction.user.id, channelId: interaction.channelId, interactionId: interaction.id,
-    guildId: interaction.guildId ?? undefined, mode: 'manual', platform: deliveryPlatform(links.map(link => link.source).join('\n')) },
+    guildId: interaction.guildId ?? undefined, mode: 'manual', ...deliveryLabels(links.map(link => link.source).join('\n')) },
     diagnostics, progress.update, signal);
   const context = attempt.context;
   const providerAttempts: ProviderAttempt[] = [];
