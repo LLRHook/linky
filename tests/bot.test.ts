@@ -18,6 +18,7 @@ import type { Config } from '../src/config';
 import { data } from '../src/commands/help';
 import { REWRITE_PLATFORMS } from '../src/services/LinkConfiguration';
 import { commandDefinitions, registerCommands } from '../src/commands/register';
+import { publishedCommands, registered as registeredBot } from './support/command-registration';
 import { ServerSettings, type ServerPreferences } from '../src/services/ServerSettings';
 import { RepostRegistry } from '../src/services/RepostRegistry';
 import { PersonalPreferences } from '../src/services/PersonalPreferences';
@@ -245,7 +246,7 @@ async function retryFixture(t: TestContext) {
   t.mock.method(f.client.guilds, 'fetch', async (id: string) => { assert.equal(id, guildId); return guild as unknown as Guild; });
   t.mock.method(f.client.channels, 'fetch', async (id: string) => { assert.equal(id, channelId); return channel as never; });
   for (const listener of f.client.listeners(Events.ClientReady)) await listener({
-    application: { commands: { set: async () => {} } }, user: { id: botId, tag: 'Linky' },
+    ...registeredBot, user: { id: botId, tag: 'Linky' },
     guilds: { cache: new Map() },
   } as unknown as Client<true>);
   const click = async (actor = memberId) => {
@@ -431,7 +432,7 @@ test('configured media startup failure retains cleanup until a successful bot re
       return channel as unknown as Awaited<ReturnType<typeof f.client.channels.fetch>>;
     });
     for (const listener of f.client.listeners(Events.ClientReady)) await listener({
-      application: { commands: { set: async () => {} } }, user: { id: botId, tag: 'Linky' },
+      ...registeredBot, user: { id: botId, tag: 'Linky' },
       guilds: { cache: new Map() },
     } as unknown as Client<true>);
     assert.deepEqual(f.errors, []);
@@ -481,7 +482,7 @@ for (const hasSystemChannel of [true, false]) {
     const guild = { id: '111111111111111111', systemChannel: hasSystemChannel ? channel : null, channels: { cache: new Map([['general', channel]]) } };
     client.emit(Events.GuildCreate, guild as unknown as Guild);
     for (const listener of client.listeners(Events.ClientReady)) await listener({ user: { id: '1491240385031311470', tag: 'Linky#0805' }, guilds: { cache: new Map([[guild.id, guild]]) },
-      application: { commands: { set: async () => [] } },
+      ...registeredBot,
     } as unknown as Client<true>);
     assert.equal(sends, 0);
     assert.ok(logs.some(entry => JSON.stringify(entry).includes('Logged in as Linky#0805')));
@@ -496,6 +497,7 @@ test('/help describes the active link features privately and without mentions', 
   assert.equal(replies[0].flags, MessageFlags.Ephemeral);
   assert.deepEqual(replies[0].allowedMentions, { parse: [] });
   assert.match(replies[0].content!, /enabled in this channel/);
+  assert.match(replies[0].content!, /outdated.*reselect \/fix.*Apps → Fix with Linky/);
   assert.match(replies[0].content!, /X, Instagram, TikTok/);
   assert.match(replies[0].content!, /English with a small source-language label/);
   for (const page of ['privacy', 'terms', 'support']) assert.ok(replies[0].content!.includes(`https://linkybot.dev/${page}`));
@@ -523,7 +525,7 @@ test('/autofix dispatch saves a private per-server choice and restart cleanup re
   assert.deepEqual(JSON.parse(readFileSync(personalPath, 'utf8')), { [guildId]: [userId], [departed]: [userId] });
   const restarted = fixture({ settingsPath: path });
   for (const listener of restarted.client.listeners(Events.ClientReady)) await listener({
-    application: { commands: { set: async () => {} } }, user: { id: '1491240385031311470', tag: 'Linky' },
+    ...registeredBot, user: { id: '1491240385031311470', tag: 'Linky' },
     guilds: { cache: new Map([[guildId, {}]]) },
   } as unknown as Client<true>);
   assert.deepEqual(JSON.parse(readFileSync(personalPath, 'utf8')), { [guildId]: [userId] });
@@ -649,11 +651,13 @@ test('expired command replies are logged without sending another reply', async (
 
 test('registration installs the public slash commands and message context action', async () => {
   const calls: unknown[] = [];
+  const id = registeredBot.application.id;
   await registerCommands({
-    get: async route => { calls.push(route); return { id: 'application-id' }; },
-    put: async (route, options) => { calls.push([route, options]); return []; },
+    get: async route => { calls.push(route); return route === Routes.oauth2CurrentApplication() ? { id } : []; },
+    put: async (route, options) => { calls.push([route, options]); return publishedCommands(id); },
   });
-  assert.deepEqual(calls, [Routes.oauth2CurrentApplication(), [Routes.applicationCommands('application-id'), { body: commandDefinitions }]]);
+  assert.deepEqual(calls, [Routes.oauth2CurrentApplication(), Routes.applicationCommands(id),
+    [Routes.applicationCommands(id), { body: commandDefinitions }]]);
   assert.deepEqual(commandDefinitions.map(command => command.name), ['help', 'setup', 'settings', 'diagnose', 'fix', 'prompt', 'autofix', 'personal', 'wrapped', 'leetify', 'report', 'Fix with Linky', 'Report to Linky']);
   const fix = commandDefinitions.find(command => command.name === 'fix');
   assert(fix && 'options' in fix && fix.options?.some(option => option.name === 'replies' && !option.required));
@@ -667,25 +671,40 @@ test('failed application authentication leaves registered commands untouched', a
   }), /Unauthorized/);
 });
 
+test('startup logs an unchanged command count without issuing a write or including a remote object', async () => {
+  const { client, logs, errors } = fixture();
+  await startBot(client);
+  assert.deepEqual(errors, []);
+  const sync = logs.filter(line => Array.isArray(line) && line[1] === 'Discord command sync');
+  assert.deepEqual(sync, [[{ status: 'unchanged', commands: commandDefinitions.length }, 'Discord command sync']]);
+  assert.ok(logs.some(line => JSON.stringify(line).includes('Logged in as Linky')));
+});
+
 test('startup installs all commands before reporting readiness', async () => {
   const { client, logs, errors } = fixture();
   const calls: unknown[] = [];
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
-  const application = { commands: { set: async (definitions: unknown) => { calls.push(definitions); await gate; } } };
+  const rest = { get: async () => [], put: async (_route: string, options: { body: unknown }) => {
+    calls.push(options.body);
+    await gate;
+    return publishedCommands();
+  } };
   assert.deepEqual(calls, []);
-  const ready = { application, user: { id: '1491240385031311470', tag: 'Linky' }, guilds: { cache: new Map() } } as unknown as Client<true>;
+  const ready = { ...registeredBot, rest, user: { id: '1491240385031311470', tag: 'Linky' }, guilds: { cache: new Map() } } as unknown as Client<true>;
   const listeners = client.listeners(Events.ClientReady);
   assert.equal(listeners.length, 1);
   // EventEmitter.emit does not await an async listener. Observe its actual completion,
   // including diagnostics initialization, while registration stays explicitly gated.
   const startup = Promise.all(listeners.map(listener => listener(ready)));
+  await new Promise<void>(resolve => setImmediate(resolve));
   assert.deepEqual(calls, [commandDefinitions]);
   assert.equal(logs.some(entry => JSON.stringify(entry).includes('Logged in as')), false);
   release();
   await startup;
   await client.destroy();
   assert.deepEqual(calls, [commandDefinitions], 'The complete command set is installed exactly once');
+  assert.ok(logs.some(line => JSON.stringify(line).includes('"status":"updated"')));
   assert.deepEqual(errors, []);
   assert.ok(logs.some(entry => JSON.stringify(entry).includes('Logged in as Linky')));
 });
@@ -696,13 +715,25 @@ test('failed startup registration disconnects without reporting readiness', asyn
   const destroy = client.destroy.bind(client);
   client.destroy = async () => { destroyed = true; await destroy(); };
   client.emit(Events.ClientReady, {
-    application: { commands: { set: async () => { throw new Error('Registration unavailable'); } } },
+    ...registeredBot, rest: { get: async () => { throw new Error('Registration unavailable'); } },
   } as unknown as Client<true>);
   await new Promise<void>(resolve => setImmediate(resolve));
   assert.equal(destroyed, true);
   await client.destroy();
   assert.equal(errors.length, 1);
   assert.equal(logs.some(entry => /Logged in as|Serving /.test(JSON.stringify(entry))), false);
+});
+
+test('an unconfirmed write cannot start Wrapped or claim a successful login', async () => {
+  const { client, logs, errors } = fixture();
+  const partial = publishedCommands().slice(1);
+  for (const listener of client.listeners(Events.ClientReady)) await listener({
+    ...registeredBot, rest: { get: async () => partial, put: async () => partial },
+    user: { id: registeredBot.application.id, tag: 'Linky' }, guilds: { cache: new Map() },
+  } as unknown as Client<true>);
+  assert.equal(errors.length, 1);
+  assert.match(JSON.stringify(errors), /Command registration failed/);
+  assert.doesNotMatch(JSON.stringify(logs), /Logged in as|Serving |Discord command sync/);
 });
 
 test('startup restores repost ownership and fetches reply excerpts across bot restarts', { timeout: 5000 }, async () => {
@@ -725,7 +756,7 @@ test('startup restores repost ownership and fetches reply excerpts across bot re
       translateTweets: false }, new ServerSettings(settingsPath));
     Object.assign(client, { user: { id: botId } });
     for (const listener of client.listeners(Events.ClientReady)) await listener({
-      application: { commands: { set: async () => {} } }, user: { id: botId, tag: 'Linky' },
+      ...registeredBot, user: { id: botId, tag: 'Linky' },
       guilds: { cache: new Map() },
     } as unknown as Client<true>);
     assert.deepEqual(errors, []);
@@ -1128,7 +1159,7 @@ test('YouTube controls obey current server scope, thread inheritance, operator l
       serverIds: scenario.operator === 'server' ? [guildId] : [], rewritePlatforms: scenario.platform === false ? [] : ['youtube'],
       youtubeApiKey: scenario.key === false ? undefined : 'unit-test-key' }, servers);
     for (const listener of client.listeners(Events.ClientReady)) await listener({
-      application: { commands: { set: async () => {} } }, user: { id: botId, tag: 'Linky' }, guilds: { cache: new Map() },
+      ...registeredBot, user: { id: botId, tag: 'Linky' }, guilds: { cache: new Map() },
     } as unknown as Client<true>);
     requests.length = 0;
     const events: { name: string; payload: any }[] = [];
@@ -1170,7 +1201,7 @@ const snowflakeAt = (timestamp: number, sequence = 0) => String((BigInt(timestam
 async function startBot(client: Client) {
   Object.assign(client, { user: { id: restartBotId } });
   for (const listener of client.listeners(Events.ClientReady)) await listener({
-    application: { commands: { set: async () => {} } }, user: { id: restartBotId, tag: 'Linky' }, guilds: { cache: new Map() },
+    ...registeredBot, user: { id: restartBotId, tag: 'Linky' }, guilds: { cache: new Map() },
   } as unknown as Client<true>);
 }
 

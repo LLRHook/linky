@@ -213,3 +213,20 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** fixed-pending-migration
 - **Fix:** Associate manual deliveries through live command metadata, never a timestamp guess. Scope automatic deliveries to the source and channel. Prune before reporting and restart backfill. Omit UUID and absolute start time from new summaries. Covered by delivery diagnostics, manual fix, report and dispatch tests.
 - **Docs:** docs/problem-reports.md, docs/operator-reliability.md, docs/discord-verification.md, docs/DATA_CONTRACTS.md
+
+### [BUG-1798756637] Updating the global /fix command can leave a cached Discord command unusable
+- [x] **Severity:** high
+- **Area:** commands, reliability
+- **File(s):** src/commands/register.ts, src/bot.ts, tests/command-sync.test.ts
+- **Observation:** After the Wrapped release, Discord rejected an older /fix before dispatching it to Linky. Both startup and the CLI also submit the entire global list on every run without checking for changes.
+- **Expected:** Preserve the currently published /fix and message shortcut, detect future contract changes in review, leave matching commands untouched, and explain the cached-command fallback.
+- **Req:** CMD-IR-001, OPS-FR-034
+- **Depends on:** none
+- **Repro / Notes:** A global schema change triggers Discord version checks on older clients. Unchanged command versions stayed stable across the release. A redundant PUT is unnecessary, but eliminating it alone cannot refresh a stale client. Exercise the registration and recovery paths offline.
+- **Found by:** user
+- **Class:** reliability
+- **Bump:** patch
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Startup and the CLI compare global commands before writing, confirm real updates and refuse malformed reads. Tests pin the published /fix, message shortcut and /wrapped contracts. Help explains Discord's pre-dispatch rejection and recovery.
+- **Docs:** README.md, docs/self-hosting.md, docs/ARCHITECTURE.md, docs/DATA_CONTRACTS.md, docs/srs/commands.md

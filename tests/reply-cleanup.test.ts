@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ChannelType, Collection, ComponentType, Events, MessageFlags, MessageFlagsBitField, MessageType, type APIMessageTopLevelComponent, type Client, type Interaction, type ThreadChannel } from 'discord.js';
 import { createBot } from '../src/bot';
+import { registered as registeredBot } from './support/command-registration';
 import { ServerSettings } from '../src/services/ServerSettings';
 import { RepostRegistry } from '../src/services/RepostRegistry';
 import { ReplyCleanupJournal } from '../src/services/ReplyCleanupJournal';
@@ -78,7 +79,7 @@ async function fixture(t: TestContext, { enabled = true, registered = false, cap
       assert.equal(message, ID); if (!parentExists) throw error(10008); return parent;
     } } } as never;
   });
-  if (registered) for (const listener of client.listeners(Events.ClientReady)) await listener({ application: { commands: { set: async () => {} } }, user: { id: BOT, tag: 'Linky' }, guilds: { cache: new Map() } } as unknown as Client<true>);
+  if (registered) for (const listener of client.listeners(Events.ClientReady)) await listener({ ...registeredBot, user: { id: BOT, tag: 'Linky' }, guilds: { cache: new Map() } } as unknown as Client<true>);
   const manualRemove = async (gateway = false) => dispatch(client, { isButton: () => true, customId: 'linky:remove-manual', guildId: GUILD, channelId: CHANNEL,
     applicationId: BOT, client, user: { id: OWNER }, message: parent, deferUpdate: async () => {}, followUp: async (payload: unknown) => { warnings.push(payload); },
     deleteReply: async () => { events.push('manual-parent-delete'); parentExists = false; if (gateway) Reflect.apply(client.emit, client, [Events.MessageDelete, parent]); } });

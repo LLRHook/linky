@@ -14,7 +14,7 @@ import { execute as fix, removeManual } from './commands/fix';
 import { directVideoDetails } from './commands/fixYouTube';
 import { execute as prompt, handleStatus as promptStatus } from './commands/prompt';
 import { handleSetupComponent } from './commands/setupPanel';
-import { commandDefinitions } from './commands/register';
+import { syncCommands } from './commands/register';
 import { ServerSettings } from './services/ServerSettings';
 import { PersonalPreferences } from './services/PersonalPreferences';
 import { DirectPreferences } from './services/DirectPreferences';
@@ -461,7 +461,8 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     const since = previous?.stoppedAt ?? previous?.aliveAt;
     if (settings.catchUp && since !== undefined) seenLive = new Set();
     try {
-      await readyClient.application.commands.set(commandDefinitions);
+      const sync = await syncCommands(readyClient.rest, readyClient.application.id);
+      log.info(sync, 'Discord command sync');
       // The new command descriptions and off options must be registered before default counting starts.
       wrappedCommandsReady = true;
       await personal.retainGuilds(readyClient.guilds.cache.keys());
@@ -539,7 +540,9 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
           .finally(() => { seenLive = undefined; }));
       }
     } catch (err) {
-      log.error({ err }, 'Command registration failed; disconnecting');
+      // The logger's err serializer only records allowlisted status and code fields.
+      log.error({ err }, wrappedCommandsReady
+        ? 'Service initialization failed; disconnecting' : 'Command registration failed; disconnecting');
       await client.destroy();
     }
   });

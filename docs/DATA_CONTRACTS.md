@@ -601,7 +601,7 @@ Direction: **exposed**. Style: CLI. Endpoint: `npm run register-commands`. Owner
 
 Auth: Operator Discord credential. Request: Current app resolved by REST; no options.
 
-Response: Replace global commandDefinitions. Errors / idempotency / pagination / rate limits: Repeated PUT same schema; missing token/REST exits1. Source: owning module in Architecture §4.
+Reports the global command count and whether the list was unchanged or updated. Both CLI and Gateway startup read the full application list with localizations. They only PUT the complete desired list on a difference and check the response before accepting it. The CLI exits unsuccessfully on missing credentials, REST failure or an unconfirmed list. Startup disconnects without claiming readiness on failure.
 
 ### API-031 — Tested revision deploy (v1.0.0)
 Direction: **exposed**. Style: CLI. Endpoint: `bash ops/deploy.sh <fullRevision>`. Owner/consumer: CMP-097.

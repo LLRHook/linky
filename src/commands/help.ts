@@ -28,7 +28,7 @@ export async function execute(interaction: ChatInputCommandInteraction, settings
     await interaction.reply({
       content: [
         '**Linky in DMs and group DMs**',
-        'Use /fix link: or Apps → Fix with Linky to request a preview. Linky keeps the original message and does not monitor DMs.',
+        'Use /fix link: for a preview. If Discord says it’s outdated, reselect /fix or use Apps → Fix with Linky on the message. Linky keeps the original and does not monitor DMs.',
         ...directSummary(settings, saved),
         'Top comments are on by default for single X, Bluesky, LinkedIn and YouTube posts when available. Use /fix replies:false to hide the comment for one request.',
         'Use /personal to view or change your DM defaults privately. Try /personal replies:false or /personal reset:true.',
@@ -71,7 +71,7 @@ export async function execute(interaction: ChatInputCommandInteraction, settings
       recap, ...support,
       'Use !nolinky anywhere to skip a message. Links in <angle brackets>, code or spoilers are left alone.',
       '/autofix enabled:false privately skips your messages in this server; enabled:true restores it. Manual commands still work.',
-      'Use /fix media_only:true for private Bluesky image files, /fix link: or Apps → Fix with Linky for an explicit preview. Personal installs run commands only; no DM monitoring.',
+      'Use /fix link: for previews. If outdated, reselect /fix or use Apps → Fix with Linky. Use /fix media_only:true for private Bluesky image files. Personal installs only run commands.',
       'Manage Server: /setup selects channels, mode and platforms. Test here posts a sample. /diagnose checks privately. /settings has more choices. /leetify shows status.',
     ].join('\n\n'),
     flags: MessageFlags.Ephemeral,

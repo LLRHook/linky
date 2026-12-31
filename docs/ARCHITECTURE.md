@@ -139,7 +139,7 @@ Logical source modules below are not separate processes. The nine `api/` wrapper
 | CMP-088 | [fixMedia](../src/commands/fixMedia.ts) | The caller can publish a card in place of a block whose media is not confirmed. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-015, CMP-019, CMP-023, CMP-028, CMP-046, CMP-111 |
 | CMP-089 | [help](../src/commands/help.ts) | Own data, execute | §4.1 bot | none (stateless or memory-only) | API-001 | CMP-003, CMP-065, CMP-092, CMP-064, CMP-024 |
 | CMP-090 | [prompt](../src/commands/prompt.ts) | Own data, execute, handleStatus | §4.1 bot | none (stateless or memory-only) | API-008, API-020 | CMP-048 |
-| CMP-091 | [register](../src/commands/register.ts) | Replace the global command list with Linky's public commands. | §4.1 bot | none (stateless or memory-only) | API-030 | CMP-089, CMP-093, CMP-092, CMP-086, CMP-087, CMP-090, CMP-085, CMP-116, CMP-117, CMP-124 |
+| CMP-091 | [register](../src/commands/register.ts) | Read global commands, skip matching definitions and confirm required updates | §4.1 bot | none (stateless or memory-only) | API-030 | CMP-089, CMP-093, CMP-092, CMP-086, CMP-087, CMP-090, CMP-085, CMP-116, CMP-117, CMP-124, CMP-130 |
 | CMP-092 | [settings](../src/commands/settings.ts) | Own PLATFORM_NAMES, effectivePreferences, data, execute | §4.1 bot | none (stateless or memory-only) | API-003 | CMP-003, CMP-065, CMP-035, CMP-064, CMP-024 |
 | CMP-093 | [setup](../src/commands/setup.ts) | Own data, execute | §4.1 bot | none (stateless or memory-only) | API-002 | CMP-065, CMP-003, CMP-035, CMP-094 |
 | CMP-094 | [setupPanel](../src/commands/setupPanel.ts) | Share the current-channel check with the explicit test; a saved enable flag alone is not readiness. | §4.1 bot | none (stateless or memory-only) | API-009, API-010 | CMP-003, CMP-065, CMP-035, CMP-064, CMP-092, CMP-024 |
@@ -178,6 +178,7 @@ Logical source modules below are not separate processes. The nine `api/` wrapper
 | CMP-127 | [WrappedSnapshot](../src/services/WrappedSnapshot.ts) | Derive references, encrypt the whole file and check authenticated input | §4.1 bot | ENT-018 | Module exports | CMP-121, CMP-125 |
 | CMP-128 | [WrappedCard](../src/commands/WrappedCard.ts) | Build one annual card for preview and publication and check the UTC window | §4.1 bot | none | API-072 | CMP-125 |
 | CMP-129 | [WrappedShare](../src/commands/WrappedShare.ts) | Check channel access and publish or remove only the caller’s card | §4.1 bot | none | API-072 | none |
+| CMP-130 | [CommandComparison](../src/commands/CommandComparison.ts) | Compare published Discord definitions with the requested command list | §4.1 bot | none | Module exports | none |
 
 ### 4.1 Stack decision
 Source: stack-detection Stack Profile refreshed at `7a2c0ff`, 2026-11-26 from manifests/lockfile, tsconfigs, Dockerfile, Compose, workflows and source. The cached earlier profile contained stale TypeScript/version/instruction/health facts; the detected source values below take precedence. ADR-001 records the existing choice. Layout: root application plus `api/` regional entries and `workers/truth-social-relay/`. Root runner: npm, no workspaces. Lockfile owns exact package versions; manifest major.minor values follow.

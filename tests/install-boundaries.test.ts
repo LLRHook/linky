@@ -9,6 +9,7 @@ import { ApplicationCommandType, ApplicationCommandOptionType, ApplicationIntegr
 import { createBot } from '../src/bot';
 import { emptyTotals, WrappedSnapshot } from '../src/services/WrappedSnapshot';
 import { registerCommands } from '../src/commands/register';
+import { publishedCommands, registered as registeredBot } from './support/command-registration';
 import { TEST_BOT_ID, TEST_CHANNEL_ID, TEST_GUILD_ID, TEST_USER_ID } from './support/discord';
 
 const directory = mkdtempSync(join(tmpdir(), 'linky-install-boundaries-'));
@@ -17,8 +18,8 @@ after(() => rmSync(directory, { recursive: true, force: true }));
 test('only the listed commands reach personal installs and DMs; every other command is server-only with its admin default', async () => {
   let body: RESTPutAPIApplicationCommandsJSONBody = [];
   await registerCommands({
-    get: async () => ({ id: TEST_BOT_ID }),
-    put: async (_route, options) => { body = options?.body as RESTPutAPIApplicationCommandsJSONBody; return []; },
+    get: async route => route.endsWith('/commands') ? [] : { id: TEST_BOT_ID },
+    put: async (_route, options) => { body = options?.body as RESTPutAPIApplicationCommandsJSONBody; return publishedCommands(); },
   });
   const { ChatInput, Message } = ApplicationCommandType;
   const everywhere = { installs: [ApplicationIntegrationType.GuildInstall, ApplicationIntegrationType.UserInstall],
@@ -90,7 +91,7 @@ function packetBot(t: TestContext, personalWrappedKey?: string, seedYear?: numbe
   return { client, keyFile, errors, sent, request,
     async register() {
       for (const listener of client.listeners(Events.ClientReady)) await listener({
-        application: { commands: { set: async () => {} } }, user: { id: TEST_BOT_ID, tag: 'Linky' },
+        ...registeredBot, user: { id: TEST_BOT_ID, tag: 'Linky' },
         guilds: { cache: new Map() },
       } as unknown as Client<true>);
     },

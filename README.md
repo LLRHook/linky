@@ -19,6 +19,8 @@ The [dated preview support observations](docs/provider-checks.md#dated-preview-s
 
 **[Add Linky to your account](https://discord.com/oauth2/authorize?client_id=1491240385031311470&integration_type=1&scope=applications.commands)** to use `/fix link:` and a message's **Apps → Fix with Linky** action in servers or DMs. Both installs also offer private `/help`, `/report` and **Apps → Report to Linky**. An account install works in DMs, group DMs and servers without a bot installation where Discord allows the command. If a server channel is unavailable to Linky, a public fix requires both regular and thread send permission. Each fix handles up to three supported links, or five YouTube community posts together within Discord's shared card limits. Share community posts separately from other supported links and YouTube videos. It keeps the source message; single YouTube videos keep the native player and can include [video details](#personal-previews). Personal installation does not watch your DMs or enable automatic fixing in servers.
 
+**If Discord says /fix is outdated**, close the old command, select Linky's `/fix` again from the command picker and try once more. If the link is already in chat, you can also open that message's **Apps → Fix with Linky**. [Discord refreshes outdated global commands](https://docs.discord.com/developers/interactions/application-commands#making-a-global-command) before the bot receives a request. To skip personal counting for a fix, use the refreshed `/fix` with `skip_wrapped:true`.
+
 You must be the server owner or have **Administrator** or **Manage Server** permission in that server to enable Linky.
 
 1. Choose your server and authorize Linky.
