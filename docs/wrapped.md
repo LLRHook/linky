@@ -33,16 +33,20 @@ Only the current and previous UTC calendar years can be read. The full 2027 repo
 
 | Question | Measure | Limits |
 | --- | --- | --- |
-| Which commands or controls get used? | `totals.actions` and `totals.callsByKind` | Each recognized request counts once at dispatch. Users can repeat requests. A denied or failed request still counts. |
+| Which commands or controls get used? | `totals.actions` and `totals.callsByKind` | Each dispatched request counts once, even if its handler later declines it or fails. Requests that only receive a restarting notice are excluded. |
 | Do people use the message menu? | Compare `message.fix` with `slash.fix` | Both are calls. Automatic previews have no such call. |
 | Which platforms get previews? | `totals.platforms` by attempts and `totals.confirmedByPlatform` by confirmations | Each finalized attempt contributes one platform, even with multiple links. A retry can add another attempt. |
+| Where do people rely on manual previews? | Read the Automatic and Manual columns for each platform, or `totals.byPlatform.youtube.modes` for YouTube | Compare the two counts for that platform. In `byPlatform`, missing mode or outcome keys mean no recorded attempts in that category. |
+| Why did a platform get fewer confirmations? | Check its `outcomes` under `byPlatform`, including monthly breakdowns | These are outcome counts across both modes. Use daily attempt keys to split an outcome by mode. |
 | How often did Linky confirm delivery? | `totals.confirmed` out of `totals.attempts`, with `totals.outcomes` for the other results | Partial, declined and failed attempts remain in the denominator. Confirmation cannot establish playback or satisfaction. |
 | When was Linky busiest? | `totals.peakCalls` and `totals.peakAttempts` | All tied UTC dates appear. No positive count gives no peak. Consult coverage for those dates. |
 | What changed during the year? | `months` has the same rollups and coverage as the full report | Check measured periods before comparing raw volumes. Missing months have null totals. |
 
 The observer sees slash commands, message actions, buttons, select menus and submitted report forms through [fixed labels](../src/services/UsageActions.ts). Link-style buttons open URLs directly and generate no Discord interaction for Linky. Unknown controls and autocomplete are ignored. No command arguments, selected values or form contents are counted.
 
-Attempts enter the totals on **live finalization** of the existing delivery trace. The trace can be automatic or manual. A discarded no-op, a request rejected before a trace begins, private media-only responses and the separate manual QB Dimes card path have no finalized trace. Those commands still count. Recovery of old records does not create new counts. The short [delivery archive](operator-reliability.md) uses start dates and can include recovered attempts, so its figures can differ.
+Attempts enter the totals on **live finalization** of a delivery trace. A discarded no-op or a request rejected before a trace begins adds no attempt. **Test here** in setup, private media-only responses and manual QB Dimes cards count as calls only. An album button can also start a delivery trace, which inherits the automatic or manual mode of the original preview.
+
+Recovery of old records does not create new counts. The short [delivery archive](operator-reliability.md) uses start dates and can include recovered attempts, so its figures can differ.
 
 The report splits recognized LinkedIn, Truth Social, Mastodon, Leetify and MyAnimeList links out of the Articles setting. `pdf-link` means a link path ending in `.pdf`, regardless of what a server returns. Other pages stay under `articles`. `mixed` includes attempts with several source types or no single recognized platform. The bot never stores a hostname in these counters.
 

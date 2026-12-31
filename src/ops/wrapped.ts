@@ -38,6 +38,7 @@ function summarize(days: Day[]) {
   if (!observed.length) return { coverage, totals: null };
   let calls = 0, attempts = 0;
   const actions: Counts = {}, byKind: Counts = {}, modes: Counts = {}, platforms: Counts = {}, outcomes: Counts = {};
+  const byPlatform: Record<string, { modes: Counts; outcomes: Counts }> = {};
   const confirmedByPlatform: Counts = {}, paths: Counts = {}, cache: Counts = {}, latency: Counts = {};
   const callsPerDay: Counts = {}, attemptsPerDay: Counts = {};
   for (const { day, counts } of observed) {
@@ -56,6 +57,9 @@ function summarize(days: Day[]) {
           tally(modes, label, n);
           tally(platforms, platform, n);
           tally(outcomes, outcome, n);
+          const details = byPlatform[platform] ??= { modes: {}, outcomes: {} };
+          tally(details.modes, label, n);
+          tally(details.outcomes, outcome, n);
           if (outcome === 'confirmed') tally(confirmedByPlatform, platform, n);
           break;
         case 'path': tally(paths, label, n); break;
@@ -67,6 +71,7 @@ function summarize(days: Day[]) {
   return { coverage, totals: {
     calls, attempts, confirmed: outcomes.confirmed ?? 0,
     actions: ranked(actions), callsByKind: ranked(byKind), platforms: ranked(platforms),
+    byPlatform,
     confirmedByPlatform: ranked(confirmedByPlatform), modes: ranked(modes), outcomes: ranked(outcomes),
     paths: ranked(paths), cache: ranked(cache), latency: ranked(latency),
     peakCalls: peak(callsPerDay), peakAttempts: peak(attemptsPerDay),
@@ -148,9 +153,17 @@ export function wrappedText(report: Report): string {
       const entries = Object.entries(totals.actions).filter(([key]) => key.startsWith(kind + '.'));
       if (entries.length) lines.push(list(Object.fromEntries(entries)));
     }
-    lines.push('', `${totals.confirmed} confirmed out of ${totals.attempts} finalized preview attempts`,
-      `Platforms by attempts   ${list(totals.platforms)}`, `Platforms by confirmations   ${list(totals.confirmedByPlatform)}`,
-      `Modes   ${list(totals.modes)}`, `Outcomes   ${list(totals.outcomes)}`, `Delivery methods   ${list(totals.paths)}`,
+    lines.push('', `${totals.confirmed} confirmed out of ${totals.attempts} finalized preview attempts`);
+    if (totals.attempts) {
+      const row = (name: string, ...cells: (number | string)[]) =>
+        name.padEnd(14) + cells.map(cell => String(cell).padStart(14)).join('');
+      lines.push(row('Platform', 'Attempts', 'Automatic', 'Manual', 'Confirmed'));
+      for (const [name, count] of Object.entries(totals.platforms)) {
+        const { modes, outcomes } = totals.byPlatform[name];
+        lines.push(row(name, count, modes.automatic ?? 0, modes.manual ?? 0, outcomes.confirmed ?? 0));
+      }
+    }
+    lines.push(`Modes   ${list(totals.modes)}`, `Outcomes   ${list(totals.outcomes)}`, `Delivery methods   ${list(totals.paths)}`,
       `Cache   ${list(totals.cache)}`, `Response time   ${list(totals.latency)}`);
     if (totals.peakCalls) lines.push(`Most calls in a UTC day   ${totals.peakCalls.count} on ${totals.peakCalls.days.join(', ')}`);
     if (totals.peakAttempts) lines.push(`Most attempts in a UTC day   ${totals.peakAttempts.count} on ${totals.peakAttempts.days.join(', ')}`);

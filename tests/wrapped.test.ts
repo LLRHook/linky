@@ -54,6 +54,8 @@ test('Wrapped selects one UTC year, ranks calls separately from previews, preser
   assert.deepEqual(totals.callsByKind, { slash: 3, message: 1, button: 1 });
   assert.deepEqual(totals.platforms, { x: 3, youtube: 2 });
   assert.deepEqual(totals.confirmedByPlatform, { x: 2 });
+  assert.deepEqual(totals.byPlatform.x, { modes: { automatic: 3 }, outcomes: { confirmed: 2, partial: 1 } });
+  assert.deepEqual(totals.byPlatform.youtube, { modes: { manual: 2 }, outcomes: { timeout: 2 } });
   assert.deepEqual(totals.modes, { automatic: 3, manual: 2 });
   assert.deepEqual(totals.outcomes, { confirmed: 2, timeout: 2, partial: 1 });
   assert.deepEqual(totals.paths, { native: 3, unknown: 2 });
@@ -64,9 +66,12 @@ test('Wrapped selects one UTC year, ranks calls separately from previews, preser
   assert.equal(report.months.length, 12);
   assert.equal(report.months[0].totals?.calls, 4);
   assert.equal(report.months[1].totals?.attempts, 1);
+  assert.deepEqual(report.months[1].totals?.byPlatform.x.outcomes, { partial: 1 });
   assert.equal(report.months[2].totals, null);
   const text = wrappedText(report);
   assert.match(text, /2 confirmed out of 5 finalized preview attempts/);
+  assert.match(text, /^x\s+3\s+3\s+0\s+2$/m);
+  assert.match(text, /^youtube\s+2\s+0\s+2\s+0$/m);
   assert.match(text, /2027-01-02, 2027-01-03/);
   assert.match(text, /2027-03\s+0\/31\s+unknown/);
   assert.doesNotMatch(text, /slash.prompt/);
@@ -76,6 +81,21 @@ test('Wrapped selects one UTC year, ranks calls separately from previews, preser
   assert.match(csv, /2027-02-02,partial,1,96,,0\r\n/);
   assert.doesNotMatch(csv, /2028|prompt/);
   assert.equal((await wrappedReport(directory, 2028, wall)).totals?.calls, 1);
+});
+
+test('the platform table keeps manual and automatic attempts together without attributing another platform’s confirmations', async t => {
+  const { directory } = await setup(t);
+  const now = () => Date.parse('2027-01-01T11:10:00Z');
+  const usage = new UsageLedger({ directory, now });
+  usage.delivery({ ...auto, platform: 'youtube' });
+  usage.delivery(manual);
+  usage.delivery({ ...manual, platform: 'x', outcome: 'partial' });
+  await usage.close();
+  const report = await wrappedReport(directory, 2027, now());
+  assert.deepEqual(report.totals?.byPlatform.youtube, { modes: { automatic: 1, manual: 1 }, outcomes: { confirmed: 1, timeout: 1 } });
+  assert.deepEqual(report.totals?.byPlatform.x, { modes: { manual: 1 }, outcomes: { partial: 1 } });
+  assert.match(wrappedText(report), /^youtube\s+2\s+1\s+1\s+1$/m);
+  assert.match(wrappedText(report), /^x\s+1\s+0\s+1\s+0$/m);
 });
 
 test('the report distinguishes no data, quiet dates, leap years, elapsed slots and future observations', async t => {
