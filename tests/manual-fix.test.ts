@@ -10,7 +10,7 @@ import { PreviewWatcher } from '../src/services/PreviewWatcher';
 import type { DeliveryOutcome } from '../src/services/DeliveryContext';
 import { createMobileShareLinkNormalizer } from '../src/services/MobileShareLinks';
 import type { ServerPreferences } from '../src/services/ServerSettings';
-import type { InstagramPost } from '../src/services/InstagramPost';
+import { createInstagramLookup, type InstagramPost } from '../src/services/InstagramPost';
 import { fetchTweetStatus, type TweetTranslation } from '../src/services/TweetTranslation';
 import { parseYouTubeCommunityUrl, type YouTubeCommunityPost } from '../src/services/YouTubeCommunity';
 import { createArticleLookup, type ArticlePreview } from '../src/services/ArticlePreview';
@@ -655,6 +655,25 @@ test('manual Instagram delivery confirms OGInstagram for slash and context actio
     assert.deepEqual(originalControls(f), ['https://www.instagram.com/p/DdKVPMEhTXe/']);
     assert.equal(f.input.targetMessage.content, original);
     for (const event of f.events.filter(event => event.name === 'edit')) assert.deepEqual(event.payload.allowedMentions, { parse: [] });
+  }
+});
+
+test('after an Instagram 403 both manual actions keep the Reel link when the gallery has only a thumbnail', async () => {
+  const original = 'https://www.instagram.com/reel/DdFKS1ABmK4/';
+  for (const context of [false, true]) {
+    const f = command(original, context), preview = previewChecks(f), requests: string[] = [];
+    const lookupInstagram = createInstagramLookup(async input => {
+      requests.push(String(input));
+      return new Response('provider refusal details', { status: 403 });
+    });
+    f.state.render = content => [{ url: content, thumbnail: { url: 'https://media.example/post.jpg' } }];
+    await execute(f.interaction, config, { ...preview.dependencies, lookupInstagram });
+    assert.deepEqual(requests, ['https://oginstagram.com/reel/DdFKS1ABmK4/']);
+    assert.deepEqual(preview.observations.map(item => item.result.ok), [false]);
+    assert.match(f.response.content, /preview could not be confirmed/i);
+    assert.deepEqual(originalControls(f), [original]);
+    assert.equal(f.input.targetMessage.content, original);
+    assert.doesNotMatch(JSON.stringify(f.events), /provider refusal details/);
   }
 });
 
