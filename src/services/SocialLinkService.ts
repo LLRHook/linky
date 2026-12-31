@@ -44,7 +44,7 @@ import { messageHasUploadedMedia, uploadedMediaComponents } from './UploadedMedi
 import { eromeMediaComponents, onlyEromeLinks, watchEromeMedia, sendEromeMedia, messageHasEromeMedia,
   type EromeMedia, type EromeMediaPreparer, type EromeMediaBinding } from './EromeMedia';
 import { createDeliveryProgress } from './DeliveryProgress';
-import { createDeliveryAttempt, deliveryPlatform } from './DeliveryAttempt';
+import { createDeliveryAttempt, deliveryLabels } from './DeliveryAttempt';
 import type { DeliveryDiagnostics } from './DeliveryDiagnostics';
 import type { PreviewWatcher, PreviewWatch } from './PreviewWatcher';
 import type { ProviderHealth, ProviderAttempt } from './ProviderHealth';
@@ -200,9 +200,9 @@ export function createLinkRepostHandler(
         if (verdict === 'unknown') return refresh && enabled() ? 'retry' : undefined;
         if (!enabled()) return;
       }
-      const platform = deliveryPlatform(inputContent);
+      const labels = deliveryLabels(inputContent);
       const beginDelivery = () => cleanupDelivery = createDeliveryAttempt({ requesterId: message.author.id, channelId, guildId: message.guildId, messageId: message.id,
-        mode: 'automatic', platform }, diagnostics, event => progress?.update(event), signal);
+        mode: 'automatic', ...labels }, diagnostics, event => progress?.update(event), signal);
       // A share token alone is not yet a delivery: resolution may leave it unsupported.
       const pendingDelivery = immediateWork ? beginDelivery() : undefined;
       const channel = message.channel;

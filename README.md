@@ -1,6 +1,6 @@
 # Linky
 
-<img src="assets/linky-avatar.png" alt="Linky's smiling chain-link avatar" width="112">
+<img src="assets/linky-avatar.png" alt="Linky's white cat with a speech bubble tail" width="112" height="112">
 
 [![CI](https://github.com/LLRHook/linky/actions/workflows/ci.yml/badge.svg)](https://github.com/LLRHook/linky/actions/workflows/ci.yml)
 [![Deploy](https://github.com/LLRHook/linky/actions/workflows/deploy.yml/badge.svg)](https://github.com/LLRHook/linky/actions/workflows/deploy.yml)
@@ -136,6 +136,12 @@ Restarts and updates let running deliveries finish first. The hosted bot then fi
 Delivery timings are not shown in Discord. Linky keeps a local delivery history for up to seven days. A separate, private operator archive on Hostinger keeps sanitized attempt outcomes and timings for 30 days, bounded by a 64 MiB cap. It contains no Discord user, server, channel or message IDs, message text, captions, source URLs or credentials. Capacity and storage failures can shorten coverage and are surfaced in the report.
 
 After building, run `npm run report:deliveries -- --days 7` on the bot host to compare outcomes, latency and problem stages. This is an operator command, not a Discord command or a public log page. See [operator reliability](docs/operator-reliability.md) for storage, reports and daily review. Metadata confirmation is not proof of playback. `npm run check:providers` checks provider metadata for a public link corpus without Discord; see [preview providers](docs/provider-checks.md#provider-metadata-control).
+
+### Linky Wrapped
+
+Which commands get used most? How often do people request a fix from the message menu? Which platforms have the most confirmed previews? Linky keeps [daily totals on the bot host](https://linkybot.dev/privacy#analytics) to answer these questions. They measure actions and attempts. They contain no user or server profiles, links or message contents.
+
+Run `npm run report:wrapped -- --year 2027` after building, or `docker exec linky node dist/ops/wrapped.js --year 2027` on the host. Add `--json` for a year summary with monthly breakdowns or `--csv` for daily totals. The current and previous UTC years are available. See [Wrapped reports and coverage](docs/wrapped.md) before comparing periods or sharing figures.
 
 ## Self-hosting and development
 

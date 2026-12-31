@@ -12,6 +12,9 @@ export type StageOutcome = typeof STAGE_OUTCOMES[number];
 /** Archived/diagnosed platform labels: every rewrite platform plus mixed-platform deliveries. */
 export const DELIVERY_PLATFORMS = [...REWRITE_PLATFORMS, 'mixed'] as const;
 export type DeliveryPlatform = typeof DELIVERY_PLATFORMS[number];
+/** Wrapped can split the Articles switch without changing diagnostics or archive schemas. */
+export const ARTICLE_SOURCES = ['linkedin', 'truth-social', 'mastodon', 'leetify', 'myanimelist', 'pdf-link'] as const;
+export type ArticleSource = typeof ARTICLE_SOURCES[number];
 
 export interface DeliveryProgress {
   stage: DeliveryStage;

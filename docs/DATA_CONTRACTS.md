@@ -315,6 +315,19 @@ Relationships: Independent store.
 
 Invariants: File presence does not grant current Discord access.
 
+### ENT-017 — Daily Wrapped counts (v1.0.0)
+
+[UsageLedger](../src/services/UsageLedger.ts) (CMP-122) owns `usage-daily/YYYY-MM-DD.json` on the bot volume. One writer atomically replaces the snapshot. The reader limits input to 64 KiB per day.
+
+| Field | Type | Required | Constraints | Classification | Description |
+|---|---|---|---|---|---|
+| version | integer | yes | 1 | internal | On-disk schema |
+| day | string | yes | Valid UTC calendar date matching the filename | internal | Dispatch or finalization date |
+| samples | integer array | yes | Unique slots 0 through 95 | internal | Quarters of the day where the client was seen ready |
+| counts | object | yes | [Allowlisted keys](../src/services/UsageCounts.ts) and positive safe integers, up to one billion per family per day | internal | Sparse totals by action, attempt, path, cache and latency |
+
+Each attempt adds one path, cache and latency observation. Readers reject inconsistent totals or extra fields. An unreadable day remains unknown. This store has no event or identity keys and no relationships to user records. See [Wrapped](wrapped.md) for counting units and coverage.
+
 ### 3.15 Entity relationship overview
 ```mermaid
 erDiagram
@@ -537,6 +550,10 @@ Direction: **exposed**. Style: CLI. Endpoint: `npm run report:deliveries -- [--d
 Auth: Local operator. Request: Days1-90,default 7.
 
 Response: Text/JSON counts, timing, coverage/loss; exit0/1. Errors / idempotency / pagination / rate limits: Read-only; dedup attempt ids; invalid args/read sanitized. Source: owning module in Architecture §4.
+
+### API-071 — Wrapped report (v1.0.0)
+
+Local operator CLI from CMP-123, read-only. Run `node dist/ops/wrapped.js [--year YYYY] [--json | --csv] [--directory PATH]` for the current or previous UTC year. It defaults to the current year and the directory containing ENT-017. The JSON v1 report includes the date span, private export expiry, measurement coverage, totals, months and daily counts. CSV carries one row per nonzero daily metric plus markers for quiet or unknown days. Text summarizes the year. Exit 0 indicates usable records, 1 flags no data or unreadable snapshots and 2 flags an invalid request or directory.
 
 ### API-027 — Delivery history report (v1.0.0)
 Direction: **exposed**. Style: CLI. Endpoint: `node ops/delivery-report.mjs [--file PATH] [--since ISO] [--min-completed N] [--platform P] [--path P] [--cache hit/miss] [--require predicate] [--reject-outcome O]`. Owner/consumer: CMP-018.
@@ -868,6 +885,7 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | ENT-014 | PII / internal | Completed14 days on next write; active/uncertain retained | Operator volume | Owner policy §3;backups separately managed |
 | ENT-015 | Secret | Until removed or the bot leaves; ready removes unjoined servers | Operator volume | Remove key or bot departure;backups separately managed |
 | ENT-016 | PII / user content | 30 days | Operator volume | Automatic expiry;backups separately managed |
+| ENT-017 | internal aggregate | Current and previous UTC years | Operator volume | Automatic expiry during startup and operation. Operator deletes exports and backups separately on the same schedule. |
 
 ## 9. Migrations and deprecations
 | Contract | From → To | Change | Migration | Deprecated until |
@@ -900,3 +918,4 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | 10 | 2026-12-26 | FEAT-1798323120 | REVISION | ENT-016, API-068 and API-069 v2: message copy, attempts, kinds, screenshots; ENT-009 v1.2.0 writes messageId for automatic deliveries |
 | 11 | 2026-12-26 | FEAT-1798325733 | REVISION | API-043 also serves the page a Reddit link post points to and parses a head longer than its budget |
 | 12 | 2026-12-31 | FEAT-1798735581 | REVISION | API-036 also translates non-English X top replies for CMP-077 within bounded 3.5 s / 256 KiB limits |
+| 13 | 2026-12-31 | FEAT-1798743894 | REVISION | ENT-017 and API-071 add private daily counts and a yearly report |

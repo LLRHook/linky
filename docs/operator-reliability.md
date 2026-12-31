@@ -2,12 +2,13 @@
 
 The bot collects delivery measurements on its own host. Public Linky runs on Hostinger, with the archive in its existing persistent Docker volume. No separate log server, paid monitoring account or public dashboard is required.
 
-## Two histories with different purposes
+## What each store measures
 
 | Store | Purpose | Limits |
 | --- | --- | --- |
 | `data/delivery-diagnostics.json` | Short local history for controlled release checks; also restores attempts interrupted by a restart | Seven days, 4,096 attempts, 4 MiB |
 | `data/delivery-logs/` | Private operator analysis of finalized delivery attempts across days and restarts | Default 30 days, configurable 1–90 days; 64 MiB maximum |
+| [`data/usage-daily/`](wrapped.md) | Private daily counts of commands, controls and live delivery outcomes for Linky Wrapped | Current and previous UTC calendar years, up to 64 KiB per daily snapshot |
 | Docker operational logs | Startup, permissions, API errors and cleanup investigations | Three files of about 10 MiB per container; size rotation, not a time guarantee |
 
 The archive is separate from the website's optional metrics adapter. No log endpoint is exposed. Keep it outside the public media directory and retain the existing `linky-data` volume during deployment. The Linux archive directory is owner-only, with owner-only daily record files. One bot process owns an archive directory.

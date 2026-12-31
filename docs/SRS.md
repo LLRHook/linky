@@ -45,7 +45,7 @@ An admin explicitly enables a new server, chooses channel/platform scope and che
 - [Replies](srs/replies.md) (RPL): opt-in top comment inside the post, and cleanup of old reply threads.
 - [Commands](srs/commands.md) (CMD): slash commands, message action, private admin/member guidance and optional coding requests.
 - [Erome](srs/erome.md) (ERO): self-host admission, album selection, preparation, scheduling, originals, attachments and incremental galleries.
-- [Operations](srs/ops.md) (OPS): diagnostics/archive reports, provider evidence, checkpoint recovery, lifecycle, deployment and operational verification.
+- [Operations](srs/ops.md) (OPS) covers diagnostics, archive reports, Linky Wrapped, provider evidence, checkpoint recovery, lifecycle, deployment and operational verification.
 
 ### 1.5 User characteristics
 | User class | Description | Technical expertise | Permissions |
@@ -118,7 +118,7 @@ No repository AGENTS.md or CLAUDE.md exists at this baseline. Personal/local ins
 | Replies | [replies](srs/replies.md) | RPL | Victor | 28 |
 | Commands | [commands](srs/commands.md) | CMD | Victor | 26 |
 | Erome | [erome](srs/erome.md) | ERO | Victor | 30 |
-| Operations | [ops](srs/ops.md) | OPS | Victor | 35 |
+| Operations | [ops](srs/ops.md) | OPS | Victor | 36 |
 
 Product-wide CON/NFR definitions live only in core as CORE-CON-/CORE-NFR-. Other areas cite them. Area requirements cite companion ENT/API/EVT/CMP/ADR ids without duplicating shapes/decisions. This pass creates no area files.
 
@@ -180,3 +180,4 @@ Foundation questions (TBD-S0-) and the questions each area pass raised are liste
 |---|---|---|---|---|
 | 1 | 2026-11-26T15:19:42-05:00 | d308d831cd9d | ADOPT | Initial index: seven area homes; foundation TBD-S0-001 through TBD-S0-004; no requirement definitions in this pass |
 | 2 | 2026-11-26T15:47:22-05:00 | 4a439b50c191 | ADOPT | Integrated seven area files (234 requirements: CORE 43, SOC 52, ART 20, RPL 28, CMD 26, ERO 30, OPS 35); area TBDs in 5.2; Truth Social and LinkedIn posts moved to Social in 1.4; prose spacing restored |
+| 3 | 2026-12-31 | FEAT-1798743894 | REVISION | Added OPS-FR-032 for Linky Wrapped |

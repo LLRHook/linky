@@ -62,7 +62,7 @@ export function archiveDelivery(value: unknown): ArchivedDelivery | undefined {
     ...(value.durationMs !== undefined ? { durationMs: value.durationMs as number } : {}) };
 }
 
-async function readPrivateFile(path: string, maximum: number): Promise<Buffer> {
+export async function readPrivateFile(path: string, maximum: number): Promise<Buffer> {
   const before = await lstat(path);
   if (!before.isFile() || before.isSymbolicLink() || before.nlink !== 1 || before.size > maximum) throw Error('invalid_file');
   const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));

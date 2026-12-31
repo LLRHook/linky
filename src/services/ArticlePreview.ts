@@ -1,4 +1,5 @@
 import { formatPixivPost, parsePixivUrl, type PixivPost } from './Pixiv';
+import type { ArticleSource } from './DeliveryContext';
 import { formatMastodonPost, isMastodonHost, parseMastodonStatus, parseMastodonUrl, type MastodonPost } from './Mastodon';
 import { formatLeetifyMatch, LEETIFY_API_HOST, parseLeetifyMatch, parseLeetifyUrl, type LeetifyMatch } from './Leetify';
 import { lineText, plainLine, postText } from './PostText';
@@ -346,6 +347,16 @@ function myAnimeListEntry(raw: string): string | null {
   if (!['myanimelist.net', 'www.myanimelist.net'].includes(url.hostname)) return null;
   const entry = /^\/(anime|manga)\/([1-9]\d{0,9})(?:\/[^/]+)?\/?$/.exec(url.pathname);
   return entry ? `${entry[1]}/${entry[2]}` : null;
+}
+
+/** Fixed labels for already validated article links. No domain, path or post identity leaves the parser. */
+export function articleSource(source: string): ArticleSource | 'articles' {
+  if (isLinkedInPostUrl(source)) return 'linkedin';
+  if (parseTruthSocialUrl(source)) return 'truth-social';
+  if (parseMastodonUrl(source)) return 'mastodon';
+  if (parseLeetifyUrl(source)) return 'leetify';
+  if (myAnimeListEntry(source)) return 'myanimelist';
+  return new URL(source).pathname.toLowerCase().endsWith('.pdf') ? 'pdf-link' : 'articles';
 }
 
 /** Telegraph's dated editorial links can still have an honest link card when TollBit refuses metadata. */

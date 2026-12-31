@@ -365,3 +365,26 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** shipped-pending-migration
 - **Implementation:** src/services/XReplies.ts translates eligible non-English top X replies via api.fxtwitter.com/2/status/<id>?lang=en (with one cold-cache retry within 3.5 s, 256 KiB cap, quote-chain statusSensitivity withholding, onOriginal early fallback, original-text fallback and isolated bounded caches); src/services/TopComment.ts formats a sanitized source-language label on the two-line header, defines TOP_COMMENT_TRANSLATED_WAIT_MS (4 s), falls back to onOriginal on outer-wait expiry and interrupts waits on abort; src/services/SocialLinkService.ts, src/commands/fix.ts and src/commands/fixMedia.ts forward the effective X translation flag and wait budget only when a block can display the comment. Tests: tests/x-replies.test.ts, tests/top-comment.test.ts, tests/tweet-panel.test.ts.
 - **Docs:** README.md, docs/srs/replies.md, docs/DATA_CONTRACTS.md, docs/media-blocks.md, docs/ARCHITECTURE.md
+
+### [FEAT-1798743894] Measure feature use for Linky Wrapped and align the cat avatar
+- [x] **Priority:** high
+- **Area:** ops, bot, docs
+- **File(s):** src/bot.ts, src/services/, ops/, tests/, Dockerfile, package.json, docs/, README.md, assets/linky-avatar.png
+- **Req:** OPS-FR-032
+- **Depends on:** none
+- **UI:** Operator CLI and GitHub README
+- **Why:** The short delivery archive cannot show which commands and controls were used across 2027. The repository still shows the retired logo.
+- **Approach:** Save daily UTC totals for recognized features and completed preview attempts on the bot host. Retain this UTC year and the previous year. Report usage separately from delivery confirmations, label gaps and allow private year exports. Use the cat already on the website and Discord.
+- **Library / dependency notes:** Node built-ins and the existing atomic writer.
+- **Acceptance criteria:**
+  - Count recognized command, action and control calls with fixed labels. Count finalized deliveries once by platform, mode and outcome without storing event records or identifiers.
+  - Survive restarts and UTC rollover. Keep only the two supported calendar years. Missing data and write failures must not break the bot or create false zeroes.
+  - Show year totals, monthly trends, ties and coverage in the operator report. Export JSON and CSV from the production image.
+  - Use the approved cat in the README. Document retention and privacy before enabling hosted collection.
+- **Test plan:** Synthetic interactions, outcome finalization, storage faults, year and restart tests, private export fixtures, deployment checks and artwork comparison.
+- **Out of scope:** Personal rankings, raw usage records, publishing event data, a remote collector and backfilling old diagnostic history.
+- **Bump:** minor
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** The README uses the selected cat. UsageActions classifies 36 interactions. UsageLedger counts them and live diagnostic finalizations in private UTC snapshots with readiness samples, atomic writes and calendar cleanup. The built Wrapped CLI reports annual and monthly totals, coverage and ties, with JSON and daily CSV exports. The hosted privacy notice is live. Offline tests cover dispatch, faults, retention, exports and the production image.
+- **Docs:** README.md, .env.example, docs/wrapped.md, docs/operator-reliability.md, docs/self-hosting.md, docs/SRS.md, docs/srs/ops.md, docs/ARCHITECTURE.md, docs/DATA_CONTRACTS.md
