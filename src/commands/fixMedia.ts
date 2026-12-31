@@ -8,7 +8,7 @@ import type { EromeAlbumSessions } from '../services/EromeAlbumSessions';
 import { eromeMediaComponents, messageHasEromeMedia, sendEromeMedia, watchEromeMedia,
   type EromeMedia, type EromeMediaBinding } from '../services/EromeMedia';
 import { preparePrivateMedia, privateMediaSource, type PrivateMediaPreparer } from '../services/PrivateMedia';
-import { blockWithTopComment, topCommentInTime, type ShownComment } from '../services/TopComment';
+import { blockWithTopComment, topCommentInTime, type PendingTopComment } from '../services/TopComment';
 import type { ExpectedPreview, PreviewResult } from '../services/PreviewRecovery';
 
 interface ManualMediaBlockDelivery {
@@ -26,7 +26,9 @@ interface ManualMediaBlockDelivery {
   /** The caller can publish a card in place of a block whose media is not confirmed. */
   fallback?: boolean;
   /** Added to the block after its media is confirmed, when it is ready in time. */
-  pendingComment?: Promise<ShownComment | null>;
+  pendingComment?: PendingTopComment;
+  /** Wait limit for `pendingComment` after confirmation; defaults to `TOP_COMMENT_WAIT_MS`. */
+  commentWaitMs?: number;
   /** Reported to `observePreview` on success; false for poster-thumbnail fallbacks. */
   videoMetadata?: boolean;
 }
@@ -38,7 +40,7 @@ interface ManualMediaBlockDelivery {
  */
 export async function publishManualMediaBlock({ interaction, attempt, verifyMedia, block, files, buttonRows,
   preferencesCurrent, sourceCurrent, expected, failureText, observePreview, fallback = false, pendingComment,
-  videoMetadata = true }: ManualMediaBlockDelivery,
+  commentWaitMs, videoMetadata = true }: ManualMediaBlockDelivery,
 ): Promise<'unconfirmed' | undefined> {
   const context = attempt.context;
   let published: Message | undefined, rollbackAttempted = false;
@@ -63,7 +65,7 @@ export async function publishManualMediaBlock({ interaction, attempt, verifyMedi
     const verified = await verifyMedia(published);
     if (!verified && fallback && await current()) return 'unconfirmed';
     if (!verified || !await current()) { await rollback(); return undefined; }
-    const topComment = await topCommentInTime(pendingComment, context.signal);
+    const topComment = await topCommentInTime(pendingComment, context.signal, commentWaitMs);
     if (topComment) {
       if (!await current()) { await rollback(); return undefined; }
       // The confirmed preview stays as it is when Discord refuses this optional edit.

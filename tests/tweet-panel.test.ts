@@ -795,6 +795,154 @@ test('DM /fix adds the outer top reply to a translated photo quoting another pos
   }
 });
 
+test('automatic, server /fix and DM /fix translate non-English X top replies only when translation is enabled', async () => {
+  const id = '2124451245704261749', replyId = '1234', photo = { type: 'photo' as const, url: 'https://pbs.twimg.com/media/Reply.jpg' };
+  const makeReplyLookup = (requests: string[]) => createXReplies(async url => {
+    requests.push(String(url));
+    if (String(url).includes('/2/conversation/')) {
+      return Response.json({ status: { id, author: { screen_name: 'poster' } },
+        replies: [{ id: replyId, replying_to: { status: id }, author: { name: 'Ada', screen_name: 'ada' },
+          lang: 'ja', likes: 7, text: '@poster すごい @everyone', media: { all: [photo] }, created_timestamp: 100 }] });
+    }
+    return Response.json({ code: 200, status: { id: replyId, type: 'status', lang: 'ja', text: '@poster すごい @everyone',
+      translation: { text: '@poster Amazing @everyone', source_lang: 'ja', target_lang: 'en' } } });
+  });
+  const translatedLine = '-# 💬 Top reply · **Ada** @\u200bada · 7 likes · Translated from Japanese\n> Amazing @\u200beveryone';
+  const originalLine = '-# 💬 Top reply · **Ada** @\u200bada · 7 likes\n> すごい @\u200beveryone';
+
+  // Automatic repost: respects translate toggle even when the outer post itself is English.
+  for (const translate of [true, false]) {
+    const requests: string[] = [];
+    const f = automatic({ replies: true, translate, lookup: async () => ({ ...PHOTO_POST, replies: 14 }),
+      wiring: { lookupXReply: makeReplyLookup(requests) } });
+    await f.run();
+    const last = f.edits.at(-1) as { components: unknown[] };
+    assert.equal(texts(last.components).at(-1), translate ? translatedLine : originalLine);
+    assert.equal(requests.some(url => url.includes(`/2/status/${replyId}?lang=en`)), translate);
+    assert.match(JSON.stringify(last.components), /Reply\.jpg/);
+  }
+
+  // Manual DM /fix and server /fix (plus operator switch): honor direct/server translateTweets preference.
+  for (const { guildId, operatorTranslate, prefTranslate, expectTranslated } of [
+    { guildId: null, operatorTranslate: true, prefTranslate: undefined, expectTranslated: true },
+    { guildId: null, operatorTranslate: true, prefTranslate: false, expectTranslated: false },
+    { guildId: null, operatorTranslate: false, prefTranslate: true, expectTranslated: false },
+    { guildId: 'guild', operatorTranslate: true, prefTranslate: undefined, expectTranslated: true },
+    { guildId: 'guild', operatorTranslate: true, prefTranslate: false, expectTranslated: false },
+  ]) {
+    const f = manual(), requests: string[] = [];
+    Object.assign(f.interaction, { guildId, inGuild: () => !!guildId });
+    await execute(f.interaction, { ...config, translateTweets: operatorTranslate }, {
+      serverPreferences: () => ({ replies: true, ...(prefTranslate === undefined ? {} : { translateTweets: prefTranslate }) }),
+      directPreferences: () => (prefTranslate === undefined ? {} : { translateTweets: prefTranslate }),
+      lookupTweet: async () => ({ ...TEXT_POST, replies: 14 }),
+      lookupXReply: makeReplyLookup(requests),
+    });
+    const last = f.events.filter(event => event.name === 'edit').at(-1)!.payload!;
+    assert.equal(texts(last.components!).at(-1), expectTranslated ? translatedLine : originalLine);
+    assert.equal(requests.some(url => url.includes(`/2/status/${replyId}?lang=en`)), expectTranslated);
+  }
+});
+
+test('a cold X reply translation taking over 1.5 seconds still appears on automatic and manual blocks when enabled', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const translate of [true, false]) {
+    // Manual DM /fix path
+    const f = manual();
+    Object.assign(f.interaction, { guildId: null, inGuild: () => false });
+    const manualRun = execute(f.interaction, { ...config, translateTweets: translate }, {
+      directPreferences: () => ({}),
+      lookupTweet: async () => ({ ...TEXT_POST, replies: 14 }),
+      lookupXReply: () => new Promise(resolve => setTimeout(() => resolve({ ...REPLY, text: 'Translated after 2s', language: 'Japanese' }), 2_000)),
+    });
+    for (let turn = 0; turn < 20; turn++) await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(1_500);
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(500);
+    await manualRun;
+    const manualLast = f.events.filter(event => event.name === 'edit').at(-1)!.payload!;
+    if (translate) {
+      assert.equal(texts(manualLast.components!).at(-1), '-# 💬 Top reply · **Ada** @\u200bada · 7 likes · Translated from Japanese\n> Translated after 2s');
+    } else {
+      assert.doesNotMatch(JSON.stringify(manualLast.components), /Top reply/);
+    }
+
+    // Automatic repost path
+    const auto = automatic({ replies: true, translate, lookup: async () => ({ ...TEXT_POST, replies: 14 }),
+      wiring: { lookupXReply: () => new Promise(resolve => setTimeout(() => resolve({ ...REPLY, text: 'Translated after 2s', language: 'Japanese' }), 2_000)) } });
+    const autoRun = auto.run();
+    for (let turn = 0; turn < 20; turn++) await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(1_500);
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(500);
+    await autoRun;
+    const autoLast = auto.edits.at(-1) as { components: unknown[] };
+    if (translate) {
+      assert.equal(texts(autoLast.components).at(-1), '-# 💬 Top reply · **Ada** @\u200bada · 7 likes · Translated from Japanese\n> Translated after 2s');
+    } else {
+      assert.doesNotMatch(JSON.stringify(autoLast.components), /Top reply/);
+    }
+  }
+});
+
+test('a slow X reply translation exceeding the outer wait falls back to the original reply on automatic and manual blocks', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const id = '2124451245704261749', replyId = '1234';
+  const originalLine = '-# 💬 Top reply · **Ada** @\u200bada · 7 likes\n> すごい';
+  const stalledTranslationLookup = () => createXReplies(async url => {
+    if (String(url).includes('/2/conversation/')) {
+      await new Promise(resolve => setTimeout(resolve, 1_000));
+      return Response.json({ status: { id, author: { screen_name: 'poster' } },
+        replies: [{ id: replyId, replying_to: { status: id }, author: { name: 'Ada', screen_name: 'ada' },
+          lang: 'ja', likes: 7, text: '@poster すごい', created_timestamp: 100 }] });
+    }
+    // Translation stalls beyond the 4 s outer wait (1 s conversation + stalled status > 4 s).
+    return new Promise<Response>(() => {});
+  });
+
+  // Manual DM /fix path
+  const f = manual();
+  Object.assign(f.interaction, { guildId: null, inGuild: () => false });
+  const manualRun = execute(f.interaction, config, {
+    directPreferences: () => ({}),
+    lookupTweet: async () => ({ ...TEXT_POST, replies: 14 }),
+    lookupXReply: stalledTranslationLookup(),
+  });
+  for (let turn = 0; turn < 20; turn++) await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(1_000);
+  for (let turn = 0; turn < 10; turn++) await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(3_000);
+  await manualRun;
+  const manualLast = f.events.filter(event => event.name === 'edit').at(-1)!.payload!;
+  assert.equal(texts(manualLast.components!).at(-1), originalLine, 'manual /fix keeps the original reply when translation stalls');
+
+  // Automatic repost path
+  const auto = automatic({ replies: true, translate: true, lookup: async () => ({ ...TEXT_POST, replies: 14 }),
+    wiring: { lookupXReply: stalledTranslationLookup() } });
+  const autoRun = auto.run();
+  for (let turn = 0; turn < 20; turn++) await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(1_000);
+  for (let turn = 0; turn < 10; turn++) await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(3_000);
+  await autoRun;
+  const autoLast = auto.edits.at(-1) as { components: unknown[] };
+  assert.equal(texts(autoLast.components).at(-1), originalLine, 'automatic repost keeps the original reply when translation stalls');
+});
+
+test('an automatic native-card fallback does not wait for a hung reply lookup it cannot display', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = automatic({ ready: false, replies: true, translate: true, lookup: async () => ({ ...PHOTO_POST, replies: 14 }),
+    wiring: { lookupXReply: () => new Promise(() => {}) },
+    verifyPreview: async (_message, expected) => ({ ok: true, missing: [], videoMetadata: false, attributed: [...expected] }) });
+  const run = f.run();
+  for (let turn = 0; turn < 50 && !f.events.includes('unconfirmed'); turn++) await new Promise(resolve => setImmediate(resolve));
+  // Advance only the 10 s media watch timeout; no additional 4 s reply wait is needed once it falls back to a native card.
+  t.mock.timers.tick(10_000);
+  await run;
+  assert(f.events.includes('card edit'));
+  assert.doesNotMatch(JSON.stringify(f.edits.at(-1)), /Top reply/);
+});
+
 test('DM /fix withdraws a reply if the requester opts out while Discord accepts the final edit', async t => {
   const f = manual();
   Object.assign(f.interaction, { guildId: null, inGuild: () => false });

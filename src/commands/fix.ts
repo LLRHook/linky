@@ -1,7 +1,7 @@
 import { findPixivLinks, parsePixivUrl } from '../services/Pixiv';
 import type { BlueskyPost } from '../services/BlueskyPost';
 import type { ReplyCleanupTarget } from '../services/ReplyThreads';
-import { blockWithTopComment, cardWithTopComment, findTopComment, topCommentInTime, type TopCommentSources } from '../services/TopComment';
+import { blockWithTopComment, cardWithTopComment, findTopComment, TOP_COMMENT_TRANSLATED_WAIT_MS, topCommentInTime, type TopCommentSources } from '../services/TopComment';
 import { ApplicationCommandType, ApplicationIntegrationType, ComponentType, ContextMenuCommandBuilder, InteractionContextType, MessageFlags,
   PermissionFlagsBits, SlashCommandBuilder,
   type ButtonInteraction, type ChatInputCommandInteraction, type InteractionEditReplyOptions, type Message,
@@ -466,7 +466,9 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
           : blueskyPanel ? blueskyPanelComponents(blueskyPanel, '') : instagramPanelComponents(instagramPanel!, '') : null;
     // Fetched while the preview is published and checked; the final edit adds it.
     const pendingComment = replies ? findTopComment({ tweet: loneTweet, bluesky: loneBluesky,
-      linkedIn: links.length === 1 && articles.length === 1 ? articles[0].topComment : null }, { lookupXReply, lookupBlueskyReply }) : undefined;
+      linkedIn: links.length === 1 && articles.length === 1 ? articles[0].topComment : null },
+      { lookupXReply, lookupBlueskyReply, translateTweets: translate }) : undefined;
+    const commentWaitMs = loneTweet && translate ? TOP_COMMENT_TRANSLATED_WAIT_MS : undefined;
     let blockUnconfirmed = false;
     if (await stopWithheldBluesky()) return;
     if (postBlock) {
@@ -480,7 +482,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
         blockUnconfirmed = await publishManualMediaBlock({ interaction, attempt, block: postBlock, files: [], buttonRows,
           // A text-only block has nothing for Discord to load.
           verifyMedia: async message => !panelMedia.length || watcher.verify(message, () => interaction.fetchReply()),
-          preferencesCurrent, sourceCurrent, pendingComment, expected: [], observePreview,
+          preferencesCurrent, sourceCurrent, pendingComment, commentWaitMs, expected: [], observePreview,
           fallback: Boolean(tweetPanel || hlsPosterFallback || blueskyPanel),
           videoMetadata: panelMedia.length > 0 && !(hlsPosterFallback && !tweetPanel) }) === 'unconfirmed';
       } finally { watcher.close(); }
@@ -494,7 +496,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
           try {
             blockUnconfirmed = await publishManualMediaBlock({ interaction, attempt, block: posterFallback.components, files: [], buttonRows,
               verifyMedia: message => posterWatcher.verify(message, () => interaction.fetchReply()),
-              preferencesCurrent, sourceCurrent, pendingComment, expected: [], observePreview,
+              preferencesCurrent, sourceCurrent, pendingComment, commentWaitMs, expected: [], observePreview,
               fallback: true, videoMetadata: false }) === 'unconfirmed';
           } finally { posterWatcher.close(); }
         }

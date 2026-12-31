@@ -26,6 +26,22 @@ test('the comment is two lines: its writer, then its words', () => {
   }
 });
 
+test('a translated comment adds a small source-language label on its header line and keeps two lines', () => {
+  const translated = formatTopComment({ ...COMMENT, language: 'Spanish' }, 'reply')!;
+  assert.equal(translated, '-# 💬 Top reply · **Ada** @\u200bada · 1.2K likes · Translated from Spanish\n> Nice post');
+  assert.equal(contentWithoutTopComment(`https://youtu.be/abc\n${translated}`), 'https://youtu.be/abc');
+  for (const ignored of ['English', 'english', '  ', 'https://evil.test']) {
+    assert.equal(formatTopComment({ ...COMMENT, language: ignored }, 'reply'), SHOWN, ignored);
+  }
+  const mediaOnly = formatTopComment({ ...COMMENT, text: '', language: 'Japanese', media: [{ type: 'photo', url: 'https://pbs.twimg.com/media/A.jpg' }] }, 'reply');
+  assert.equal(mediaOnly, '-# 💬 Top reply · **Ada** @\u200bada · 1.2K likes', 'media-only comments never show a translation label');
+  const hostile = formatTopComment({ ...COMMENT, language: '**@everyone**\n> evil https://evil.test ' + 'x'.repeat(80) }, 'reply')!;
+  assert.equal(hostile.split('\n').length, 2);
+  assert.doesNotMatch(hostile, /@(?!\u200b)/);
+  assert.doesNotMatch(hostile, /https?:/);
+  assert.ok(hostile.split('\n')[0].length <= 130);
+});
+
 test('a comment of only photos or GIFs is its writer line alone', () => {
   const media = [{ type: 'photo' as const, url: 'https://pbs.twimg.com/media/A.jpg' }], line = '-# 💬 Top reply · **Ada** @\u200bada · 1.2K likes';
   for (const text of ['', 'https://example.test/only-a-link']) assert.equal(formatTopComment({ ...COMMENT, text, media }, 'reply'), line);
@@ -86,10 +102,18 @@ test('a post block gains the comment as its last line only when it fits', () => 
 });
 
 test('one lookup is sent for a lone post that reports replies, and none otherwise', async () => {
-  const asked: string[] = [], lookup = async (id: string) => { asked.push(id); return COMMENT; };
+  const asked: [string, boolean | undefined, boolean][] = [];
+  const lookup = async (id: string, options?: { translate?: boolean; onOriginal?: (comment: TopComment) => void }) => {
+    asked.push([id, options?.translate, typeof options?.onOriginal === 'function']); return COMMENT;
+  };
   assert.deepEqual(await findTopComment({ tweet: tweet() }, { lookupXReply: lookup, lookupBlueskyReply: never }), READY);
-  assert.deepEqual(await findTopComment({ bluesky: bluesky() }, { lookupXReply: never, lookupBlueskyReply: lookup }), READY);
-  assert.deepEqual(asked, ['20', 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/abc']);
+  assert.deepEqual(await findTopComment({ tweet: tweet() }, { lookupXReply: lookup, lookupBlueskyReply: never, translateTweets: true }), READY);
+  assert.deepEqual(await findTopComment({ bluesky: bluesky() }, { lookupXReply: never, lookupBlueskyReply: lookup, translateTweets: true }), READY);
+  assert.deepEqual(asked, [
+    ['20', undefined, false],
+    ['20', true, true],
+    ['did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/abc', undefined, false],
+  ]);
   // The lookup never rejects, so a call is counted rather than thrown.
   asked.length = 0;
   const sources = { lookupXReply: lookup, lookupBlueskyReply: lookup };
@@ -111,6 +135,35 @@ test('a slow comment is given up after 1.5 seconds and a cancelled delivery neve
   t.mock.timers.tick(1); await waiting; assert.equal(settled, null);
   assert.equal(await topCommentInTime(Promise.resolve(READY)), READY); assert.equal(await topCommentInTime(undefined), null);
   assert.equal(await topCommentInTime(Promise.resolve(READY), AbortSignal.abort()), null);
+
+  // Mid-wait abort interrupts immediately and never falls back to the untranslated reply.
+  const controller = new AbortController();
+  const pendingWithFallback = findTopComment({ tweet: tweet() }, {
+    translateTweets: true,
+    lookupXReply: (_id, options) => {
+      options?.onOriginal?.(COMMENT);
+      return new Promise(() => {});
+    },
+  });
+  let abortedResult: ShownComment | null | undefined;
+  const abortWait = topCommentInTime(pendingWithFallback, controller.signal, 4_000).then(value => { abortedResult = value; });
+  await new Promise(resolve => setImmediate(resolve));
+  controller.abort();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(abortedResult, null, 'aborting mid-wait interrupts immediately without waiting for the timer');
+  await abortWait;
+
+  // Expiring while translation is still pending falls back to the original reply reported via onOriginal.
+  const timedOut = topCommentInTime(pendingWithFallback, undefined, 4_000);
+  t.mock.timers.tick(4_000);
+  assert.deepEqual(await timedOut, READY);
+
+  // A sensitive reply settling to null before the deadline is withheld even after onOriginal fired.
+  const sensitivePending = findTopComment({ tweet: tweet() }, {
+    translateTweets: true,
+    lookupXReply: async (_id, options) => { options?.onOriginal?.(COMMENT); return null; },
+  });
+  assert.equal(await topCommentInTime(sensitivePending, undefined, 4_000), null);
 });
 
 for (const [replies, shown] of [[true, true], [false, false], [undefined, false]] as const) test(`automatic LinkedIn card shows its comment only with the setting on: ${replies}`, async () => {
