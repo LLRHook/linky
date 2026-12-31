@@ -13,6 +13,7 @@ const protectedSource = new Set([
   'src/config.ts',
   'src/commands/prompt.ts',
   'src/commands/register.ts',
+  'src/commands/commandcomparison.ts',
   'src/services/linkconfiguration.ts',
   'src/services/boundedjson.ts',
   'src/services/promptservice.ts',

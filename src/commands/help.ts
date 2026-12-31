@@ -21,7 +21,7 @@ const support = [
 export async function execute(interaction: ChatInputCommandInteraction, settings: Config, servers: ServerSettings,
   directPreferences?: DirectPreferences): Promise<void> {
   const recap = settings.personalWrappedKey
-    ? '/fix or /wrapped starts counts. /wrapped shares in servers. Use private:true or off:true.'
+    ? '/fix or /wrapped starts counts. /wrapped shares in servers. Use private:true or off:true. To skip one fix, use /fix skip_wrapped:true.'
     : 'Personal Wrapped is off on this bot.';
   if (!interaction.guildId) {
     const saved: ServerPreferences = directPreferences && interaction.user ? directPreferences.get(interaction.user.id) : DIRECT_DEFAULTS;
@@ -54,25 +54,25 @@ export async function execute(interaction: ChatInputCommandInteraction, settings
   await interaction.reply({
     content: [
       '**Linky**',
-      serverEnabled ? 'Link fixing is enabled throughout this server wherever I have channel permissions.' :
+      serverEnabled ? 'Link fixing is enabled throughout this server where allowed.' :
         enabled ? 'Link fixing is enabled in this channel.' : 'Link fixing is disabled in this channel.',
       platforms.length ? `Supported platforms: ${platforms.join(', ')}.` : 'All platforms are currently disabled.',
       preferences.mode === 'reply'
-        ? 'Post a supported link and I reply with a cleaned link or preview, keeping your original message.'
-        : 'Post a supported link and I repost with a cleaned link or preview and credit you; the original is removed only after replacement succeeds.',
-      'Linky checks for a useful preview. Playback depends on Discord and providers.' +
+        ? 'I reply with a cleaned link or preview, keeping your original message.'
+        : 'I credit you when reposting and remove the original only after a successful replacement.',
+      'Linky checks for a useful preview. Playback may vary.' +
         (settings.rewritePlatforms.includes('pixiv') ? ' Pixiv: all-ages static art, up to four images; source kept.' : ''),
       isEromeAvailable(settings, interaction.guildId)
         ? 'Automatic Erome previews require an age-restricted server channel or a thread in one. No DMs.' : EROME_UNAVAILABLE,
-      'Retry needs send access and no timeout. Remove is for the sharer or manual requester.',
+      'Retry needs send access and no timeout. Only the sharer or requester can remove.',
       preferences.translateTweets ? 'Non-English tweets show in English with a small source-language label when available.' : 'X translation is currently disabled.',
       `Top comment: ${preferences.replies ? 'On for single X, Bluesky, LinkedIn and YouTube posts.' : 'Off. Admins: /settings replies:true.'}`,
       'Instagram posts show their media without the caption. 🔗 privately sends a post’s link to copy.',
       recap, ...support,
-      'Use !nolinky anywhere to skip a message. Links in <angle brackets>, code or spoilers are left alone.',
-      '/autofix enabled:false privately skips your messages in this server; enabled:true restores it. Manual commands still work.',
-      'Use /fix link: for previews. If outdated, reselect /fix or use Apps → Fix with Linky. Use /fix media_only:true for private Bluesky image files. Personal installs only run commands.',
-      'Manage Server: /setup selects channels, mode and platforms. Test here posts a sample. /diagnose checks privately. /settings has more choices. /leetify shows status.',
+      'Skip with !nolinky, <angle brackets>, code or spoilers.',
+      '/autofix enabled:false pauses your auto-fixes here. Use enabled:true to resume. Manual fixes still work.',
+      'Use /fix link: for previews. If /fix is outdated, reselect /fix or use Apps → Fix with Linky. Use /fix media_only:true for private Bluesky image files. Personal installs only run commands.',
+      'With Manage Server, /setup selects channels, mode and platforms. Test here posts a sample. See /settings, /diagnose or /leetify.',
     ].join('\n\n'),
     flags: MessageFlags.Ephemeral,
     allowedMentions: { parse: [] },
