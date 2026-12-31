@@ -53,13 +53,16 @@ import { privateMediaReply, manualButtons, publishHostedErome, publishManualMedi
 
 const installs = [ApplicationIntegrationType.GuildInstall, ApplicationIntegrationType.UserInstall];
 const contexts = [InteractionContextType.Guild, InteractionContextType.BotDM, InteractionContextType.PrivateChannel];
-export const data = new SlashCommandBuilder().setName('fix').setDescription('Make a link preview on request, without enabling automatic fixing.')
+export const data = new SlashCommandBuilder().setName('fix')
+  .setDescription('Preview a link. Starts Wrapped counts for commands and previews where enabled. Use skip_wrapped.')
   .setIntegrationTypes(...installs).setContexts(...contexts)
   .addStringOption(option => option.setName('link').setDescription('A public article, supported social post, video or clip URL.').setRequired(true).setMaxLength(1500))
   .addBooleanOption(option => option.setName('media_only')
     .setDescription('Return only static images as private files (public Bluesky image posts)'))
   .addBooleanOption(option => option.setName('replies')
-    .setDescription('Show a top comment for this preview. Defaults on in DMs. Server settings still apply.'));
+    .setDescription('Show a top comment for this preview. Defaults on in DMs. Server settings still apply.'))
+  .addBooleanOption(option => option.setName('skip_wrapped')
+    .setDescription('Leave this fix out of your personal counts. Use /wrapped off:true to stay off.'));
 export const contextData = new ContextMenuCommandBuilder().setName('Fix with Linky').setType(ApplicationCommandType.Message)
   .setIntegrationTypes(...installs).setContexts(...contexts);
 
@@ -148,6 +151,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
       preferencesCurrent, signal });
     return;
   }
+  const skipPersonal = interaction.isChatInputCommand() && interaction.options.getBoolean?.('skip_wrapped') === true;
   const requestedReplies = interaction.isChatInputCommand() ? interaction.options.getBoolean?.('replies') : undefined;
   const replies = interaction.guildId ? preferences.replies === true && requestedReplies !== false
     : requestedReplies ?? preferences.replies ?? true;
@@ -199,7 +203,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
   if (mixedArticles || hasMixedYouTubeCommunityLinks(content, activeConfig.rewritePlatforms.filter(platform =>
     platform !== 'erome' || isEromeAvailable(config, interaction.guildId)))) {
     const attempt = createDeliveryAttempt({ requesterId: interaction.user.id, channelId: interaction.channelId, interactionId: interaction.id,
-      guildId: interaction.guildId ?? undefined, mode: 'manual', ...deliveryLabels(content) }, diagnostics, undefined, signal);
+      guildId: interaction.guildId ?? undefined, mode: 'manual', skipPersonal, ...deliveryLabels(content) }, diagnostics, undefined, signal);
     try {
       attempt.context.trace?.setPath('explicit');
       attempt.finish('unsupported');
@@ -296,7 +300,7 @@ export async function execute(interaction: ChatInputCommandInteraction | Message
   }
   const progress = createDeliveryProgress(text => interaction.editReply({ content: text, allowedMentions: { parse: [] } }), { delayMs: 500 });
   const attempt = createDeliveryAttempt({ requesterId: interaction.user.id, channelId: interaction.channelId, interactionId: interaction.id,
-    guildId: interaction.guildId ?? undefined, mode: 'manual', ...deliveryLabels(links.map(link => link.source).join('\n')) },
+    guildId: interaction.guildId ?? undefined, mode: 'manual', skipPersonal, ...deliveryLabels(links.map(link => link.source).join('\n')) },
     diagnostics, progress.update, signal);
   const context = attempt.context;
   const providerAttempts: ProviderAttempt[] = [];

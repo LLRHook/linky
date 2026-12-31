@@ -14,13 +14,15 @@ export const data = new SlashCommandBuilder()
   .setContexts(InteractionContextType.Guild, InteractionContextType.BotDM, InteractionContextType.PrivateChannel);
 
 const support = [
-  '/wrapped lets you opt in, view or delete your private year in review.',
   'For bugs use Apps → Report to Linky or /report. For abuse, rule violations, copyright, or data correction or deletion, email the hosted operator privately at victor.n.ivanov@gmail.com.',
   '[Privacy](<https://linkybot.dev/privacy>) · [Terms](<https://linkybot.dev/terms>) · [Support](<https://linkybot.dev/support>). Self-hosted? Contact that bot’s operator.',
 ];
 
 export async function execute(interaction: ChatInputCommandInteraction, settings: Config, servers: ServerSettings,
   directPreferences?: DirectPreferences): Promise<void> {
+  const recap = settings.personalWrappedKey
+    ? '/fix or /wrapped starts counts. /wrapped shares in servers. Use private:true or off:true.'
+    : 'Personal Wrapped is off on this bot.';
   if (!interaction.guildId) {
     const saved: ServerPreferences = directPreferences && interaction.user ? directPreferences.get(interaction.user.id) : DIRECT_DEFAULTS;
     await interaction.reply({
@@ -33,7 +35,7 @@ export async function execute(interaction: ChatInputCommandInteraction, settings
         ...(settings.rewritePlatforms.includes('bluesky') && saved.platforms?.bluesky !== false
           ? ['Use /fix media_only:true for private image files from one public Bluesky image post.'] : []),
         'Preview availability and playback depend on Discord and the provider.',
-        ...support,
+        recap, ...support,
       ].join('\n\n'),
       flags: MessageFlags.Ephemeral,
       allowedMentions: { parse: [] },
@@ -66,7 +68,7 @@ export async function execute(interaction: ChatInputCommandInteraction, settings
       preferences.translateTweets ? 'Non-English tweets show in English with a small source-language label when available.' : 'X translation is currently disabled.',
       `Top comment: ${preferences.replies ? 'On for single X, Bluesky, LinkedIn and YouTube posts.' : 'Off. Admins: /settings replies:true.'}`,
       'Instagram posts show their media without the caption. 🔗 privately sends a post’s link to copy.',
-      ...support,
+      recap, ...support,
       'Use !nolinky anywhere to skip a message. Links in <angle brackets>, code or spoilers are left alone.',
       '/autofix enabled:false privately skips your messages in this server; enabled:true restores it. Manual commands still work.',
       'Use /fix media_only:true for private Bluesky image files, /fix link: or Apps → Fix with Linky for an explicit preview. Personal installs run commands only; no DM monitoring.',

@@ -32,7 +32,97 @@ async function fixture(t: TestContext) {
   return { root, directory, file, key, codec, create };
 }
 
-test('only the consenting account accumulates annual first-party totals, with no raw IDs or activity log', async t => {
+test('commands start once, passive actions never enroll, and an encrypted stop survives restarts and expiry', async t => {
+  const { create, codec, file } = await fixture(t);
+  const store = await create();
+  assert.equal(store.start('bogus'), false);
+  store.call(A, 'message.fix');
+  store.call(A, 'button.remove');
+  assert.equal(store.begin(A, 'automatic'), undefined);
+  assert.equal(store.view(A, 2026).status, 'inactive');
+  assert(store.start(A));
+  store.call(A, 'slash.fix');
+  const done = store.begin(A, 'manual')!;
+  assert(store.start(A));
+  done(true);
+  done(true);
+  store.call(A, 'slash.wrapped');
+  store.begin(A, 'automatic')!(false);
+  assert.deepEqual(store.view(A, 2026), { status: 'active', since: '2026-12-31',
+    totals: { ...emptyTotals(), slash: 1, manual: 1, confirmed: 1, automatic: 1 } });
+  const pending = store.begin(A, 'automatic')!;
+  const stopped = store.stop(A);
+  assert.equal(store.start(A), false);
+  assert.equal(store.begin(A, 'manual'), undefined);
+  assert(await stopped);
+  assert.deepEqual(store.view(A, 2026), { status: 'stopped' });
+  assert.equal(store.start(A), false);
+  assert(await store.enable(A));
+  pending(true);
+  assert.deepEqual(store.view(A, 2026), { status: 'active', since: '2026-12-31', totals: emptyTotals() });
+  assert(await store.stop(A));
+  assert(await store.stop(B)); // First request can be /wrapped off:true.
+  assert(await store.close());
+  const bytes = await readFile(file);
+  for (const id of [A, B]) {
+    assert(!bytes.includes(id));
+    assert(!bytes.includes(codec.reference(id)));
+  }
+  assert.deepEqual([...codec.open(bytes, '2026-12-31')], [[codec.reference(A), null], [codec.reference(B), null]]);
+  const again = await create({ now: () => Date.UTC(2030, 0, 1) });
+  assert.equal(again.start(A), false);
+  assert.equal(again.begin(B, 'automatic'), undefined);
+  assert.equal(again.view(B, 2030).status, 'stopped');
+  assert(await again.enable(A));
+  assert(await again.remove(B)); // Verified offline full erasure.
+  assert.equal(again.view(B, 2030).status, 'inactive');
+  assert.equal(again.view(A, 2030).status, 'active');
+  assert(await again.close());
+  const records = codec.open(await readFile(file), '2030-01-01');
+  assert.deepEqual([...records.keys()], [codec.reference(A)]);
+  assert.deepEqual(records.get(codec.reference(A))?.years, { 2030: emptyTotals() });
+});
+
+test('earlier active snapshots keep both years and their original start on new command entry', async t => {
+  const { create, file, directory, codec } = await fixture(t);
+  const existing = { since: '2025-04-03', years: {
+    2025: { ...emptyTotals(), button: 13 }, 2026: { ...emptyTotals(), manual: 5, confirmed: 3 },
+  } };
+  await mkdir(directory, { mode: 0o700 });
+  await atomicWrite(file, codec.seal(new Map([[codec.reference(A), existing]])));
+  const store = await create();
+  assert(store.start(A));
+  assert(store.start(B));
+  assert(await store.stop(B));
+  assert(await store.close());
+  const rows = codec.open(await readFile(file), '2026-12-31');
+  assert.deepEqual(rows.get(codec.reference(A)), existing);
+  assert.equal(rows.get(codec.reference(B)), null);
+});
+
+test('uncertain stop and restart writes recover to off without claiming success or resetting a preference', async t => {
+  const { create, file, codec } = await fixture(t);
+  let fail = false;
+  const store = await create({ write: async (path, data) => {
+    await atomicWrite(path, data);
+    if (fail) throw Error('sync');
+  } });
+  assert(store.start(A));
+  store.call(A, 'slash.help');
+  for (const change of ['stop', 'enable'] as const) {
+    fail = true;
+    assert.equal(await store[change](A), false);
+    assert.equal(store.view(A, 2026).status, 'unavailable');
+    assert.equal(store.start(A), false);
+    assert.equal(store.begin(A, 'manual'), undefined);
+    fail = false;
+    assert(await store.flush());
+    assert.equal(store.view(A, 2026).status, 'stopped');
+    assert.equal(codec.open(await readFile(file), '2026-12-31').get(codec.reference(A)), null);
+  }
+});
+
+test('only the active account accumulates annual first-party totals, with no raw IDs or activity log', async t => {
   const { create, file, directory, codec, key } = await fixture(t);
   const store = await create();
   store.call(A, 'slash.fix');
@@ -187,6 +277,11 @@ test('full storage refuses new accounts without evicting anyone and still permit
   const warnings: string[] = [];
   const store = await create({ onWarning: code => warnings.push(code) });
   assert.equal(await store.enable(B), false);
+  assert.equal(store.start(B), false);
+  assert.equal(await store.stop(B), false);
+  assert(await store.stop(A));
+  assert.equal(store.start(A), false);
+  assert(await store.enable(A));
   assert.deepEqual(warnings, ['capacity']);
   assert.equal(store.view(A, 2026).status, 'active');
   assert.equal(store.view(B, 2026).status, 'inactive');

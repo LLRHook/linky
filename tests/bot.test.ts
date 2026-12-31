@@ -103,57 +103,100 @@ test('Wrapped records dispatch and finalized preview counts separately and drain
   assert.equal(counts['path.explicit'], 2);
 });
 
-test('personal Wrapped dispatch counts only after consent, survives restart, and erases both the reference and totals', async () => {
+test('personal Wrapped counts the first disclosed fix, skips one request and respects a stop across restart', async t => {
   const root = mkdtempSync(join(directory, 'wrapped-user-'));
   const personalWrappedKey = randomBytes(32).toString('hex');
   const options: Partial<Config> = { settingsPath: join(root, 'servers.json'), personalWrappedKey, rewritePlatforms: ['x', 'articles'] };
   const file = join(root, 'wrapped-accounts', 'accounts.enc');
-  const decode = () => new WrappedSnapshot(personalWrappedKey).open(readFileSync(file), new Date().toISOString().slice(0, 10));
+  const codec = new WrappedSnapshot(personalWrappedKey);
+  const decode = () => codec.open(readFileSync(file), new Date().toISOString().slice(0, 10));
   let f = fixture(options);
-  async function wrapped(customId?: string, id = '777777777777777777') {
+  async function wrapped(customId?: string, id = '777777777777777777', off = false) {
     const events: InteractionEvent[] = [];
     await dispatch(f.client, commandInteraction(events, { user: { id }, customId, commandName: 'wrapped',
-      isChatInputCommand: () => !customId, isButton: () => Boolean(customId), options: { getInteger: () => null } }));
+      isRepliable: () => true, isChatInputCommand: () => !customId, isButton: () => Boolean(customId),
+      options: { getInteger: () => new Date().getUTCFullYear(), getBoolean: () => off } }));
     assert.deepEqual(f.errors, []);
     assert.equal(events[0].payload.flags, MessageFlags.Ephemeral);
     const data = events.at(-1)!.payload;
-    return { text: JSON.stringify(data.embeds), first: data.components[0]?.toJSON().components[0].custom_id as string };
+    return { text: JSON.stringify(data), first: data.components?.[0]?.toJSON().components[0].custom_id as string };
   }
-  async function fix() {
-    await dispatch(f.client, commandInteraction([], { isChatInputCommand: () => true, commandName: 'fix',
-      options: { getString: () => 'https://publisher.example.com/news/article https://x.com/jack/status/20' } }));
+  async function fix(skip = false, id = '777777777777777777') {
+    const events: InteractionEvent[] = [];
+    await dispatch(f.client, commandInteraction(events, { user: { id }, isChatInputCommand: () => true, commandName: 'fix',
+      options: { getBoolean: (name: string) => name === 'skip_wrapped' && skip,
+        getString: () => 'https://publisher.example.com/news/article https://x.com/jack/status/20' } }));
+    assert.ok(events.length);
+    assert.deepEqual(f.errors, []);
   }
 
-  const welcome = await wrapped();
-  assert.match(welcome.text, /off/);
+  await t.waitFor(() => assert.equal(decode().size, 0));
+  const counted = t.mock.method(PersonalWrapped.prototype, 'call');
+  const activated = t.mock.method(PersonalWrapped.prototype, 'start');
+  await fix(); // No auto-start before the updated global commands are registered.
+  assert.equal(activated.mock.callCount(), 0);
+  assert.deepEqual(counted.mock.calls[0]?.arguments, ['777777777777777777', 'slash.fix']);
+  assert.match((await wrapped()).text, /restart/i);
+  await startBot(f.client);
+  const other = '888888888888888888';
+  await fix(true, other);
+  assert.match((await wrapped(undefined, other, true)).text, /Wrapped is off/);
+  assert.deepEqual([...decode()], [[codec.reference(other), null]]);
   await fix();
-  assert.equal(decode().size, 0);
-  assert.match((await wrapped(welcome.first)).text, /enabled/);
-  await fix();
-  assert.match((await wrapped(undefined, '888888888888888888')).text, /off/);
+  await fix(true);
   const current = await wrapped();
-  assert.match(current.text, /1 request.*1 preview attempt.*\*\*1\*\*  Manual/);
+  assert.match(current.text, /1 request.*1 preview attempt.*\*\*1\*\* Manual/);
   await f.client.destroy();
-  assert.equal(decode().size, 1);
+  assert.equal(decode().size, 2);
 
   f = fixture(options);
+  await startBot(f.client);
   const restarted = await wrapped();
   assert.match(restarted.text, /1 request.*1 preview attempt/);
   assert.match((await wrapped(current.first)).text, /expired/);
   const prompt = await wrapped(restarted.first);
-  assert.equal(decode().size, 1);
+  assert(decode().get(codec.reference('777777777777777777')));
   assert.match((await wrapped(prompt.first)).text, /deleted/);
-  assert.equal(decode().size, 0);
+  assert.equal(decode().get(codec.reference('777777777777777777')), null);
   await fix();
-  assert.match((await wrapped()).text, /off/);
+  assert.match((await wrapped()).text, /Wrapped is off/);
+  await f.client.destroy();
+
+  f = fixture(options);
+  await startBot(f.client);
+  const off = await wrapped();
+  await fix();
+  assert.match(off.text, /Wrapped is off/);
+  assert.match((await wrapped(off.first)).text, /on again/);
+  assert.match((await wrapped()).text, /0 requests.*0 preview attempts/);
   await f.client.destroy();
   const folder = join(root, 'usage-daily');
   const days = readdirSync(folder).map(name => readFileSync(join(folder, name), 'utf8'));
-  assert.doesNotMatch(days.join(''), /77777777|88888888|enable|confirm:|linky:wrapped|publisher|jack/);
+  assert.doesNotMatch(days.join(''), /77777777|88888888|enable|confirm:|linky:wrapped|publisher|jack|skip_wrapped/);
   const total = (label: string) => days.reduce((n, json) => n + (JSON.parse(json).counts[label] ?? 0), 0);
-  assert.equal(total('call.slash.wrapped'), 5);
-  assert.equal(total('call.slash.fix'), 3);
-  assert.equal(total('attempt.manual.mixed.unsupported'), 3);
+  assert.equal(total('call.slash.wrapped'), 6);
+  assert.equal(total('call.slash.fix'), 6);
+  assert.equal(total('attempt.manual.mixed.unsupported'), 6);
+});
+
+test('personal storage faults cannot prevent normal /fix delivery or anonymous counts', async t => {
+  const root = mkdtempSync(join(directory, 'wrapped-store-failure-'));
+  writeFileSync(join(root, 'wrapped-accounts'), 'private-state');
+  const f = fixture({ settingsPath: join(root, 'servers.json'), personalWrappedKey: randomBytes(32).toString('hex'),
+    rewritePlatforms: ['x', 'articles'] });
+  await startBot(f.client);
+  await t.waitFor(() => assert.match(JSON.stringify(f.warnings), /Personal Wrapped needs attention/));
+  const events: InteractionEvent[] = [];
+  await dispatch(f.client, commandInteraction(events, { isChatInputCommand: () => true, commandName: 'fix',
+    options: { getBoolean: () => null, getString: () => 'https://publisher.example.com/news/article https://x.com/jack/status/20' } }));
+  assert.ok(events.length);
+  assert.deepEqual(f.errors, []);
+  assert.doesNotMatch(JSON.stringify(f.warnings), /private-state|wrapped-store-failure|7777777777/);
+  await f.client.destroy();
+  const folder = join(root, 'usage-daily');
+  const days = readdirSync(folder).map(name => JSON.parse(readFileSync(join(folder, name), 'utf8')));
+  assert.equal(days.reduce((n, day) => n + (day.counts['call.slash.fix'] ?? 0), 0), 1);
+  assert.equal(days.reduce((n, day) => n + (day.counts['attempt.manual.mixed.unsupported'] ?? 0), 0), 1);
 });
 
 test('a broken Wrapped directory leaves the response intact and logs a bounded warning', async () => {
@@ -537,10 +580,12 @@ test('/help accurately shows channel scope, disabled platforms and translation s
 });
 
 test('/help fits Discord\'s message limit with every feature on', async () => {
-  const { client } = fixture({ rewritePlatforms: REWRITE_PLATFORMS, translateTweets: true, eromeGuildIds: undefined });
+  const { client } = fixture({ rewritePlatforms: REWRITE_PLATFORMS, translateTweets: true, eromeGuildIds: undefined,
+    personalWrappedKey: randomBytes(32).toString('hex'), settingsPath: join(mkdtempSync(join(directory, 'help-')), 'servers.json') });
   const guildId = '987654321098765432';
   const content = (await command(client, 'help', 'configured-channel', guildId))[0].content!;
   assert.match(content, /Automatic Erome previews/);
+  assert.match(content, /\/fix or \/wrapped starts counts.*shares in servers.*private:true.*off:true/);
   assert.match(content, /Report to Linky/);
   // Whole-server scope and Replies on add at most this much more.
   assert(content.length <= 1_900, String(content.length));

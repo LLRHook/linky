@@ -130,6 +130,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   const recaps = new PersonalWrapped({ directory: join(dirname(settings.settingsPath), 'wrapped-accounts'),
     key: settings.personalWrappedKey, onWarning: code => log.warn({ code }, 'Personal Wrapped needs attention') });
   const wrapped = new WrappedCommand(recaps);
+  let wrappedCommandsReady = false;
   const diagnostics = new DeliveryDiagnostics({ path: join(dirname(settings.settingsPath), 'delivery-diagnostics.json'), archive,
     beginPersonal: (requesterId, mode) => recaps.begin(requesterId, mode),
     onFinalized: summary => usage.delivery(summary) });
@@ -348,9 +349,19 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   const interact = async (interaction: Interaction) => {
     try {
       const action = usageAction(interaction);
+      if (action === 'slash.wrapped' && !wrappedCommandsReady) return restarting(interaction);
       if (action) {
         usage.call(action);
-        if (settings.personalWrappedKey && interaction.user) recaps.call(interaction.user.id, action);
+        if (settings.personalWrappedKey && interaction.user) {
+          const id = interaction.user.id;
+          if (action === 'slash.fix' && interaction.isChatInputCommand()) {
+            if (!interaction.options.getBoolean?.('skip_wrapped')) {
+              // Previously active accounts can still count while the global commands are updating.
+              if (wrappedCommandsReady) recaps.start(id);
+              recaps.call(id, action);
+            }
+          } else recaps.call(id, action);
+        }
       }
     } catch { /* Measuring a request must never prevent its handler from running. */ }
     try {
@@ -451,6 +462,8 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     if (settings.catchUp && since !== undefined) seenLive = new Set();
     try {
       await readyClient.application.commands.set(commandDefinitions);
+      // The new command descriptions and off options must be registered before default counting starts.
+      wrappedCommandsReady = true;
       await personal.retainGuilds(readyClient.guilds.cache.keys());
       await leetifyKeys.retainGuilds(readyClient.guilds.cache.keys());
       await pruneReports();

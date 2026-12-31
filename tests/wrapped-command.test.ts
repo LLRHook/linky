@@ -5,6 +5,7 @@ import {
   type ButtonInteraction, type ChatInputCommandInteraction,
 } from 'discord.js';
 import { data, WrappedCommand } from '../src/commands/wrapped';
+import { data as fix } from '../src/commands/fix';
 import type { WrappedAccount, WrappedView } from '../src/services/WrappedAccount';
 import { emptyTotals } from '../src/services/WrappedSnapshot';
 import { commandInteraction, deferred, TEST_USER_ID, type InteractionEvent } from './support/discord';
@@ -19,14 +20,16 @@ function response(events: InteractionEvent[]) {
   assert.ok(events.length);
   assert.deepEqual(events.map(event => event.name), events.length === 1 ? ['reply'] : ['defer', 'edit']);
   assert.equal(events[0].payload.flags, MessageFlags.Ephemeral);
-  const { embeds, components, allowedMentions } = events.at(-1)!.payload;
+  const { embeds, components, allowedMentions, content } = events.at(-1)!.payload;
   assert.deepEqual(allowedMentions, { parse: [] });
   assert.equal(embeds.length, 1);
   const embed = embeds[0].toJSON();
   assert.equal(embed.color, 0x455bea);
   const buttons: { label: string; custom_id?: string; url?: string }[] = components[0]?.toJSON().components ?? [];
-  const text = JSON.stringify(embed);
-  assert.doesNotMatch(JSON.stringify([embed, buttons]), /777777777777777777|888888888888888888|secret-path/i);
+  const text = JSON.stringify([content, embed]);
+  assert.doesNotMatch(text, /\/wrapped(?! (?:year:\d{4} )?(?:private|off):true\b)/,
+    'Private controls and recovery instructions must never send someone to the public command.');
+  assert.doesNotMatch(JSON.stringify([text, buttons]), /777777777777777777|888888888888888888|secret-path/i);
   return {
     text, buttons,
     button(label: string) {
@@ -37,106 +40,136 @@ function response(events: InteractionEvent[]) {
   };
 }
 
-function fixture(t: TestContext, initial: WrappedView = { status: 'inactive' }) {
+function fixture(t: TestContext, state: WrappedView = { status: 'inactive' }) {
   let now = START;
-  const views: [string, number][] = [], enabled: string[] = [], removed: string[] = [];
+  const views: [string, number][] = [], started: string[] = [], enabled: string[] = [], stopped: string[] = [];
   const account: WrappedAccount = {
-    view(id, year) { views.push([id, year]); return initial; },
-    async enable(id) { enabled.push(id); return true; },
-    async remove(id) { removed.push(id); return true; },
+    view(id, year) { views.push([id, year]); return state; },
+    start(id) { started.push(id); state = active; return true; },
+    async enable(id) { enabled.push(id); state = active; return true; },
+    async stop(id) { stopped.push(id); state = { status: 'stopped' }; return true; },
   };
   const cmd = new WrappedCommand(account, () => now);
   t.after(() => cmd.close());
-  async function show(year?: number, id = TEST_USER_ID) {
+  async function show(year?: number, id = TEST_USER_ID, off = false) {
     const events: InteractionEvent[] = [];
     const request = commandInteraction(events, { user: { id }, guildId: null,
-      options: { getInteger: (name: string) => { assert.equal(name, 'year'); return year ?? null; } } });
+      options: { getInteger: (name: string) => { assert.equal(name, 'year'); return year ?? null; },
+        getBoolean: (name: string) => { assert.equal(name, 'off'); return off; } } });
     await cmd.show(request as unknown as ChatInputCommandInteraction);
     return response(events);
   }
   async function press(customId: string, id = TEST_USER_ID) {
     const events: InteractionEvent[] = [];
-    const button = commandInteraction(events, { customId, user: { id } });
+    const button = commandInteraction(events, { customId, guildId: null, user: { id } });
     assert.equal(await cmd.press(button as unknown as ButtonInteraction), true);
     return response(events);
   }
   async function confirm() { return press((await show()).button('Stop & delete')); }
-  return { cmd, show, press, confirm, account, enabled, removed, views, tick: (ms: number) => { now += ms; } };
+  return { cmd, show, press, confirm, account, started, enabled, stopped, views, tick: (ms: number) => { now += ms; } };
 }
 
-test('/wrapped has one optional integer year, both installs, all contexts and no target account', () => {
+test('entry commands disclose default counting and offer an off choice before use without a target account', () => {
   const json = data.toJSON();
   assert.equal(json.name, 'wrapped');
   assert.equal(json.default_member_permissions, undefined);
   assert.deepEqual(json.integration_types, [ApplicationIntegrationType.GuildInstall, ApplicationIntegrationType.UserInstall]);
   assert.deepEqual(json.contexts, [InteractionContextType.Guild, InteractionContextType.BotDM, InteractionContextType.PrivateChannel]);
-  assert.equal(json.options?.length, 1);
-  assert.equal(json.options?.[0].name, 'year');
-  assert.equal(json.options?.[0].type, ApplicationCommandOptionType.Integer);
-  assert.notEqual(json.options?.[0].required, true);
+  assert.deepEqual(json.options?.map(o => [o.name, o.type, !!o.required]),
+    [['year', ApplicationCommandOptionType.Integer, false], ['private', ApplicationCommandOptionType.Boolean, false],
+      ['off', ApplicationCommandOptionType.Boolean, false]]);
+  assert.match(json.description, /Post your recap to this channel.*Starts command and preview counts.*private:true/);
+  const preview = fix.toJSON();
+  assert.match(preview.description, /Starts Wrapped counts.*skip_wrapped/);
+  const skip = preview.options?.find(o => o.name === 'skip_wrapped')!;
+  assert.equal(skip.type, ApplicationCommandOptionType.Boolean);
+  assert.equal(skip.required, false);
+  assert.match(skip.description, /off:true/);
 });
 
-test('only the caller can start after a private explanation of scope, retention and deletion', async t => {
+test('a valid first view starts counting once without a start click and the view stays private', async t => {
   const f = fixture(t);
-  const { text, buttons, button } = await f.show();
-  assert.deepEqual(f.views, [[TEST_USER_ID, 2026]]);
-  assert.deepEqual(f.enabled, []);
-  for (const term of ['off', 'future commands', 'automatic previews on your posts', 'manual previews you request',
-    'encrypted account reference', 'opt-in date', 'current and previous UTC years', 'No links, platform history or message text',
-    'does not count', 'Stop & delete', 'never affect server features', '5 minutes']) assert.ok(text.includes(term), term);
-  assert.deepEqual(buttons.map(b => b.label), ['Start my Wrapped', 'Privacy details']);
+  for (const year of [2024, 2027, 2025.5, NaN]) assert.match((await f.show(year)).text, /2025.*2026/);
+  assert.deepEqual(f.views, []);
+  const { text, buttons } = await f.show();
+  for (const term of ['Only you', 'Wrapped is on', 'commands, controls and previews', 'automatic previews on your posts',
+    'previous UTC year', 'Managing Wrapped never counts', 'Controls expire']) assert.ok(text.includes(term), term);
+  assert.deepEqual(buttons.map(b => b.label), ['Stop & delete', 'Privacy details']);
   assert.equal(buttons[1].url, PRIVACY);
-  const start = button('Start my Wrapped');
-  assert.match((await f.press(start, OTHER)).text, /expired/i);
-  assert.match((await f.press(start.replace('enable', 'confirm'))).text, /expired/i);
+  await f.show();
+  assert.deepEqual(f.started, [TEST_USER_ID]);
   assert.deepEqual(f.enabled, []);
-  assert.match((await f.press(start)).text, /now enabled/i);
-  assert.match((await f.press(start)).text, /expired/i);
-  assert.deepEqual(f.enabled, [TEST_USER_ID]);
-  assert.deepEqual(f.removed, []);
+  assert.deepEqual(f.stopped, []);
 });
 
-test('recap separates requests, attempts and confirmations, and distinguishes unknown from zero across UTC years', async t => {
+test('off before first use saves only a preference and only the caller can explicitly restart', async t => {
+  const f = fixture(t);
+  assert.match((await f.show(undefined, TEST_USER_ID, true)).text, /Wrapped is off.*encrypted off preference/);
+  const { text, buttons, button } = await f.show();
+  assert.deepEqual(f.started, []);
+  assert.deepEqual(f.stopped, [TEST_USER_ID]);
+  assert.match(text, /keep it off.*future commands.*contact the operator/);
+  assert.deepEqual(buttons.map(b => b.label), ['Restart my Wrapped', 'Privacy details']);
+  const restart = button('Restart my Wrapped');
+  assert.match((await f.press(restart, OTHER)).text, /expired/i);
+  assert.match((await f.press(restart.replace('restart', 'confirm'))).text, /expired/i);
+  assert.deepEqual(f.enabled, []);
+  assert.match((await f.press(restart)).text, /on again/i);
+  assert.match((await f.press(restart)).text, /expired/i);
+  assert.deepEqual(f.enabled, [TEST_USER_ID]);
+  assert.deepEqual(f.started, []);
+});
+
+test('private recovery links stay private and an invalid year cannot block an off request', async t => {
+  const f = fixture(t);
+  const saved = await f.show(2018, TEST_USER_ID, true);
+  assert.match(saved.text, /Wrapped is off.*\/wrapped private:true/);
+  assert.deepEqual(f.started, []);
+  const restart = (await f.show()).button('Restart my Wrapped');
+  assert.match((await f.press(restart)).text, /starts fresh.*\/wrapped private:true/);
+  assert.match((await f.press(restart)).text, /expired.*\/wrapped private:true/);
+  const prompt = await f.show(1999, TEST_USER_ID, true);
+  assert.deepEqual(f.stopped, [TEST_USER_ID]);
+  assert.match((await f.press(prompt.button('Confirm stop & delete'))).text, /deleted/);
+  assert.deepEqual(f.stopped, [TEST_USER_ID, TEST_USER_ID]);
+});
+
+test('recap separates requests from attempts and distinguishes unavailable history from zero activity', async t => {
   const f = fixture(t, { ...active, totals: { slash: 7, message: 2, button: 5, select: 1, modal: 3,
     automatic: 11, manual: 4, confirmed: 13 } });
-  const { text, button } = await f.show();
-  assert.ok(button('Stop & delete'));
-  for (const term of ['Your 2026 Linky Wrapped', '2026 UTC', 'In progress', '2025-03-14 UTC', '18 requests',
-    '**7**  Slash commands', '**2**  Message actions', '**5**  Buttons', '**1**  Menus', '**3**  Forms',
-    '15 preview attempts', '**13** of **15** confirmed', '**11**  Automatic', '**4**  Manual', 'Repeats', 'incomplete',
-    'Excludes `/wrapped`', '/wrapped year:2025']) assert.ok(text.includes(term), term);
+  const { text, buttons } = await f.show();
+  assert.deepEqual(buttons.map(b => b.label), ['Stop & delete', 'Privacy details']);
+  for (const term of ['My 2026 Linky Wrapped', '2026 UTC', 'Year to date', '2025-03-14 UTC', '18 requests',
+    '15 preview attempts', '**13** of **15** deliveries confirmed', 'retries', 'partial', '/wrapped year:2025']) assert.ok(text.includes(term), term);
   assert.doesNotMatch(text, /\b33\b|rank|percentile|leaderboard/i);
   f.account.view = () => active;
   const quiet = await f.show(2025);
-  assert.match(quiet.text, /2025 UTC.*0 requests.*0 preview attempts.*No activity/);
-  assert.doesNotMatch(quiet.text, /In progress/);
+  assert.match(quiet.text, /2025 UTC.*No activity.*0 requests.*0 preview attempts/);
+  assert.doesNotMatch(quiet.text, /Year to date/);
   f.account.view = () => ({ status: 'active', since: '2026-04-01', totals: null });
   const missing = await f.show(2025);
-  assert.match(missing.text, /2026-04-01 UTC.*No recorded history for 2025 UTC.*unknown/);
-  assert.doesNotMatch(missing.text, /Slash commands|preview attempts|confirmed delivered/i);
-  f.account.view = () => { throw Error('should not read'); };
-  for (const year of [2024, 2027, 2025.5, NaN]) assert.match((await f.show(year)).text, /2025.*2026/);
+  assert.match(missing.text, /2026-04-01 UTC.*No recorded history for 2025 UTC/);
+  assert.doesNotMatch(missing.text, /Slash commands|preview attempts|deliveries confirmed/i);
 });
 
-test('stopping requires confirmation, cancellation consumes both options and stale controls cannot erase a rejoin', async t => {
+test('off on an active account requires confirmation, cancellation consumes both options and stale clicks cannot erase a rejoin', async t => {
   const f = fixture(t, active);
-  const prompt = await f.confirm();
-  assert.match(prompt.text, /permanently.*2025.*2026.*Anonymous totals stay intact/);
+  const prompt = await f.show(undefined, TEST_USER_ID, true);
+  assert.match(prompt.text, /permanently.*both years.*off preference.*Anonymous totals.*Remove card/);
   const confirm = prompt.button('Confirm stop & delete');
   assert.match((await f.press(prompt.button('Cancel'))).text, /Nothing changed/);
   assert.match((await f.press(confirm)).text, /expired/i);
-  assert.deepEqual(f.removed, []);
+  assert.deepEqual(f.stopped, []);
   const next = (await f.confirm()).button('Confirm stop & delete');
   assert.match((await f.press(next, OTHER)).text, /expired/i);
-  assert.match((await f.press(next)).text, /2025.*2026.*deleted.*Anonymous totals stay intact/);
-  f.account.view = () => ({ status: 'inactive' });
-  const start = (await f.show()).button('Start my Wrapped');
-  assert.match((await f.press(start)).text, /now enabled/i);
-  for (const id of [next, confirm, start]) assert.match((await f.press(id)).text, /expired/i);
-  assert.deepEqual(f.removed, [TEST_USER_ID]);
+  assert.match((await f.press(next)).text, /both years.*deleted.*Anonymous totals and shared cards/);
+  const restart = (await f.show()).button('Restart my Wrapped');
+  assert.match((await f.press(restart)).text, /on again/i);
+  for (const id of [next, confirm, restart]) assert.match((await f.press(id)).text, /expired/i);
+  assert.deepEqual(f.stopped, [TEST_USER_ID]);
 });
 
-test('buttons expire after five minutes, on a new view, on close and after an undelivered reply', async t => {
+test('controls expire after five minutes, on a new view, on close and after an undelivered reply', async t => {
   const f = fixture(t, active);
   const first = (await f.show()).button('Stop & delete');
   const latest = (await f.show()).button('Stop & delete');
@@ -151,46 +184,56 @@ test('buttons expire after five minutes, on a new view, on close and after an un
   f.cmd.close();
   assert.match((await f.press(stop)).text, /expired/);
   const events: InteractionEvent[] = [];
-  const request = commandInteraction(events, { options: { getInteger: () => null } });
+  const request = commandInteraction(events, { guildId: null, options: { getInteger: () => null, getBoolean: () => null } });
   const send = request.reply;
   request.reply = async payload => { await send(payload); throw Error('Discord unavailable'); };
   await assert.rejects(f.cmd.show(request as unknown as ChatInputCommandInteraction), /Discord unavailable/);
   assert.match((await f.press(response(events).button('Stop & delete'))).text, /expired/);
-  assert.deepEqual(f.removed, []);
+  assert.deepEqual(f.stopped, []);
 });
 
 test('idle controls expire without a later request and pending memory stays bounded', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const f = fixture(t);
-  const expired = (await f.show()).button('Start my Wrapped');
+  const f = fixture(t, { status: 'stopped' });
+  const expired = (await f.show()).button('Restart my Wrapped');
   t.mock.timers.tick(FIVE_MINUTES);
   assert.match((await f.press(expired)).text, /expired/);
-  const oldest = (await f.show()).button('Start my Wrapped');
+  const oldest = (await f.show()).button('Restart my Wrapped');
   for (let n = 0; n < 999; n++) await f.show(2026, String(n));
-  const latest = (await f.show(2026, OTHER)).button('Start my Wrapped');
+  const latest = (await f.show(2026, OTHER)).button('Restart my Wrapped');
   assert.match((await f.press(oldest)).text, /expired/);
-  assert.match((await f.press(latest, OTHER)).text, /now enabled/);
+  assert.match((await f.press(latest, OTHER)).text, /on again/);
 });
 
 test('overlapping clicks and commands cannot race either save', async t => {
-  const f = fixture(t);
-  for (const start of [true, false]) {
+  for (const restart of [true, false]) {
+    const f = fixture(t, restart ? { status: 'stopped' } : active);
     const wait = deferred<boolean>();
     let changes = 0;
-    f.account[start ? 'enable' : 'remove'] = async () => { changes++; return wait.promise; };
-    const control = start ? (await f.show()).button('Start my Wrapped') : (await f.confirm()).button('Confirm stop & delete');
+    f.account[restart ? 'enable' : 'stop'] = async () => { changes++; return wait.promise; };
+    const control = restart ? (await f.show()).button('Restart my Wrapped') : (await f.confirm()).button('Confirm stop & delete');
     const completion = f.press(control);
     assert.match((await f.press(control)).text, /expired/);
     assert.match((await f.show()).text, /already in progress/);
     wait.resolve(true);
-    assert.match((await completion).text, start ? /enabled/ : /deleted/);
+    assert.match((await completion).text, restart ? /on again/ : /deleted/);
     assert.equal(changes, 1);
-    f.account.view = () => active;
   }
 });
 
+test('changed state cannot be undone by stale controls', async t => {
+  const f = fixture(t, active);
+  const confirm = (await f.confirm()).button('Confirm stop & delete');
+  f.account.view = () => ({ status: 'stopped' });
+  assert.match((await f.press(confirm)).text, /expired/);
+  const restart = (await f.show()).button('Restart my Wrapped');
+  f.account.view = () => active;
+  assert.match((await f.press(restart)).text, /expired/);
+  assert.deepEqual([f.enabled, f.stopped], [[], []]);
+});
+
 test('unavailable storage and failures remain private and unacknowledged, without logging error details', async t => {
-  const f = fixture(t, { status: 'unavailable' });
+  const f = fixture(t);
   const log = t.mock.method(console, 'error', () => {});
   for (const throws of [false, true]) {
     const failure = () => { throw Error('secret-path'); };
@@ -198,14 +241,16 @@ test('unavailable storage and failures remain private and unacknowledged, withou
     const unavailable = await f.show();
     assert.match(unavailable.text, /unavailable.*contact the operator/);
     assert.deepEqual(unavailable.buttons.map(b => b.url), [PRIVACY]);
-    f.account.enable = f.account.remove = throws ? failure : async () => false;
+    f.account.enable = f.account.stop = throws ? failure : async () => false;
+    f.account.start = throws ? failure : () => false;
     f.account.view = () => ({ status: 'inactive' });
-    const joined = await f.press((await f.show()).button('Start my Wrapped'));
-    assert.match(joined.text, /Could not verify opt-in/);
-    assert.doesNotMatch(joined.text, /now enabled/);
+    assert.match((await f.show()).text, /unavailable/);
+    assert.match((await f.show(undefined, TEST_USER_ID, true)).text, /Could not verify/);
+    f.account.view = () => ({ status: 'stopped' });
+    assert.match((await f.press((await f.show()).button('Restart my Wrapped'))).text, /Could not verify/);
     f.account.view = () => active;
     const deleted = await f.press((await f.confirm()).button('Confirm stop & delete'));
-    assert.match(deleted.text, /Could not verify deletion/);
+    assert.match(deleted.text, /Could not verify/);
     assert.doesNotMatch(deleted.text, /have been deleted/);
   }
   assert.equal(log.mock.callCount(), 0);
@@ -215,7 +260,7 @@ test('unrelated buttons pass through and malformed controls fail privately', asy
   const f = fixture(t);
   for (const customId of ['linky:retry', 'unrelated:button'])
     assert.equal(await f.cmd.press({ customId } as ButtonInteraction), false);
-  for (const suffix of ['', 'unknown:abc', 'enable:short', 'enable:aaaaaaaaaaaaaaaaaaaaaa:extra'])
+  for (const suffix of ['', 'unknown:abc', 'restart:short', 'restart:aaaaaaaaaaaaaaaaaaaaaa:extra'])
     assert.match((await f.press('linky:wrapped:' + suffix)).text, /expired/);
-  assert.deepEqual([f.enabled, f.removed], [[], []]);
+  assert.deepEqual([f.started, f.enabled, f.stopped], [[], [], []]);
 });

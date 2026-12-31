@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { ApplicationCommandType, ApplicationIntegrationType, AttachmentBuilder, Client, Collection, ComponentType, DiscordAPIError, InteractionContextType, MessageFlags,
   PermissionFlagsBits, PermissionsBitField, type ButtonInteraction, type ChatInputCommandInteraction,
@@ -8,6 +11,7 @@ import { data, contextData, execute, manualLinks, removeManual } from '../src/co
 import { inspectPreviews, type ExpectedPreview, type PreviewResult } from '../src/services/PreviewRecovery';
 import { PreviewWatcher } from '../src/services/PreviewWatcher';
 import type { DeliveryOutcome } from '../src/services/DeliveryContext';
+import { DeliveryDiagnostics } from '../src/services/DeliveryDiagnostics';
 import { createMobileShareLinkNormalizer } from '../src/services/MobileShareLinks';
 import type { ServerPreferences } from '../src/services/ServerSettings';
 import { createInstagramLookup, type InstagramPost } from '../src/services/InstagramPost';
@@ -227,6 +231,32 @@ function previewChecks(fixture: ReturnType<typeof command>) {
   };
   return { checks, observations, dependencies };
 }
+
+test('skip_wrapped still delivers a confirmed preview and anonymous outcome without recording that request personally', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'linky-manual-choice-'));
+  const personal: boolean[] = [], anonymous: DeliveryOutcome[] = [], records: string[] = [];
+  const diagnostics = new DeliveryDiagnostics({ path: join(directory, 'diagnostics.json'),
+    write: async (_path, data) => { records.push(data); },
+    beginPersonal: (id, mode) => {
+      assert.equal(id, REQUESTER);
+      assert.equal(mode, 'manual');
+      return confirmed => { personal.push(confirmed); };
+    }, onFinalized: summary => { anonymous.push(summary.outcome); } });
+  t.after(async () => { await diagnostics.close(); await rm(directory, { recursive: true, force: true }); });
+  await diagnostics.ready;
+  for (const skip of [true, false]) {
+    const f = command('https://x.com/public/status/123'), checks = previewChecks(f);
+    Object.assign(f.input, { guildId: '888888888888888888', channelId: '777777777777777777' });
+    Object.assign(f.input.options, { getBoolean: (name: string) => name === 'skip_wrapped' && skip });
+    await execute(f.interaction, config, { diagnostics, ...checks.dependencies });
+    assert.deepEqual(personal, skip ? [] : [true]);
+    assert.match(f.response.content, /fixupx\.com\/public\/status\/123/);
+  }
+  assert.deepEqual(anonymous, ['confirmed', 'confirmed']);
+  assert(await diagnostics.flush());
+  assert.ok(records.length);
+  assert.doesNotMatch(records.join(''), /skip_wrapped|skipPersonal/);
+});
 
 test('manual unreadable reconciles record metadata-unconfirmed and preserve the source', async t => {
   const client = new Client({ intents: [] });

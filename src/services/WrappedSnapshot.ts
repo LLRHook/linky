@@ -3,7 +3,8 @@ import { validDate } from './UsageCounts';
 import type { PersonalTotals } from './WrappedAccount';
 
 export interface WrappedEntry { since: string; years: Record<string, PersonalTotals> }
-export type WrappedRecords = Map<string, WrappedEntry>;
+/** A null value is a durable off preference. Existing LW01 active entries are unchanged. */
+export type WrappedRecords = Map<string, WrappedEntry | null>;
 export const MAX_ACCOUNTS = 10_000;
 export const MAX_WRAPPED_BYTES = 8 * 1_024 * 1_024;
 const HEADER = Buffer.from('LW01');
@@ -33,7 +34,7 @@ function validEntry(value: unknown, today: string): value is WrappedEntry {
     /^\d{4}$/.test(year) && year >= since && year <= current && validTotals(totals));
 }
 
-/** A keyed lookup is still personal data. Encrypt the whole map, including references and consent dates. */
+/** A keyed lookup is still personal data. Encrypt the whole map, including preferences and start dates. */
 export class WrappedSnapshot {
   private readonly lookup: Buffer;
   private readonly encryption: Buffer;
@@ -77,7 +78,7 @@ export class WrappedSnapshot {
     const records: WrappedRecords = new Map();
     for (const item of rows) {
       if (!Array.isArray(item) || item.length !== 2 || typeof item[0] !== 'string' || !REFERENCE.test(item[0]) ||
-        records.has(item[0]) || !validEntry(item[1], today)) throw Error('invalid_record');
+        records.has(item[0]) || (item[1] !== null && !validEntry(item[1], today))) throw Error('invalid_record');
       records.set(item[0], item[1]);
     }
     return records;

@@ -33,6 +33,8 @@ export interface DeliveryRecord extends DeliveryRequest {
 }
 export type DeliveryStart = DeliveryRequest & {
   interactionId?: string;
+  /** One explicit /fix opted out of counting. This preference never enters a record or report. */
+  skipPersonal?: boolean;
   articleSource?: ArticleSource | 'mixed';
   /** Shared Retry and album controls can have a different actor from the source. Never persist this field. */
   manualActorId?: string;
@@ -143,7 +145,7 @@ export class DeliveryDiagnostics {
         this.commands.set(record, request.interactionId);
       this.insertRecord(record);
       try {
-        const receipt = request.manualActorId === undefined
+        const receipt = request.skipPersonal ? undefined : request.manualActorId === undefined
           ? this.options.beginPersonal?.(record.requesterId, record.mode)
           : this.options.beginPersonal?.(request.manualActorId, 'manual');
         if (receipt) this.personal.set(record, receipt);
