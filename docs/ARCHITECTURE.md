@@ -172,10 +172,12 @@ Logical source modules below are not separate processes. The nine `api/` wrapper
 | CMP-121 | [UsageCounts](../src/services/UsageCounts.ts) | Define daily metrics, validate totals and read bounded snapshots | §4.1 bot | ENT-017 | Module exports | CMP-014, CMP-016, CMP-120 |
 | CMP-122 | [UsageLedger](../src/services/UsageLedger.ts) | Count calls and live finalizations, sample readiness and flush private UTC days | §4.1 bot | ENT-017 | Module exports | CMP-007, CMP-120, CMP-121 |
 | CMP-123 | [wrapped](../src/ops/wrapped.ts) | Report the current or previous year from daily counts | §4.1 operations | ENT-017 | API-071 | CMP-121 |
-| CMP-124 | [WrappedCommand](../src/commands/wrapped.ts) | Provide private views and short-lived controls bound to one requester | §4.1 bot | none | API-072 | CMP-125 |
-| CMP-125 | [WrappedAccount](../src/services/WrappedAccount.ts) | Define personal counters and the private view and consent contract | §4.1 bot | ENT-018 | Module exports | none |
-| CMP-126 | [PersonalWrapped](../src/services/PersonalWrapped.ts) | Check consent and count first-party interactions and completions, persist and expire records | §4.1 bot | ENT-018 | Module exports | CMP-007, CMP-014, CMP-035, CMP-120, CMP-121, CMP-125, CMP-127 |
+| CMP-124 | [WrappedCommand](../src/commands/wrapped.ts) | Select a year, publish a requested recap or show private controls bound to one requester | §4.1 bot | none | API-072 | CMP-125, CMP-128, CMP-129 |
+| CMP-125 | [WrappedAccount](../src/services/WrappedAccount.ts) | Define personal counts, private views and preference changes | §4.1 bot | ENT-018 | Module exports | none |
+| CMP-126 | [PersonalWrapped](../src/services/PersonalWrapped.ts) | Count first-party actions on disclosed entry, honor off preferences and expire old records | §4.1 bot | ENT-018 | Module exports | CMP-007, CMP-014, CMP-035, CMP-120, CMP-121, CMP-125, CMP-127 |
 | CMP-127 | [WrappedSnapshot](../src/services/WrappedSnapshot.ts) | Derive references, encrypt the whole file and check authenticated input | §4.1 bot | ENT-018 | Module exports | CMP-121, CMP-125 |
+| CMP-128 | [WrappedCard](../src/commands/WrappedCard.ts) | Build one annual card for preview and publication and check the UTC window | §4.1 bot | none | API-072 | CMP-125 |
+| CMP-129 | [WrappedShare](../src/commands/WrappedShare.ts) | Check channel access and publish or remove only the caller’s card | §4.1 bot | none | API-072 | none |
 
 ### 4.1 Stack decision
 Source: stack-detection Stack Profile refreshed at `7a2c0ff`, 2026-11-26 from manifests/lockfile, tsconfigs, Dockerfile, Compose, workflows and source. The cached earlier profile contained stale TypeScript/version/instruction/health facts; the detected source values below take precedence. ADR-001 records the existing choice. Layout: root application plus `api/` regional entries and `workers/truth-social-relay/`. Root runner: npm, no workspaces. Lockfile owns exact package versions; manifest major.minor values follow.
@@ -281,7 +283,7 @@ The bot increments a fixed label when it dispatches a recognized interaction. On
 
 One writer batches the counters on the private volume and flushes after the shutdown drain. The [yearly CLI](wrapped.md) reads only daily snapshots, including readiness samples for coverage. It has no token or network dependency. The website collector stays separate.
 
-The optional personal path uses an independent key and private encrypted snapshot. The command can only address the caller. For recognized interactions it counts a category after consent. A live delivery can capture a completion callback for one enrollment. The callback receives a confirmation flag, and a rejoin cannot inherit a pending attempt. For shared controls the personal counter uses the clicking member. The aggregate path preserves the original delivery mode. Neither path replays historical events into Wrapped.
+The personal path uses an independent key and private encrypted snapshot. A labeled `/fix` or `/wrapped` can start it. An encrypted off preference prevents reactivation. The command can only address the caller. It publishes a year-end card in the invoking channel or provides a private response for private requests, management, missing data and restricted contexts. A live delivery can capture a completion callback for one active period. The callback receives a confirmation flag, and a rejoin cannot inherit a pending attempt. For shared controls the personal counter uses the clicking member. The aggregate path preserves the original delivery mode. Neither path replays historical events into Wrapped.
 
 The store serializes consent changes, deletes an entire account on confirmed opt-out and batches ordinary increments. It keeps only the current and previous UTC years, suppresses a change acknowledgment when storage is uncertain and leaves normal previews available. Operator reports and the website have no access to this store.
 
@@ -479,3 +481,4 @@ Consequences: Only one comment is visible, chosen from the provider's first page
 | 14 | 2026-12-28 | BUG-1798513263 | REVISION | CMP-115 and CMP-117 no longer accept or check new keys |
 | 15 | 2026-12-31 | FEAT-1798743894 | REVISION | CMP-120 through CMP-123 implement local Wrapped counts and reports |
 | 16 | 2026-12-31 | FEAT-1798749167 | REVISION | CMP-124 through CMP-127 add private opt-in recaps |
+| 17 | 2026-12-31 | FEAT-1798752946 | REVISION | CMP-124 through CMP-129 support default counts, off preferences and caller-directed sharing |

@@ -182,3 +182,4 @@ Foundation questions (TBD-S0-) and the questions each area pass raised are liste
 | 2 | 2026-11-26T15:47:22-05:00 | 4a439b50c191 | ADOPT | Integrated seven area files (234 requirements: CORE 43, SOC 52, ART 20, RPL 28, CMD 26, ERO 30, OPS 35); area TBDs in 5.2; Truth Social and LinkedIn posts moved to Social in 1.4; prose spacing restored |
 | 3 | 2026-12-31 | FEAT-1798743894 | REVISION | Added OPS-FR-032 for Linky Wrapped |
 | 4 | 2026-12-31 | FEAT-1798749167 | REVISION | Added OPS-FR-033 for private opt-in Wrapped |
+| 5 | 2026-12-31 | FEAT-1798752946 | REVISION | Added OPS-FR-034 for default counting and requester-directed sharing |

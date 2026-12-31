@@ -217,7 +217,7 @@ The system shall remove server opt-outs on bot departure and prune records for u
 - Traces: ENT-002, EVT-006, EVT-007, CMP-002, CMP-045
 
 ### CMD-FR-016 — Manual preview entry points
-The system shall provide /fix link and Apps → Fix with Linky for explicit previews without enabling automatic processing or deleting the source.
+The system shall provide /fix link and Apps → Fix with Linky for explicit previews without enabling automatic processing or deleting the source. The slash command discloses default personal counting and offers `skip_wrapped:true` under OPS-FR-034.
 
 - Priority: Must
 - Rationale: Preserve the documented manual preview entry points behavior and failure boundary.
@@ -384,7 +384,7 @@ Discord supplies native controls and accessibility. Functional requirements spec
 ## 3.4 Interface requirements
 
 ### CMD-IR-001 — Global command registration
-The system shall replace global Discord commands with help, setup, settings, diagnose, fix, prompt, autofix, personal, wrapped, leetify, report, Fix with Linky and Report to Linky. [OPS-FR-033](ops.md#ops-fr-033--personal-linky-wrapped) defines the private recap.
+The system shall replace global Discord commands with help, setup, settings, diagnose, fix, prompt, autofix, personal, wrapped, leetify, report, Fix with Linky and Report to Linky. [OPS-FR-033](ops.md#ops-fr-033--personal-linky-wrapped) defines personal counts. [OPS-FR-034](ops.md#ops-fr-034--default-counts-and-year-end-sharing) covers the off option and sharing.
 
 - Priority: Should
 - Rationale: Preserve the documented global command registration behavior and failure boundary.
@@ -469,3 +469,4 @@ Preview execution and control behavior are in docs/srs/core.md, docs/srs/social.
 | 5 | 2026-12-26 | FEAT-1798323120 | REVISION | CMD-FR-025: one-tap reports, message copy, delivery attempts, details form |
 | 6 | 2026-12-28 | BUG-1798513263 | REVISION | CMD-FR-026: no key is accepted through Discord; saved keys stay usable and removable |
 | 7 | 2026-12-31 | FEAT-1798749167 | REVISION | CMD-IR-001 lists the personal settings and Wrapped commands |
+| 8 | 2026-12-31 | FEAT-1798752946 | REVISION | CMD-FR-016 and CMD-IR-001 point to the Wrapped options and channel card |

@@ -328,18 +328,19 @@ Invariants: File presence does not grant current Discord access.
 
 Each attempt adds one path, cache and latency observation. Readers reject inconsistent totals or extra fields. An unreadable day remains unknown. This store has no event or identity keys and no relationships to user records. See [Wrapped](wrapped.md) for counting units and coverage.
 
-### ENT-018 — Opt-in personal Wrapped (v1.0.0)
+### ENT-018 — Personal Wrapped and off preferences (v1.1.0)
 
 CMP-126 owns `wrapped-accounts/accounts.enc` on the private volume. CMP-127 reads and writes an authenticated binary envelope with header `LW01`, a random 12-byte nonce, 16-byte tag and AES-256-GCM ciphertext. The header is authenticated. A dedicated 32-byte host secret feeds HKDF-SHA256 with separate labels for encryption and account lookup. The plaintext is an array of up to 10,000 unique reference and record pairs. The file limit is 8 MiB.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | Reference | 43-character base64url string | Keyed HMAC-SHA256 of the Discord user ID. Personal data, excluded from ENT-017. |
-| `since` | UTC date | First day of this uninterrupted opt-in. |
-| `years` | One or two UTC year keys | An empty set of counters at enrollment, then yearly totals for activity. |
+| Value | Object or `null` | An active recap has exactly `since` and `years`. A stopped preference is `null` with neither field. An absent pair means no saved choice. |
+| `since` | UTC date | First day of this uninterrupted recap. |
+| `years` | One or two UTC year keys | An empty set of counters at activation, then yearly totals for activity. |
 | Each year | Eight bounded nonnegative integers | `slash`, `message`, `button`, `select`, `modal`, `automatic`, `manual` and `confirmed`. Confirmations cannot exceed attempts. |
 
-The reader rejects bad authentication, duplicate references, unknown fields, dates after today and years outside consent. No raw identifiers, platform history, message text or links belong here. The writer expires years older than the previous UTC year and removes an account with no retained years. Rejoining after deletion starts a new record. There is no relationship to the daily report.
+The reader rejects bad authentication, duplicate references, unknown fields, dates after today and years before the start date or after the current year. No raw identifiers, platform history, message text or links belong here. The writer expires years older than the previous UTC year and removes an active recap with no retained years. The off preference lasts until the user restarts or requests full erasure. Restarting creates an empty recap. Off preferences and totals share the same file and capacity limit. ENT-017 remains separate.
 
 ### 3.15 Entity relationship overview
 ```mermaid
@@ -397,10 +398,10 @@ Auth: Contextual member access. Request: Optional HTTPS link: string.
 
 Response: Private scope/permission/support observations. Errors / idempotency / pagination / rate limits: Read-only; no public post/arbitrary lookup. Source: owning module in Architecture §4.
 
-### API-006 — Manual preview (v1.0.0)
+### API-006 — Manual preview (v1.1.0)
 Direction: **exposed**. Style: Discord RPC. Endpoint: `/fix`. Owner/consumer: CMP-087.
 
-Auth: Guild/user install, permissions/upload allowance/Erome policy. Request: A required link or score share up to 1,500 characters, with up to three supported links or five community posts within shared card limits. Optional `media_only` and `replies` flags apply to one request. A positive reply override cannot bypass a server setting.
+Auth: Guild/user install, permissions/upload allowance/Erome policy. Request: A required link or score share up to 1,500 characters, with up to three supported links or five community posts within shared card limits. Optional `media_only`, `replies` and `skip_wrapped` flags apply to one request. A labeled invocation starts an eligible personal recap by default. `skip_wrapped:true` bypasses both activation and personal counting of this fix and its previews. It is transient and never appears in the stored delivery record. A positive reply override cannot bypass a server setting.
 
 Response: Preview or private failure/guidance. Errors / idempotency / pagination / rate limits: Always keep source; requester owns Remove; mixed unsupported sets explained. Source: owning module in Architecture §4.
 
@@ -568,9 +569,11 @@ Response: Text/JSON counts, timing, coverage/loss; exit0/1. Errors / idempotency
 
 Local operator CLI from CMP-123, read-only. Run `node dist/ops/wrapped.js [--year YYYY] [--json | --csv] [--directory PATH]` for the current or previous UTC year. It defaults to the current year and the directory containing ENT-017. The JSON v1 report includes the date span, private export expiry, measurement coverage, totals, months and daily counts. CSV carries one row per nonzero daily metric plus markers for quiet or unknown days. Text summarizes the year. Exit 0 indicates usable records, 1 flags no data or unreadable snapshots and 2 flags an invalid request or directory.
 
-### API-072 — Personal Wrapped (v1.0.0)
+### API-072 — Personal Wrapped (v2.0.0)
 
-Discord `/wrapped [year]` uses only the caller identity. The optional integer selects this or the preceding UTC year. The ephemeral response is an invitation, the caller’s counts with coverage, a pre-enrollment gap or an unavailable notice. **Start my Wrapped** explicitly opts in. **Stop & delete** requires a separate confirmation. A successful response follows the durable write. Single-use controls expire after five minutes, a newer view or a restart. They contain random values and no account identifier. The report CLI cannot read ENT-018.
+Discord `/wrapped [year] [private] [off]` uses only the caller identity. A valid request starts a private recap by default unless there is an off preference. The optional integer selects this or the preceding UTC year. December defaults to this year and all other months to last year. Explicit selection wins. Never substitute another year based on activity. `off:true` suppresses activation and requests an off preference. An active record always needs confirmation before deletion. **Restart my Wrapped** is the only in-app way to clear that preference. Stop and restart results require a durable save. Counts and first activation use the normal flush interval. The operator report cannot read ENT-018.
+
+The command description discloses that an eligible request posts directly in the same server channel. With `private:true`, it offers an ephemeral preview instead. DMs, group DMs, settings, restricted channels, errors, missing years and periods without activity stay private. Private controls carry random tokens without user IDs, bound in memory to the caller, server and channel. They expire after one use, five minutes, a newer view, UTC year change or restart. The optional **Share here** button uses a new interaction reply matching the exact private preview. The current UTC year is shareable in December, the previous year throughout the next year. Require activity and check permissions before offering or posting. Only the annual embed and **Remove card** go public. Discord provides the requesting user in command or component interaction metadata. Verify that user, the bot, webhook, channel and message context before removal. Linky stores no index of public cards.
 
 ### API-027 — Delivery history report (v1.0.0)
 Direction: **exposed**. Style: CLI. Endpoint: `node ops/delivery-report.mjs [--file PATH] [--since ISO] [--min-completed N] [--platform P] [--path P] [--cache hit/miss] [--require predicate] [--reject-outcome O]`. Owner/consumer: CMP-018.
@@ -903,7 +906,7 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | ENT-015 | Secret | Until removed or the bot leaves; ready removes unjoined servers | Operator volume | Remove key or bot departure;backups separately managed |
 | ENT-016 | PII / user content | 30 days | Operator volume | Automatic expiry;backups separately managed |
 | ENT-017 | internal aggregate | Current and previous UTC years | Operator volume | Automatic expiry during startup and operation. Operator deletes exports and backups separately on the same schedule. |
-| ENT-018 | encrypted personal data | Current and previous UTC years, original opt-in date while active | Operator volume | User confirmation erases the whole account. Expire when no retained year remains. Exclude from backups. |
+| ENT-018 | encrypted personal data | Current and previous UTC years and start date while active, or an off preference until explicit restart or full erasure | Operator volume | Confirmation removes counts and date. Expire active records with no retained year. Exclude from backups. |
 
 ## 9. Migrations and deprecations
 | Contract | From → To | Change | Migration | Deprecated until |
@@ -917,6 +920,8 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | ENT-004 | v1.0.0 -> v1.1.0 | Optional sourceEmbedsSuppressed: true on Reply records; absent=no ownership | No load migration; remove field before rollback to older strict readers (loses suppressed-source refresh eligibility) | No removal scheduled |
 | ENT-008 | Suffix/card → controls | New preferred output uses buttons | Keep all three cleanup readers | No removal scheduled |
 | ENT-012 | Stored v1 → v2 | Explicit MIME | Infer MP4 v1;read both | No removal scheduled |
+| ENT-018 | v1.0.0 → v1.1.0 | Add a null value for the encrypted off preference | Existing active entries read unchanged. A previous reader rejects a file containing a stopped preference. Preserve the file and return to a compatible reader. | No removal scheduled |
+| API-072 | v1.0.0 → v2.0.0 | Default-on labeled commands and intentional sharing | Publish notice before the new commands. Old action tokens expire on restart. Earlier full deletions left no saved preference. | No old control support |
 | Regional protocol | Earlier → v3 | Canonical exact representation/one-use claim | Compatible coordinator/workers together; wrong version rejected | No dual-version support promised |
 | Documentation | None → v1.0.0 | First adopted inventory | No runtime/state mutation | Not applicable |
 
@@ -938,3 +943,4 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | 12 | 2026-12-31 | FEAT-1798735581 | REVISION | API-036 also translates non-English X top replies for CMP-077 within bounded 3.5 s / 256 KiB limits |
 | 13 | 2026-12-31 | FEAT-1798743894 | REVISION | ENT-017 and API-071 add private daily counts and a yearly report |
 | 14 | 2026-12-31 | FEAT-1798749167 | REVISION | ENT-018 and API-072 add opt-in recaps and deletion |
+| 15 | 2026-12-31 | FEAT-1798752946 | REVISION | ENT-018, API-006 and API-072 add default entry, skip, off and share behavior |

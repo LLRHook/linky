@@ -148,7 +148,7 @@ Linky stores daily counts in `usage-daily/` beside the settings file on the exis
 
 ### Optional personal recaps
 
-The `/wrapped` command offers a private, opt-in recap when `PERSONAL_WRAPPED_KEY` is configured. Publish your notice first and follow the [key and storage instructions](wrapped.md#hosting-personal-recaps). Personal recaps use a separate encrypted `wrapped-accounts/accounts.enc` on the data volume. Keep the key private and stable, exclude the directory from shared exports and make sure users can erase their recaps. Leaving the key unset keeps personal counting off while aggregate reports continue to work.
+With `PERSONAL_WRAPPED_KEY` configured, a labeled `/fix` or `/wrapped` starts personal counting by default. In server channels `/wrapped` directly shares an eligible year-end card. Users can request a private preview with `private:true`, skip one fix or keep counting off. Publish your notice first and follow the [key and storage instructions](wrapped.md#hosting-personal-recaps). Personal recaps use a separate encrypted `wrapped-accounts/accounts.enc` on the data volume. Keep the key private and stable, exclude the directory from shared exports and honor requests to erase recaps or the remaining off preference. Preserve off preferences across deployments. Removing counters does not delete Discord posts. Leaving the key unset keeps personal counting off while aggregate reports continue to work.
 
 ## Operational logs
 

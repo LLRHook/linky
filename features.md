@@ -410,3 +410,25 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** shipped-pending-migration
 - **Implementation:** Added private /wrapped views, caller-only opt-in and confirmed deletion. Store encrypted annual counters with bounded retention and a dedicated host key. Recognized calls and live previews stay separate from anonymous reports.
 - **Docs:** README.md, .env.example, docs/wrapped.md, docs/self-hosting.md, docs/operator-reliability.md, architecture, data contracts, SRS, command and operations requirements. Hosted privacy notice and setup guide published before enablement.
+
+### [FEAT-1798752946] Start Wrapped on disclosed commands and share year-end recaps
+- [x] **Priority:** high
+- **Area:** bot, commands, privacy, ops
+- **File(s):** src/bot.ts, src/commands/, src/services/, tests/, docs/, .env.example, README.md
+- **Req:** OPS-FR-034
+- **Depends on:** FEAT-1798749167
+- **UI:** Disclosed /wrapped channel post with private preview, private settings and caller-only removal
+- **Why:** People want a personal recap without a separate sign-up step and a way to share it on their own terms at year end.
+- **Approach:** Start a recap on a labeled command unless skipped or off. Honor a durable encrypted off preference. The caller can post a year-end summary directly to a permitted server channel, ask for a private view, or remove their own shared post.
+- **Library / dependency notes:** Reuse discord.js, encrypted Wrapped storage and atomic persistence.
+- **Acceptance criteria:**
+  - Count the first disclosed /fix and future eligible actions without double counting or passive enrollment. Preserve existing records. Keep a durable off preference, confirmed deletion, private restart and operator erasure.
+  - Default to this UTC year in December and the previous year in every other month. Honor an explicit supported year. Post an eligible year-end card directly to the same permitted server channel when the caller requests /wrapped. Keep private views, DMs, settings, empty years and errors private. Check caller ownership for removal and preview controls.
+  - Keep anonymous reports separate. Document the changes, publish notice before deployment, verify the registered commands, production storage and reporting.
+- **Test plan:** Test synthetic enrollment, migration, storage failures, concurrent changes, expiry, year boundaries, private and public Discord responses, scope checks and removing a shared post. Validate both repos and verify the release without posting real messages.
+- **Out of scope:** Enrollment from passive messages, public profiles, backfill, platform history, cross-server sharing by Linky and automatic broadcasts.
+- **Bump:** minor
+- **Assignee:** Victor Ivanov
+- **Status:** shipped-pending-migration
+- **Implementation:** Start counting on eligible /fix or /wrapped. Support skipping a fix, staying off, confirmed deletion and explicit restart. Post the caller’s year-end card in the permitted server channel, with a private option and caller-only removal. Default to the current UTC year in December and the prior year otherwise. Honor the selected year.
+- **Docs:** README.md, .env.example, docs/wrapped.md, docs/self-hosting.md, docs/operator-reliability.md, docs/ARCHITECTURE.md, docs/DATA_CONTRACTS.md, docs/SRS.md, docs/srs/commands.md, docs/srs/ops.md. Verify the hosted notice and setup guide before activation.

@@ -469,21 +469,40 @@ The system shall count recognized interactions and live preview finalizations on
 - Traces: ENT-017, API-071, CMP-002, CMP-018, CMP-120, CMP-121, CMP-122, CMP-123
 
 #### OPS-FR-033 — Personal Linky Wrapped
-The system shall let a Discord user opt in to private annual counters, view them and delete the entire personal record.
+The system shall let a Discord user view personal annual counters privately and erase them. OPS-FR-034 governs activation, preferences and sharing.
 
 - Priority: Should
-- Rationale: Combined reports cannot supply a user’s own recap. Collect only after explicit enrollment.
-- Source: FEAT-1798749167, [personal recap guide](../wrapped.md#your-private-recap-in-discord)
+- Rationale: Combined reports cannot supply a user’s own recap. Keep personal counts separate.
+- Source: FEAT-1798749167, [personal recap guide](../wrapped.md#your-recap-in-discord)
 - Verification: Test
 - Status: Approved
 - Delivery: Implemented
 - UI: Ephemeral `/wrapped` and caller-bound buttons
 - Acceptance:
-  - Given a request, show only the caller’s current or previous UTC year, the opt-in date, distinct request and attempt counts and confirmed deliveries. Treat pre-enrollment history as unknown. Reject stale and cross-account controls.
-  - Given explicit opt-in, count only subsequent personal activity. Require confirmation to erase the entire record. Keep identifiers, event history, content and platforms out of the encrypted recap. Keep personal results out of the daily report.
+  - Given a request, show only the caller’s current or previous UTC year, the start date, distinct request and attempt counts and confirmed deliveries. Treat pre-enrollment history as unknown. Reject stale and cross-account controls.
+  - Given an active recap, count only the person’s own eligible activity. Require confirmation before erasing counts and the start date. Keep raw identifiers, event history, content and platforms out of the encrypted recap. Keep personal results out of the daily report.
   - Given a year change or restart, retain the current and previous UTC year and expire inactive accounts. Fail closed on invalid configuration or unreadable files. Keep deliveries available independently.
   - Publish the retention and deletion notice before enabling the host. Document operation and verify registration and aggregate reporting.
 - Traces: ENT-018, API-072, CMP-002, CMP-018, CMP-068, CMP-091, CMP-124, CMP-125, CMP-126, CMP-127
+
+#### OPS-FR-034 — Default counts and year-end sharing
+
+The system shall start personal counts on disclosed commands, respect off preferences and publish a year-end card only at its owner’s request.
+
+- Priority: Should
+- Rationale: Make the first eligible request count and let the user control who sees the result.
+- Source: FEAT-1798752946, [Wrapped guide](../wrapped.md)
+- Verification: Test
+- Status: Approved
+- Delivery: Implemented
+- UI: Labeled Discord commands, a private preview and a requester-initiated channel card
+- Acceptance:
+  - On a configured bot, the first disclosed `/fix` counts and `/wrapped` starts future counts. A skipped fix, message, server install or another person’s action cannot start a recap. Preserve earlier counts without backfill.
+  - Support staying off without enrolling. Confirm deletion of active counts. Persist only an encrypted keyed off preference until explicit restart or verified full erasure. Keep preview delivery independent of storage.
+  - Select the current UTC year in December and the previous year in every other month. Honor an explicit supported year regardless of activity. Share this year only in December and the prior year throughout the following year. Keep empty and unknown periods private.
+  - A disclosed `/wrapped` request posts the caller’s eligible card immediately in that permitted server channel. A `private:true` request opens a private view with optional direct sharing of that exact card. Keep settings, DMs, restricted channels and errors private. No pings or management details. Check ownership before removal. Deleting private records leaves posts alone.
+  - Publish the notice first. Verify command registration, current and previous years, anonymous reports and release health.
+- Traces: ENT-018, API-006, API-072, CMP-002, CMP-018, CMP-087, CMP-124, CMP-125, CMP-126, CMP-127, CMP-128, CMP-129
 
 ### 3.2 Performance requirements
 
@@ -622,6 +641,7 @@ Daily review first checks coverage, then the previous daily window and seven-day
 | `OPS-FR-031` | Should | Implemented | — | — | CMP-004, CMP-068 | Inspection |
 | `OPS-FR-032` | Should | Implemented | ENT-017 | API-071 | CMP-002, CMP-018, CMP-120, CMP-121, CMP-122, CMP-123 | Test |
 | `OPS-FR-033` | Should | Implemented | ENT-018 | API-072 | CMP-002, CMP-018, CMP-068, CMP-091, CMP-124, CMP-125, CMP-126, CMP-127 | Test |
+| `OPS-FR-034` | Should | Implemented | ENT-018 | API-006, API-072 | CMP-002, CMP-018, CMP-087, CMP-124, CMP-125, CMP-126, CMP-127, CMP-128, CMP-129 | Test |
 | `OPS-NFR-001` | Should | Implemented | ENT-010, ENT-011 | — | CMP-014, CMP-003 | Inspection |
 | `OPS-NFR-002` | Should | Implemented | ENT-011 | — | CMP-014 | Inspection |
 | `OPS-IR-001` | Should | Implemented | ENT-010 | API-026 | CMP-014, CMP-095 | Inspection |
@@ -636,3 +656,4 @@ Daily review first checks coverage, then the previous daily window and seven-day
 | 3 | 2026-12-26 | FEAT-1798323120 | REVISION | REPORT_CHANNEL_ID removed |
 | 4 | 2026-12-31 | FEAT-1798743894 | REVISION | OPS-FR-032 adds private daily counts and yearly reports |
 | 5 | 2026-12-31 | FEAT-1798749167 | REVISION | OPS-FR-033 adds private opt-in personal recaps |
+| 6 | 2026-12-31 | FEAT-1798752946 | REVISION | OPS-FR-034 supersedes the activation and erasure rules in OPS-FR-033 and adds intentional sharing |

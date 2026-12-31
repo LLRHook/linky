@@ -139,9 +139,11 @@ After building, run `npm run report:deliveries -- --days 7` on the bot host to c
 
 ### Linky Wrapped
 
-Run `/wrapped` for your private year in review. Choose **Start my Wrapped** to begin counting your commands, controls and preview attempts. Open `/wrapped` again for this UTC year or set **year** to the previous one. Only you can request your recap. There is no backfill.
+**In a server, `/wrapped` posts your year-end card to the channel.** Everyone who can see the channel can see who shared it and your counts across Linky. To preview it privately, use `/wrapped private:true`. You can still choose **Share here** on your preview. Use **Remove card** on your post to take it down.
 
-Choose **Stop & delete** and confirm to erase your opt-in and both years of personal counts. Rejoining starts fresh. [How personal Wrapped works](https://linkybot.dev/privacy#personal-wrapped).
+In December, `/wrapped` shows the current UTC year so far. From January through November it shows the previous year. Set **year** to pick either year. For example, `/wrapped year:2027` can share 2027 in December 2027 and throughout 2028. Current-year views before December, DMs and empty years stay private.
+
+Your first labeled `/fix` or `/wrapped` starts counting commands, controls and previews by default. Posting a link alone doesn't start a recap. Add `skip_wrapped:true` to `/fix` to leave that fix out of your counts. Use `/wrapped off:true` to stay off. If counting is on, confirm deletion to erase the start date and both years of counts. Linky remembers your off choice. Shared posts stay up until removed. [Privacy and full removal](https://linkybot.dev/privacy#personal-wrapped).
 
 #### Overall usage
 
