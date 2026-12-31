@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addInstagramMedia } from '../src/services/InstagramPresentation';
-import type { InstagramPost } from '../src/services/InstagramPost';
+import { createInstagramLookup, type InstagramPost } from '../src/services/InstagramPost';
 
 const source = 'https://www.instagram.com/p/DdFwAIqgncQ/';
 const fixed = 'https://oginstagram.com/p/DdFwAIqgncQ/';
@@ -39,6 +39,32 @@ test('without a usable lookup the gallery card remains and no block is offered',
     assert.equal(result.content, gallery);
     assert.equal(result.instagramPanel, undefined);
   }
+});
+
+test('an Instagram 403 keeps the Reel gallery while lookup rests, then a new share can recover the video block', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 0 });
+  const reel = source.replace('/p/', '/reel/'), endpoint = fixed.replace('/p/', '/reel/');
+  const requests: string[] = [];
+  const lookup = createInstagramLookup(async input => {
+    requests.push(String(input));
+    // Even a well-formed Note in an error response must never supply media.
+    return Response.json({ type: 'Note', id: endpoint.slice(0, -1), attributedTo: 'https://oginstagram.com/example',
+      content: 'sample caption', attachment: [{ mediaType: 'video/mp4', url: OFFLOAD }] },
+    { status: requests.length === 1 ? 403 : 200 });
+  });
+  const render = () => addInstagramMedia(reel, { content: endpoint }, lookup, 1900);
+  const refused = await render();
+  assert.equal(refused.content, gallery);
+  assert.deepEqual(refused.instagramVideos, [reel]);
+  assert.equal(refused.instagramPanel, undefined);
+  t.mock.timers.tick(29_999);
+  assert.deepEqual(await render(), refused);
+  assert.deepEqual(requests, [endpoint]);
+  t.mock.timers.tick(1);
+  const recovered = await render();
+  assert.deepEqual(requests, [endpoint, endpoint]);
+  assert.deepEqual(recovered.instagramPanel?.media, [{ type: 'video', url: OFFLOAD }]);
+  assert.doesNotMatch(JSON.stringify(recovered), /sample caption/);
 });
 
 test('a video post requires a video on its gallery card', async () => {

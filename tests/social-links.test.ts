@@ -38,6 +38,8 @@ import type { YouTubeStatistics } from '../src/services/YouTube';
 import type { RepostRecord } from '../src/services/RepostRegistry';
 import type { APIEmbed } from 'discord.js';
 import { createArticleLookup } from '../src/services/ArticlePreview';
+import { createInstagramLookup } from '../src/services/InstagramPost';
+import { inspectPreviews } from '../src/services/PreviewRecovery';
 import { myAnimeListHtml, myAnimeListImage, myAnimeListTitle, myAnimeListUrl } from './fixtures/myanimelist';
 import { kitpPdf, pdfResponse, pdfTitle, pdfUrl } from './fixtures/pdf';
 import { bingNewsFeed, telegraphBlocked, telegraphHeadline, telegraphThumbnail, telegraphUrl, telegraphUrlTitle } from './fixtures/telegraph';
@@ -605,6 +607,37 @@ test('Instagram shows the caption-free gallery without any caption when X transl
   assert.equal(f.sent[0].embeds, undefined);
   assert.deepEqual(f.sent[0].allowedMentions, { parse: [], users: [], roles: [], repliedUser: false });
   assert.ok(f.events.includes('delete original'));
+});
+
+test('after an Instagram 403 only a matching gallery video permits removing the original Reel', async () => {
+  const reel = 'https://www.instagram.com/reel/DdFKS1ABmK4/';
+  const gallery = 'https://g.oginstagram.com/p/DdFKS1ABmK4/';
+  for (const kind of ['error', 'thumbnail', 'wrong-post', 'video']) {
+    const f = fixture(), requests: string[] = [], observations: boolean[] = [];
+    f.source.content = reel;
+    const lookupInstagram = createInstagramLookup(async input => {
+      requests.push(String(input));
+      return new Response('provider refusal details', { status: 403 });
+    });
+    const embed: APIEmbed = kind === 'error' ? { url: gallery, title: 'Error', description: 'Could not retrieve this post.' }
+      : kind === 'thumbnail' ? { url: gallery, thumbnail: { url: 'https://media.example/post.jpg' } }
+      : { url: kind === 'wrong-post' ? 'https://g.oginstagram.com/p/Other/' : gallery,
+          video: { url: 'https://media.example/post.mp4' } };
+    await createLinkRepostHandler(CHANNEL_ID, f.log, undefined, {
+      platforms: ['instagram'], lookupInstagram,
+      verifyPreview: async (_message, expected) => {
+        const result = inspectPreviews([embed], expected);
+        observations.push(result.ok);
+        return result;
+      },
+    })(f.source as unknown as Message);
+    assert.deepEqual(requests, ['https://oginstagram.com/reel/DdFKS1ABmK4/']);
+    assert.equal(f.sent[0].content, gallery);
+    assert.deepEqual(observations, [kind === 'video'], kind);
+    assert.equal(f.events.includes('delete original'), kind === 'video', kind);
+    assert.equal(f.events.includes('delete replacement'), kind !== 'video', kind);
+    assert.doesNotMatch(JSON.stringify([f.sent, f.logs]), /provider refusal details/);
+  }
 });
 
 test('replacement preserves an explicit source user mention as a notification recipient', async () => {
