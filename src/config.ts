@@ -22,6 +22,8 @@ export interface Config {
   eromeMedia?: EromeMediaSettings;
   eromeGuildIds?: readonly string[];
   deliveryLogRetentionDays?: number;
+  /** Dedicated 32-byte key, hex encoded. Personal recaps are off without it. */
+  personalWrappedKey?: string;
   /** Process messages posted while the bot was offline. */
   catchUp?: boolean;
   /** Fallback relay for Truth Social's status API when its bot protection blocks this host. */
@@ -53,6 +55,7 @@ export const config: Config = {
   settingsPath,
   eromeGuildIds: parseEromeGuildIds(process.env['EROME_GUILD_IDS']),
   deliveryLogRetentionDays: Number(retentionDays),
+  personalWrappedKey: process.env['PERSONAL_WRAPPED_KEY']?.trim() || undefined,
   catchUp: process.env['CATCH_UP_ENABLED']?.toLowerCase() === 'true',
   youtubeApiKey,
   leetifyApiKey: process.env['LEETIFY_API_KEY']?.trim() || undefined,

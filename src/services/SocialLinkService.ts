@@ -119,12 +119,14 @@ export function createLinkRepostHandler(
     verifyErome = verifyEromeAttachment,
     verifyPreview = waitForPreviews, observePreview, rememberRepost, removeRepost, findRepost, diagnostics, armPreview, providerHealth, albums,
     normalizeMobileLinks, isOptedOut, signal, suppressReplyEmbeds, lookupXReply, lookupBlueskyReply }: LinkRepostOptions = {}
-): (message: Message, options?: { refresh?: boolean; forceReply?: boolean; manualRetry?: boolean; gatewayMember?: boolean; allowSuppressedSource?: true }) => Promise<RepostRefreshResult> {
+): (message: Message, options?: { refresh?: boolean; forceReply?: boolean; manualRetry?: boolean; retryRequesterId?: string;
+  gatewayMember?: boolean; allowSuppressedSource?: true }) => Promise<RepostRefreshResult> {
   const allowedChannelIds = typeof channelIds === 'string' ? [channelIds] : channelIds;
   const inFlight = new Set<string>();
   const reposted = new Set<string>();
 
-  return async (message, { refresh = false, forceReply = false, manualRetry = false, gatewayMember = false, allowSuppressedSource = false } = {}) => {
+  return async (message, { refresh = false, forceReply = false, manualRetry = false, retryRequesterId,
+    gatewayMember = false, allowSuppressedSource = false } = {}) => {
     if (!message.inGuild()) return;
     // Fast-path plain messages without any URL scheme before cloning preferences or scanning links.
     if (!refresh && !message.content.includes('://') && !mentionsQbDimes(message.content)) return;
@@ -202,6 +204,7 @@ export function createLinkRepostHandler(
       }
       const labels = deliveryLabels(inputContent);
       const beginDelivery = () => cleanupDelivery = createDeliveryAttempt({ requesterId: message.author.id, channelId, guildId: message.guildId, messageId: message.id,
+        ...(manualRetry ? { manualActorId: retryRequesterId ?? '' } : {}),
         mode: 'automatic', ...labels }, diagnostics, event => progress?.update(event), signal);
       // A share token alone is not yet a delivery: resolution may leave it unsupported.
       const pendingDelivery = immediateWork ? beginDelivery() : undefined;

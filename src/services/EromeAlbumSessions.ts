@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ButtonStyle, ComponentType, MessageFlags, type APIActionRowComponent, type APIButtonComponent,
   type APIMessageTopLevelComponent, type ButtonInteraction, type Message } from 'discord.js';
 import type { DeliveryContext } from './DeliveryContext';
+import type { DeliveryDiagnostics } from './DeliveryDiagnostics';
 import { DELIVERY_DETAILS_PREFIX } from './DeliveryDetails';
 import { createDeliveryProgress } from './DeliveryProgress';
 import { parseEromeUrl } from './EromeAlbum';
@@ -35,6 +36,14 @@ interface Session extends AlbumOwner {
 }
 
 export interface AlbumRegistration extends AlbumOwner { media: EromeMedia }
+
+/** The original preview sets the aggregate mode. Requesting another item is the clicking member’s action. */
+export function albumDeliveryContext(diagnostics: Pick<DeliveryDiagnostics, 'begin'>) {
+  return (owner: AlbumOwner, actorId: string): DeliveryContext => ({
+    trace: diagnostics.begin({ requesterId: actorId, channelId: owner.channelId, guildId: owner.guildId,
+      mode: owner.mode, platform: 'erome', manualActorId: actorId }),
+  });
+}
 
 /** Location-bound sessions contain only the current album, never a user-supplied action URL.
  * Sessions expire on restart; published media ownership remains in the durable media store. */

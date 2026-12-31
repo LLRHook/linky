@@ -31,7 +31,12 @@ export interface DeliveryRecord extends DeliveryRequest {
   durationMs?: number;
   stages: DeliveryStageRecord[];
 }
-export type DeliveryStart = DeliveryRequest & { interactionId?: string; articleSource?: ArticleSource | 'mixed' };
+export type DeliveryStart = DeliveryRequest & {
+  interactionId?: string;
+  articleSource?: ArticleSource | 'mixed';
+  /** Shared Retry and album controls can have a different actor from the source. Never persist this field. */
+  manualActorId?: string;
+};
 export type DeliverySummary = Pick<DeliveryRecord, 'mode' | 'path' | 'cache'> &
   { platform: DeliveryPlatform | ArticleSource; outcome: DeliveryOutcome; durationMs: number };
 export type ReportedAttempt = Omit<ArchivedDelivery, 'id' | 'startedAt' | 'outcome'> & { outcome: DeliveryOutcome | 'unfinished' };
@@ -40,6 +45,8 @@ export interface DeliveryDiagnosticsOptions {
   archive?: { record(value: unknown): boolean };
   /** Live finalizations only. The archive also receives restored records on restart. */
   onFinalized?: (summary: DeliverySummary) => void;
+  /** Optional consent is captured at start. Its callback receives only the delivery result. */
+  beginPersonal?: (requesterId: string, mode: DeliveryRequest['mode']) => ((confirmed: boolean) => void) | undefined;
   maxAttempts?: number;
   maxBytes?: number;
   retentionMs?: number;
@@ -87,6 +94,7 @@ export class DeliveryDiagnostics {
   private records = new Map<string, DeliveryRecord>();
   // A command can be matched while its record is live. Never persist its interaction ID.
   private readonly commands = new WeakMap<DeliveryRecord, string>();
+  private readonly personal = new WeakMap<DeliveryRecord, (confirmed: boolean) => void>();
   private encodedCache = new Map<string, { json: string; bytes: number }>();
   private maxStartedAt = -Infinity;
   private needsSort = false;
@@ -134,6 +142,12 @@ export class DeliveryDiagnostics {
       if (record.mode === 'manual' && request.interactionId && LEGACY_SNOWFLAKE.test(request.interactionId))
         this.commands.set(record, request.interactionId);
       this.insertRecord(record);
+      try {
+        const receipt = request.manualActorId === undefined
+          ? this.options.beginPersonal?.(record.requesterId, record.mode)
+          : this.options.beginPersonal?.(request.manualActorId, 'manual');
+        if (receipt) this.personal.set(record, receipt);
+      } catch { /* An optional recap cannot prevent the preview. */ }
       this.changed();
     }
     const duration = (from: number) => Math.round(Math.min(MAX_DURATION, Math.max(0, this.monotonicNow() - from)));
@@ -173,6 +187,9 @@ export class DeliveryDiagnostics {
             const { mode, platform, path, cache, durationMs } = record;
             this.options.onFinalized?.({ mode, platform: source ?? platform, path, cache, durationMs, outcome });
           } catch { /* Optional statistics cannot fail the delivery. */ }
+          const receipt = this.personal.get(record);
+          this.personal.delete(record);
+          try { receipt?.(outcome === 'confirmed'); } catch { /* Keep personal and overall totals independent. */ }
         }
       },
     };
@@ -182,6 +199,7 @@ export class DeliveryDiagnostics {
   discard(id: string): void {
     const record = this.records.get(id);
     if (!record || record.outcome) return;
+    this.personal.delete(record);
     this.remove(id);
     this.changed();
   }

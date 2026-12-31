@@ -146,6 +146,10 @@ The bot also writes a separate, bounded operator archive alongside its persisten
 
 Linky stores daily counts in `usage-daily/` beside the settings file on the existing data volume. The bot needs one writer and a private, writable directory. Each snapshot covers a UTC date and expires after the following calendar year. `DELIVERY_LOG_RETENTION_DAYS` only controls the short delivery archive. Run `docker exec linky node dist/ops/wrapped.js` to see the current year. See the [Wrapped guide](wrapped.md) for exports, coverage and deletion of private copies. Describe the counts and retention to your users before enabling your instance.
 
+### Optional personal recaps
+
+The `/wrapped` command offers a private, opt-in recap when `PERSONAL_WRAPPED_KEY` is configured. Publish your notice first and follow the [key and storage instructions](wrapped.md#hosting-personal-recaps). Personal recaps use a separate encrypted `wrapped-accounts/accounts.enc` on the data volume. Keep the key private and stable, exclude the directory from shared exports and make sure users can erase their recaps. Leaving the key unset keeps personal counting off while aggregate reports continue to work.
+
 ## Operational logs
 
 The current error serializer keeps a bounded set of error names, numeric API/status codes, known system codes and HTTP methods. It excludes arbitrary error messages, stacks, request bodies, URLs and uploaded bytes. The current structured logger removes top-level Discord delivery identifiers and the configured server and channel lists. Startup reports their counts. Check older logs for identifiers. Earlier releases could include request content in error logs; historical copies and backups need separate retention handling. The Compose configuration rotates each container's JSON logs at 10 MiB with three files; this is a size limit, not a time-based deletion guarantee. See the [public privacy notice](https://linkybot.dev/privacy) for current data flows.

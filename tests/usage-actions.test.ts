@@ -67,6 +67,7 @@ test('every USAGE_ACTIONS label is reachable and every recognized interaction ma
   const cases: readonly [Interaction, UsageAction][] = [
     [slash('help'), 'slash.help'],
     [slash('personal'), 'slash.personal'],
+    [slash('wrapped'), 'slash.wrapped'],
     [slash('setup'), 'slash.setup'],
     [slash('settings'), 'slash.settings'],
     [slash('autofix'), 'slash.autofix'],
@@ -284,6 +285,8 @@ test('ignores unknown, disabled, retired, autocomplete, cross-type and malformed
     ['setup roles on channel select', channelSelect('linky:setup:roles')],
     ['setup mode on role select', roleSelect('linky:setup:mode')],
     ['unknown button', button('linky:unknown')],
+    ...['enable', 'stop', 'confirm', 'cancel'].map(action =>
+      [`private Wrapped ${action}`, button(`linky:wrapped:${action}:aaaaaaaaaaaaaaaaaaaaaa`)] as [string, Interaction]),
     ['unknown modal', modal('linky:modal:other')],
     ['empty button customId', button('')],
     ['whitespace padded button', button('linky:retry ')],

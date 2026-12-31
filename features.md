@@ -388,3 +388,25 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** shipped-pending-migration
 - **Implementation:** The README uses the selected cat. UsageActions classifies 36 interactions. UsageLedger counts them and live diagnostic finalizations in private UTC snapshots with readiness samples, atomic writes and calendar cleanup. The built Wrapped CLI reports annual and monthly totals, coverage and ties, with JSON and daily CSV exports. The hosted privacy notice is live. Offline tests cover dispatch, faults, retention, exports and the production image.
 - **Docs:** README.md, .env.example, docs/wrapped.md, docs/operator-reliability.md, docs/self-hosting.md, docs/SRS.md, docs/srs/ops.md, docs/ARCHITECTURE.md, docs/DATA_CONTRACTS.md
+
+### [FEAT-1798749167] Offer a private opt-in personal Linky Wrapped
+- [x] **Priority:** high
+- **Area:** bot, commands, privacy, ops
+- **File(s):** src/bot.ts, src/config.ts, src/commands/, src/services/, tests/, docs/, .env.example, README.md
+- **Req:** OPS-FR-033
+- **Depends on:** FEAT-1798743894
+- **UI:** Ephemeral /wrapped for the requester in Discord
+- **Why:** The anonymous dashboard cannot show a person their own use of Linky. People need explicit choice before an account can have a private recap.
+- **Approach:** Offer opt-in, yearly viewing and confirmed deletion inside Discord. Store encrypted annual totals under a keyed account reference. Count only live first-party actions and finalized previews for enrolled accounts. Keep operator reports anonymous.
+- **Library / dependency notes:** Node crypto, existing atomic writes and discord.js. No external data store.
+- **Acceptance criteria:**
+  - Show only the caller their current or previous UTC year. Explain the start date, action counts and delivery outcomes. Keep replies private and reject stale or cross-account controls.
+  - Require explicit opt-in and confirmed stop and deletion. Count only the account's own eligible activity, with no ID, link, message text, source categories or event history in the encrypted recap record. Keep the dashboard separate.
+  - Retain the current and previous year, expire inactive records and protect totals through concurrent writes, restarts, configuration errors and storage failures without disabling delivery.
+  - Document privacy and operation, publish the hosted disclosure before collection and verify the deployed command and existing totals.
+- **Test plan:** Synthetic commands, multiple accounts, consent lifecycle, caller controls, exact-once finalization, encrypted storage, time rollover, faults, integration, website and production registration checks.
+- **Out of scope:** Individual platform tracking, public profiles, other-user lookup, backfills, unsolicited messages, rankings and changes to server permissions.
+- **Bump:** minor
+- **Status:** shipped-pending-migration
+- **Implementation:** Added private /wrapped views, caller-only opt-in and confirmed deletion. Store encrypted annual counters with bounded retention and a dedicated host key. Recognized calls and live previews stay separate from anonymous reports.
+- **Docs:** README.md, .env.example, docs/wrapped.md, docs/self-hosting.md, docs/operator-reliability.md, architecture, data contracts, SRS, command and operations requirements. Hosted privacy notice and setup guide published before enablement.

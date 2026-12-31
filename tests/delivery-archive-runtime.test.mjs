@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -70,6 +71,48 @@ test('production image writes a private Wrapped snapshot and exports it without 
     assert.match(run('--csv'), /attempt\.manual\.linkedin\.confirmed,1/);
   } finally {
     await ledger.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('production image privately restores and deletes an encrypted opt-in without contributing personal data to a report', {
+  skip: process.env.LINKY_ARCHIVE_RUNTIME_TEST !== 'true',
+}, async () => {
+  assert.notEqual(process.getuid(), 0);
+  const root = await mkdtemp('/app/data/recap-smoke-');
+  const directory = join(root, 'wrapped-accounts');
+  const file = join(directory, 'accounts.enc');
+  const require = createRequire(join(process.cwd(), 'package.json'));
+  const { PersonalWrapped } = require('./dist/services/PersonalWrapped.js');
+  const { WrappedSnapshot } = require('./dist/services/WrappedSnapshot.js');
+  const key = randomBytes(32).toString('hex');
+  const id = '111111111111111111';
+  let now = Date.parse('2026-12-31T23:59:59Z');
+  const options = { directory, key, now: () => now };
+  let store = new PersonalWrapped(options);
+  try {
+    await store.ready;
+    assert.equal(store.view(id, 2026).status, 'inactive');
+    assert(await store.enable(id));
+    store.call(id, 'slash.fix');
+    const finish = store.begin(id, 'manual');
+    now += 1000;
+    finish(true);
+    assert(await store.close());
+    assert.equal((await stat(directory)).mode & 0o777, 0o700);
+    assert.equal((await stat(file)).mode & 0o777, 0o600);
+    const data = await readFile(file);
+    assert(!data.includes(id) && !data.includes('confirmed') && !data.includes('2026-12-31'));
+    assert.deepEqual(await readdir(root), ['wrapped-accounts']);
+    store = new PersonalWrapped(options);
+    await store.ready;
+    assert.equal(store.view(id, 2026).totals.slash, 1);
+    assert.equal(store.view(id, 2027).totals.confirmed, 1);
+    assert(await store.remove(id));
+    const codec = new WrappedSnapshot(key);
+    assert.equal(codec.open(await readFile(file), '2027-01-01').size, 0);
+  } finally {
+    await store.close();
     await rm(root, { recursive: true, force: true });
   }
 });

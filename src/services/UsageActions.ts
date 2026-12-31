@@ -4,6 +4,7 @@ import type { Interaction } from 'discord.js';
 export const USAGE_ACTIONS = Object.freeze([
   'slash.help',
   'slash.personal',
+  'slash.wrapped',
   'slash.setup',
   'slash.settings',
   'slash.autofix',
@@ -62,6 +63,7 @@ const LEGACY_BSKY_REPLIES =
 const SLASH_ACTIONS = new Map<string, UsageAction>([
   ['help', 'slash.help'],
   ['personal', 'slash.personal'],
+  ['wrapped', 'slash.wrapped'],
   ['setup', 'slash.setup'],
   ['settings', 'slash.settings'],
   ['autofix', 'slash.autofix'],

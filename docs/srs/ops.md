@@ -468,6 +468,23 @@ The system shall count recognized interactions and live preview finalizations on
   - Given an operator query, text and JSON distinguish calls from attempts and show monthly totals, ties and coverage. CSV preserves gaps and daily counts. Unknown dates never become zeroes.
 - Traces: ENT-017, API-071, CMP-002, CMP-018, CMP-120, CMP-121, CMP-122, CMP-123
 
+#### OPS-FR-033 — Personal Linky Wrapped
+The system shall let a Discord user opt in to private annual counters, view them and delete the entire personal record.
+
+- Priority: Should
+- Rationale: Combined reports cannot supply a user’s own recap. Collect only after explicit enrollment.
+- Source: FEAT-1798749167, [personal recap guide](../wrapped.md#your-private-recap-in-discord)
+- Verification: Test
+- Status: Approved
+- Delivery: Implemented
+- UI: Ephemeral `/wrapped` and caller-bound buttons
+- Acceptance:
+  - Given a request, show only the caller’s current or previous UTC year, the opt-in date, distinct request and attempt counts and confirmed deliveries. Treat pre-enrollment history as unknown. Reject stale and cross-account controls.
+  - Given explicit opt-in, count only subsequent personal activity. Require confirmation to erase the entire record. Keep identifiers, event history, content and platforms out of the encrypted recap. Keep personal results out of the daily report.
+  - Given a year change or restart, retain the current and previous UTC year and expire inactive accounts. Fail closed on invalid configuration or unreadable files. Keep deliveries available independently.
+  - Publish the retention and deletion notice before enabling the host. Document operation and verify registration and aggregate reporting.
+- Traces: ENT-018, API-072, CMP-002, CMP-018, CMP-068, CMP-091, CMP-124, CMP-125, CMP-126, CMP-127
+
 ### 3.2 Performance requirements
 
 #### OPS-NFR-001 — Archive retention and capacity
@@ -604,6 +621,7 @@ Daily review first checks coverage, then the previous daily window and seven-day
 | `OPS-FR-030` | Could | Not started | — | API-029 | CMP-103 | Inspection |
 | `OPS-FR-031` | Should | Implemented | — | — | CMP-004, CMP-068 | Inspection |
 | `OPS-FR-032` | Should | Implemented | ENT-017 | API-071 | CMP-002, CMP-018, CMP-120, CMP-121, CMP-122, CMP-123 | Test |
+| `OPS-FR-033` | Should | Implemented | ENT-018 | API-072 | CMP-002, CMP-018, CMP-068, CMP-091, CMP-124, CMP-125, CMP-126, CMP-127 | Test |
 | `OPS-NFR-001` | Should | Implemented | ENT-010, ENT-011 | — | CMP-014, CMP-003 | Inspection |
 | `OPS-NFR-002` | Should | Implemented | ENT-011 | — | CMP-014 | Inspection |
 | `OPS-IR-001` | Should | Implemented | ENT-010 | API-026 | CMP-014, CMP-095 | Inspection |
@@ -617,3 +635,4 @@ Daily review first checks coverage, then the previous daily window and seven-day
 | 2 | 2026-12-26 | FEAT-1798320754 | REVISION | Configuration covers LEETIFY_GUILD_IDS and REPORT_CHANNEL_ID |
 | 3 | 2026-12-26 | FEAT-1798323120 | REVISION | REPORT_CHANNEL_ID removed |
 | 4 | 2026-12-31 | FEAT-1798743894 | REVISION | OPS-FR-032 adds private daily counts and yearly reports |
+| 5 | 2026-12-31 | FEAT-1798749167 | REVISION | OPS-FR-033 adds private opt-in personal recaps |

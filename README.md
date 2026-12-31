@@ -139,6 +139,12 @@ After building, run `npm run report:deliveries -- --days 7` on the bot host to c
 
 ### Linky Wrapped
 
+Run `/wrapped` for your private year in review. Choose **Start my Wrapped** to begin counting your commands, controls and preview attempts. Open `/wrapped` again for this UTC year or set **year** to the previous one. Only you can request your recap. There is no backfill.
+
+Choose **Stop & delete** and confirm to erase your opt-in and both years of personal counts. Rejoining starts fresh. [How personal Wrapped works](https://linkybot.dev/privacy#personal-wrapped).
+
+#### Overall usage
+
 Which commands get used most? How often do people request a fix from the message menu? Which platforms have the most confirmed previews? Linky keeps [daily totals on the bot host](https://linkybot.dev/privacy#analytics) to answer these questions. They measure actions and attempts. They contain no user or server profiles, links or message contents.
 
 Run `npm run report:wrapped -- --year 2027` after building, or `docker exec linky node dist/ops/wrapped.js --year 2027` on the host. Add `--json` for a year summary with monthly breakdowns or `--csv` for daily totals. The current and previous UTC years are available. See [Wrapped reports and coverage](docs/wrapped.md) before comparing periods or sharing figures.

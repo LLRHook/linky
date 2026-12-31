@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -10,7 +11,7 @@ const FIRST = '111111111111111111';
 const SECOND = '222222222222222222';
 
 const MODULE = require.resolve('../src/config');
-const SETTINGS = /^(?:LINK_|YOUTUBE_|TRANSLATE_|GOOGLE_|PROMPT_|EROME_|DELIVERY_|CATCH_UP_|TRUTH_SOCIAL_|MEDIA_|LEETIFY_)/;
+const SETTINGS = /^(?:LINK_|YOUTUBE_|TRANSLATE_|GOOGLE_|PROMPT_|EROME_|DELIVERY_|CATCH_UP_|TRUTH_SOCIAL_|MEDIA_|LEETIFY_|PERSONAL_)/;
 
 /** Evaluate the config module afresh under exactly these settings; a thrown error is what stops the bot at startup. */
 function readChannels(overrides: NodeJS.ProcessEnv, field = 'channelIds') {
@@ -29,6 +30,14 @@ function readChannels(overrides: NodeJS.ProcessEnv, field = 'channelIds') {
     Object.assign(process.env, saved);
   }
 }
+
+test('personal Wrapped uses only its own optional configuration and ignores empty values', () => {
+  const key = randomBytes(32).toString('hex');
+  const read = (env: NodeJS.ProcessEnv) => JSON.parse(readChannels(env, 'personalWrappedKey').stdout);
+  assert.equal(read({}), null);
+  assert.equal(read({ PERSONAL_WRAPPED_KEY: ' ' }), null);
+  assert.equal(read({ PERSONAL_WRAPPED_KEY: ' ' + key + ' ' }), key);
+});
 
 test('LINK_CHANNEL_IDS configures one channel', () => {
   const result = readChannels({ LINK_CHANNEL_IDS: SECOND });

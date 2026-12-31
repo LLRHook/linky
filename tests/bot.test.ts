@@ -4,13 +4,16 @@ import { formatYouTubeStatistics } from '../src/services/YouTube';
 import { REPLY_PAGE_MARKER, ReplyThreads } from '../src/services/ReplyThreads';
 import { ReplyCleanupJournal } from '../src/services/ReplyCleanupJournal';
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { WrappedSnapshot } from '../src/services/WrappedSnapshot';
+import { PersonalWrapped } from '../src/services/PersonalWrapped';
 import { after, afterEach, beforeEach, mock, test, type TestContext } from 'node:test';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, Collection, ComponentType, Events, GatewayIntentBits, MessageFlags, MessageFlagsBitField, MessageType, Partials, PermissionFlagsBits, PermissionsBitField, Routes, type APIEmbed, type ClientEvents, type Interaction, type Guild, type Message, type MessageCreateOptions, type InteractionReplyOptions } from 'discord.js';
 import { createBot, RESTARTING_REPLY, SHUTDOWN_DRAIN_MS } from '../src/bot';
-import { buttonInteraction, commandInteraction, type InteractionEvent } from './support/discord';
+import { buttonInteraction, commandInteraction, repostSource, type InteractionEvent } from './support/discord';
 import type { Config } from '../src/config';
 import { data } from '../src/commands/help';
 import { REWRITE_PLATFORMS } from '../src/services/LinkConfiguration';
@@ -100,6 +103,59 @@ test('Wrapped records dispatch and finalized preview counts separately and drain
   assert.equal(counts['path.explicit'], 2);
 });
 
+test('personal Wrapped dispatch counts only after consent, survives restart, and erases both the reference and totals', async () => {
+  const root = mkdtempSync(join(directory, 'wrapped-user-'));
+  const personalWrappedKey = randomBytes(32).toString('hex');
+  const options: Partial<Config> = { settingsPath: join(root, 'servers.json'), personalWrappedKey, rewritePlatforms: ['x', 'articles'] };
+  const file = join(root, 'wrapped-accounts', 'accounts.enc');
+  const decode = () => new WrappedSnapshot(personalWrappedKey).open(readFileSync(file), new Date().toISOString().slice(0, 10));
+  let f = fixture(options);
+  async function wrapped(customId?: string, id = '777777777777777777') {
+    const events: InteractionEvent[] = [];
+    await dispatch(f.client, commandInteraction(events, { user: { id }, customId, commandName: 'wrapped',
+      isChatInputCommand: () => !customId, isButton: () => Boolean(customId), options: { getInteger: () => null } }));
+    assert.deepEqual(f.errors, []);
+    assert.equal(events[0].payload.flags, MessageFlags.Ephemeral);
+    const data = events.at(-1)!.payload;
+    return { text: JSON.stringify(data.embeds), first: data.components[0]?.toJSON().components[0].custom_id as string };
+  }
+  async function fix() {
+    await dispatch(f.client, commandInteraction([], { isChatInputCommand: () => true, commandName: 'fix',
+      options: { getString: () => 'https://publisher.example.com/news/article https://x.com/jack/status/20' } }));
+  }
+
+  const welcome = await wrapped();
+  assert.match(welcome.text, /off/);
+  await fix();
+  assert.equal(decode().size, 0);
+  assert.match((await wrapped(welcome.first)).text, /enabled/);
+  await fix();
+  assert.match((await wrapped(undefined, '888888888888888888')).text, /off/);
+  const current = await wrapped();
+  assert.match(current.text, /1 request.*1 preview attempt.*\*\*1\*\*  Manual/);
+  await f.client.destroy();
+  assert.equal(decode().size, 1);
+
+  f = fixture(options);
+  const restarted = await wrapped();
+  assert.match(restarted.text, /1 request.*1 preview attempt/);
+  assert.match((await wrapped(current.first)).text, /expired/);
+  const prompt = await wrapped(restarted.first);
+  assert.equal(decode().size, 1);
+  assert.match((await wrapped(prompt.first)).text, /deleted/);
+  assert.equal(decode().size, 0);
+  await fix();
+  assert.match((await wrapped()).text, /off/);
+  await f.client.destroy();
+  const folder = join(root, 'usage-daily');
+  const days = readdirSync(folder).map(name => readFileSync(join(folder, name), 'utf8'));
+  assert.doesNotMatch(days.join(''), /77777777|88888888|enable|confirm:|linky:wrapped|publisher|jack/);
+  const total = (label: string) => days.reduce((n, json) => n + (JSON.parse(json).counts[label] ?? 0), 0);
+  assert.equal(total('call.slash.wrapped'), 5);
+  assert.equal(total('call.slash.fix'), 3);
+  assert.equal(total('attempt.manual.mixed.unsupported'), 3);
+});
+
 test('a broken Wrapped directory leaves the response intact and logs a bounded warning', async () => {
   const root = mkdtempSync(join(directory, 'wrapped-failure-'));
   writeFileSync(join(root, 'usage-daily'), 'private-state');
@@ -164,6 +220,23 @@ async function retryFixture(t: TestContext) {
   };
   return { ...f, record, source, state, guild, channel, reads, click, authorId, memberId };
 }
+
+test('clicking Retry on another member’s post routes the personal attempt to the clicking user', async t => {
+  const receipts: [string, string, boolean][] = [];
+  t.mock.method(PersonalWrapped.prototype, 'begin', (id: string, mode: string) =>
+    (confirmed: boolean) => { receipts.push([id, mode, confirmed]); });
+  const f = await retryFixture(t);
+  t.mock.method(RepostRegistry.prototype, 'retry', async (record: Parameters<RepostRegistry['retry']>[0],
+    regenerate: Parameters<RepostRegistry['retry']>[1]) => {
+    const source = repostSource({ ...f.source, channel: { ...f.channel, isSendable: () => true,
+      permissionsFor: () => new PermissionsBitField(0n) } });
+    await regenerate(source, record);
+    return false;
+  });
+  await f.click(f.memberId);
+  assert.deepEqual(f.errors, []);
+  assert.deepEqual(receipts, [[f.memberId, 'manual', false]]);
+});
 
 test('Retry accepts ordinary channel members using fresh access, thread-send and timeout checks', async t => {
   const attempts: string[] = [];
@@ -536,7 +609,7 @@ test('registration installs the public slash commands and message context action
     put: async (route, options) => { calls.push([route, options]); return []; },
   });
   assert.deepEqual(calls, [Routes.oauth2CurrentApplication(), [Routes.applicationCommands('application-id'), { body: commandDefinitions }]]);
-  assert.deepEqual(commandDefinitions.map(command => command.name), ['help', 'setup', 'settings', 'diagnose', 'fix', 'prompt', 'autofix', 'personal', 'leetify', 'report', 'Fix with Linky', 'Report to Linky']);
+  assert.deepEqual(commandDefinitions.map(command => command.name), ['help', 'setup', 'settings', 'diagnose', 'fix', 'prompt', 'autofix', 'personal', 'wrapped', 'leetify', 'report', 'Fix with Linky', 'Report to Linky']);
   const fix = commandDefinitions.find(command => command.name === 'fix');
   assert(fix && 'options' in fix && fix.options?.some(option => option.name === 'replies' && !option.required));
   assert.equal(data.toJSON().name, 'help');
