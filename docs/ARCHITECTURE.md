@@ -125,7 +125,7 @@ Logical source modules below are not separate processes. The nine `api/` wrapper
 | CMP-074 | [TweetTranslation](../src/services/TweetTranslation.ts) | One validated photo, video or GIF address with the dimensions the provider reported. | §4.1 bot | none (stateless or memory-only) | API-036 | CMP-069, CMP-012 |
 | CMP-075 | [UploadedMedia](../src/services/UploadedMedia.ts) | A standalone prepared media file and its accompanying text, in one panel. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | Runtime / external services |
 | CMP-076 | [VideoAttachment](../src/services/VideoAttachment.ts) | Invalid allowances fail closed; a server's larger allowance never removes our own resource bound. | §4.1 bot | none (stateless or memory-only) | Module exports / workflow entry | CMP-030 |
-| CMP-077 | [XReplies](../src/services/XReplies.ts) | Pick the most liked usable direct reply from the one public conversation page. | §4.1 bot | none (stateless or memory-only) | API-037 | CMP-034, CMP-012, CMP-069, CMP-109 |
+| CMP-077 | [XReplies](../src/services/XReplies.ts) | Pick the most liked usable direct reply from the one public conversation page and translate non-English reply text when enabled. | §4.1 bot | none (stateless or memory-only) | API-037, API-036 | CMP-034, CMP-012, CMP-069, CMP-109 |
 | CMP-078 | [YouTube](../src/services/YouTube.ts) | Keep native YouTube playback, accepting only exact video URL shapes. | §4.1 bot | none (stateless or memory-only) | API-041 | CMP-079, CMP-057, CMP-012, CMP-036 |
 | CMP-079 | YouTubeComments (removed) | Deprecated by FEAT-1797985544; the relevance-first comment comes from CMP-078. | — | — | — | — |
 | CMP-080 | [YouTubeCommunity](../src/services/YouTubeCommunity.ts) | Only post permalinks; channel pages, video links and nested URLs are not posts. | §4.1 bot | none (stateless or memory-only) | API-042 | CMP-036, CMP-069, CMP-078, CMP-021, CMP-043, CMP-051 |
@@ -220,8 +220,11 @@ sequenceDiagram
   Bot->>Discord: Publish the post and confirm its media
   par While Discord loads the media
     Bot->>Provider: One bounded reply lookup, setting on
+    opt Non-English X reply and X translation on
+      Bot->>Provider: Bounded status translation lookup (max 2 attempts, 3.5 s)
+    end
   end
-  Provider-->>Bot: Most liked usable reply, or nothing after 1.5 s
+  Provider-->>Bot: Top reply (translated when ready, original if translation is slow/unavailable, nothing after 1.5 s or 4 s for X translation)
   Bot->>Discord: One edit adds controls and the comment
   Member->>Control: Click YouTube counts or comment
   Control->>Member: Private detail within 24 hours

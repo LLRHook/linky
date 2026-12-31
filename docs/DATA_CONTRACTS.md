@@ -635,11 +635,11 @@ Auth: Bot/interaction credentials only at Discord. Request: Messages, channels, 
 Response: Native objects/events. Timeout / redirects / byte caps / failure behavior: SDK owns reconnect/rate limits; no universal application timeout/byte cap; individual operations bounded where coded. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
 
 ### API-036 — FxEmbed status (v1.0.0)
-Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://api.fxtwitter.com/2/status/<id>[?lang=en]`. Consumer: CMP-074.
+Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://api.fxtwitter.com/2/status/<id>[?lang=en]`. Consumer: CMP-074, CMP-077.
 
-Auth: Signed-out. Request: Validated numeric post and optional English target.
+Auth: Signed-out. Request: Validated numeric post or selected X reply and optional English target.
 
-Response: Validated public status/media/quotes, the parent handle (`replying_to.screen_name`), and whether an `article` or `community_note` is present. Timeout / redirects / byte caps / failure behavior: 5-second fetch; redirect error;1 MiB decoded JSON; outer20 seconds; cache5 minutes/miss30 seconds; miss preserves native. Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
+Response: Validated public status/media/quotes, the parent handle (`replying_to.screen_name`), and whether an `article` or `community_note` is present; CMP-077 reads `id`, `type`, `lang`, `possibly_sensitive` (including any `quote` chain) and `translation` for non-English top replies when translation is enabled. Timeout / redirects / byte caps / failure behavior: 5-second fetch (3.5 seconds across at most two attempts for cold reply translation); redirect error; 1 MiB decoded JSON (256 KiB for replies); outer 20 seconds; cache 5 minutes/miss 30 seconds; miss preserves native or keeps original reply text (positive sensitive label withholds reply). Idempotency/pagination/rate limits: as stated above; GET reads do not mutate origin. Satisfies: future area matrices. Source: owning module in Architecture §4.
 
 ### API-037 — FxEmbed conversation (v1.0.0)
 Direction: **consumed**. Style: HTTP/SDK. Endpoint: `GET https://api.fxtwitter.com/2/conversation/<id>`. Consumer: CMP-077.
@@ -899,3 +899,4 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | 9 | 2026-12-26 | FEAT-1798320753, FEAT-1798320754 | REVISION | ENT-015–ENT-016 and API-067–API-070 added |
 | 10 | 2026-12-26 | FEAT-1798323120 | REVISION | ENT-016, API-068 and API-069 v2: message copy, attempts, kinds, screenshots; ENT-009 v1.2.0 writes messageId for automatic deliveries |
 | 11 | 2026-12-26 | FEAT-1798325733 | REVISION | API-043 also serves the page a Reddit link post points to and parses a head longer than its budget |
+| 12 | 2026-12-31 | FEAT-1798735581 | REVISION | API-036 also translates non-English X top replies for CMP-077 within bounded 3.5 s / 256 KiB limits |

@@ -225,7 +225,7 @@ The system shall make provider names and comment text inert before showing them.
 - Delivery evidence: src/services/ReplyText.ts; src/services/TopComment.ts
 - UI: Discord — copied comment pages
 - Acceptance:
-  - Given provider prose, when shown, then Markdown and mentions are escaped, addresses become [link], the text is at most 200 serialized characters and the name at most 60 on two lines; a comment that is empty or only addresses is not shown, unless it is an X reply with photos or a GIF, which shows its writer's line alone.
+  - Given provider prose, when shown, then Markdown and mentions are escaped, addresses become [link], the text is at most 200 serialized characters and the name at most 60 on two lines; a translated X reply carries a sanitized source-language label (at most 40 serialized characters) on the first line; a comment that is empty or only addresses is not shown, unless it is an X reply with photos or a GIF, which shows its writer's line alone without a translation label.
 - Traces: CMP-057, CMP-109
 
 #### RPL-FR-015 — Reply media presentation
@@ -347,7 +347,7 @@ The system shall show one available top comment for a confirmed eligible preview
 - Delivery evidence: src/services/TopComment.ts; src/services/SocialLinkService.ts; src/commands/fix.ts; src/commands/fixMedia.ts; README.md / Top comment
 - UI: Discord — line under the post
 - Acceptance:
-  - With replies enabled for a single X, Bluesky or LinkedIn post, include an available eligible reply after the content, with up to four X reply photos or GIFs. Multiple posts, native X or Bluesky fallbacks and full cards or blocks omit it.
+  - With replies enabled for a single X, Bluesky or LinkedIn post, include an available eligible reply after the content, with up to four X reply photos or GIFs. When X translation is enabled for the request, translate a non-English X reply with readable text into English with a small source-language label; withhold the reply if the status lookup marks it sensitive, and fall back to the original reply text when translation is unavailable. Multiple posts, native X or Bluesky fallbacks and full cards or blocks omit it.
   - For one server YouTube video, show an available comment above the native player only with tracked cleanup and the configured display. In DMs show a private video snapshot under the caller’s display preferences.
 - Traces: ENT-001, API-037, API-040, API-041, API-048, CMP-109, CMP-068
 
@@ -378,7 +378,7 @@ The system shall publish and keep a post regardless of its comment lookup.
 - Delivery evidence: src/services/TopComment.ts; src/commands/fixMedia.ts
 - UI: none (background)
 - Acceptance:
-  - Given a lookup that fails, returns nothing or takes over 1.5 seconds after confirmation, when controls are added, then the post is complete without a comment; given Discord refuses the edit adding a comment to a manual block, then the confirmed block remains.
+  - Given a lookup that fails, returns nothing or takes over 1.5 seconds after confirmation (4 seconds when X translation is enabled for a lone X post, keeping an already-fetched untranslated X reply if only its translation is still pending), when controls are added, then the post is complete without waiting further; given Discord refuses the edit adding a comment to a manual block, then the confirmed block remains.
 - Traces: CMP-109
 
 #### RPL-FR-027 — Retired reply buttons
@@ -440,7 +440,7 @@ The system shall bound reply lookup time, bytes, memory and concurrency.
 - Delivery evidence: src/services/XReplies.ts; src/services/BlueskyReplies.ts
 - Measure: Each lookup cache: at most 100 entries and eight in-flight requests; endpoint byte/deadline bounds as stated.
 - Acceptance:
-  - Given uncached lookups, when limits apply, then X uses five seconds and 256 KiB and Bluesky five seconds and 1 MiB, with eight in flight and 100 remembered; answers reuse for five minutes, failures for thirty seconds, with same-post requests coalesced.
+  - Given uncached lookups, when limits apply, then X uses five seconds and 256 KiB for conversations and 3.5 seconds and 256 KiB (at most two requests on a cold cache) for non-English reply translation, and Bluesky uses five seconds and 1 MiB, each bounded to eight in flight and 100 remembered; answers reuse for five minutes, failures for thirty seconds, with same-post requests coalesced and translated/untranslated callers isolated.
 - Traces: API-037, API-040, CMP-077, CMP-011
 
 #### RPL-NFR-003 — LinkedIn comments budgets
@@ -604,3 +604,4 @@ Setup/settings, permission diagnostics and invite changes are owned by docs/srs/
 | 3 | 2026-12-24 | BUG-1798145277 | REVISION | RPL-FR-024 places the comment after the post |
 | 4 | 2026-12-24 | FEAT-1798159062 | REVISION | RPL-FR-024 divides the comment from an X or Bluesky post |
 | 5 | 2026-12-24 | FEAT-1798160396 | REVISION | RPL-FR-024 returns to the comment without a divider |
+| 6 | 2026-12-31 | FEAT-1798735581 | REVISION | Translate non-English X top replies when X translation is enabled (RPL-FR-014, RPL-FR-024, RPL-FR-026, RPL-NFR-002) |

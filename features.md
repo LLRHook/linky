@@ -347,3 +347,21 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** shipped-pending-migration
 - **Implementation:** Default eligible DM previews on, support per-request and /personal overrides, and give confirmed manual videos tracked server details or a private DM snapshot. Score cards and account-install source checks are covered by offline regression fixtures.
 - **Docs:** README.md, docs/DATA_CONTRACTS.md, docs/srs/commands.md, docs/srs/replies.md and the separate linky-web privacy and guides change.
+
+### [FEAT-1798735581] Translate non-English X top replies
+- [x] **Priority:** high
+- **Area:** bot, replies, translation
+- **File(s):** src/services/XReplies.ts, src/services/TopComment.ts, src/services/SocialLinkService.ts, src/commands/fix.ts, src/commands/fixMedia.ts
+- **Req:** RPL-FR-006, RPL-FR-014, RPL-FR-024, SOC-FR-011, SOC-FR-012
+- **Depends on:** none (existing FxTwitter v2 API)
+- **UI:** Discord — Top reply header and text on X post blocks (automatic, /fix and Apps > Fix with Linky)
+- **Why:** Non-English X posts are translated into English, but their top reply stayed in its original language because FxTwitter's conversation endpoint omits reply translations.
+- **Approach:** When X translation is enabled and the selected top X reply has readable text in a non-English language, fetch its English translation from api.fxtwitter.com/2/status/<id>?lang=en (retrying once if FxTwitter returns 200 without translation yet), withhold the reply if that response marks it sensitive, fall back to the original text if translation is unavailable, and show a small source-language label on the top reply header.
+- **Library / dependency notes:** None.
+- **Acceptance criteria:** ['When X translation is enabled for an automatic repost, server /fix or DM /fix (and Apps > Fix with Linky), a non-English top X reply with readable text is shown in English with a small source-language label on its two-line header.', 'When X translation is disabled by the operator, server /settings translate_tweets:false, or DM /personal translate_tweets:false, no reply translation request is sent and the reply stays in its original language without a language label.', 'English, media-only, link-only, and indeterminate/non-linguistic replies send no translation request; a cached translated reply never leaks to an untranslated caller and vice versa.', 'If the translation response positively marks the reply sensitive, the reply is withheld; if translation fails, times out, returns mismatched metadata or identical text, the original reply text is kept without a translation label; a cold 200 response with absent translation retries at most once within the bounded deadline.', 'Hostile translation text or language labels remain sanitized within the two-line top-reply format and existing character limits.']
+- **Test plan:** tests/x-replies.test.ts, tests/top-comment.test.ts, tests/tweet-panel.test.ts, full npm run validate and live read-only FxTwitter check.
+- **Out of scope:** Translating Bluesky, LinkedIn or YouTube comments (no native provider translation API); adding new external translation hosts; changing Discord command schemas.
+- **Bump:** minor
+- **Status:** shipped-pending-migration
+- **Implementation:** src/services/XReplies.ts translates eligible non-English top X replies via api.fxtwitter.com/2/status/<id>?lang=en (with one cold-cache retry within 3.5 s, 256 KiB cap, quote-chain statusSensitivity withholding, onOriginal early fallback, original-text fallback and isolated bounded caches); src/services/TopComment.ts formats a sanitized source-language label on the two-line header, defines TOP_COMMENT_TRANSLATED_WAIT_MS (4 s), falls back to onOriginal on outer-wait expiry and interrupts waits on abort; src/services/SocialLinkService.ts, src/commands/fix.ts and src/commands/fixMedia.ts forward the effective X translation flag and wait budget only when a block can display the comment. Tests: tests/x-replies.test.ts, tests/top-comment.test.ts, tests/tweet-panel.test.ts.
+- **Docs:** README.md, docs/srs/replies.md, docs/DATA_CONTRACTS.md, docs/media-blocks.md, docs/ARCHITECTURE.md

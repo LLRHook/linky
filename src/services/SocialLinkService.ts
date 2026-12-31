@@ -1,7 +1,8 @@
 import { isPixivUrl } from './Pixiv';
 import { findQbDimesShare, mentionsQbDimes, qbDimesBlock, type QbDimesDayLookup } from './QbDimes';
 import type { BlueskyPost } from './BlueskyPost';
-import { blockWithTopComment, cardWithTopComment, contentWithTopComment, findTopComment, formatTopComment, topCommentInTime, type TopCommentSources } from './TopComment';
+import { blockWithTopComment, cardWithTopComment, contentWithTopComment, findTopComment, formatTopComment,
+  TOP_COMMENT_TRANSLATED_WAIT_MS, TOP_COMMENT_WAIT_MS, topCommentInTime, type TopCommentSources } from './TopComment';
 import { mapLinks, visibleLink } from './LinkTokens';
 import { randomBytes } from 'node:crypto';
 import {
@@ -419,15 +420,17 @@ export function createLinkRepostHandler(
       // A lone X post is one block in any language; the translation setting decides only which words it shows.
       let loneTweet: TweetTranslation | undefined;
       let loneBluesky: BlueskyPost | undefined;
+      const translateX = Boolean(translateTweet) && preferences.translateTweets !== false;
       const tweetPanel = tweetDelivery.lookupTweet && activePlatforms.includes('x') && !suppressPreviews
         ? await tweetPostPanel(inputContent, activePlatforms, async (id) => { const tweet = await tweetDelivery.lookupTweet!(id); loneTweet = tweet ?? undefined; return tweet; },
-          Boolean(translateTweet) && preferences.translateTweets !== false) : undefined;
+          translateX) : undefined;
       // A lone Bluesky post with images is one block too, read from the public AppView.
       const blueskyPanel = !tweetPanel && blueskyDelivery &&
         !suppressPreviews ? await blueskyPostPanel(inputContent, activePlatforms, async id => { const post = await blueskyDelivery.lookupBluesky(id); loneBluesky = post ?? undefined; return post; }) : undefined;
       // Fetched while the post is published and checked; the final controls edit adds it.
       const pendingComment = preferences.replies === true ? findTopComment({ tweet: loneTweet, bluesky: loneBluesky,
-        linkedIn: articles.length === 1 ? articles[0].topComment : null }, { lookupXReply, lookupBlueskyReply }) : undefined;
+        linkedIn: articles.length === 1 ? articles[0].topComment : null },
+        { lookupXReply, lookupBlueskyReply, translateTweets: translateX }) : undefined;
       const translated: NonNullable<typeof tweetPresentation> & {
         instagramSources?: string[]; instagramVideos?: string[]; instagramPanel?: InstagramPanel;
       } =
@@ -851,7 +854,11 @@ export function createLinkRepostHandler(
       const video = publication && preferences.replies === true && youtubeLinks.length === 1
         ? youtube.get(youtubeLinks[0].id)?.topComment : undefined;
       const videoComment = video ? formatTopComment({ name: video.author, text: video.text }, 'YouTube comment') : null;
-      const topComment = !video && rememberRepost ? await topCommentInTime(pendingComment, delivery.context.signal) : null;
+      const canAttachComment = Boolean(inlinePost || inlineBlock ||
+        articles.length === 1 && embeds?.length === 1 && expected.every(item => item.explicitEmbeds));
+      const topComment = !video && rememberRepost && canAttachComment
+        ? await topCommentInTime(pendingComment, delivery.context.signal,
+          inlinePost && loneTweet && translateX ? TOP_COMMENT_TRANSLATED_WAIT_MS : TOP_COMMENT_WAIT_MS) : null;
       const withComment = (block: NonNullable<typeof inlineBlock>) => topComment ? blockWithTopComment(block, topComment) : block;
       // Discord draws previews below the message text, so a card carries its comment inside, and a native X or Bluesky
       // preview goes without one. A YouTube player cannot be moved into a card.
