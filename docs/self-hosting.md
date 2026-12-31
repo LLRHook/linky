@@ -50,7 +50,11 @@ cp .env.example .env
 npm run dev
 ```
 
-Linky registers its commands automatically at startup. Open `/setup` to enable your test server. Server Members Intent is unnecessary.
+Linky checks its global commands at startup. Open `/setup` to enable your test server. Server Members Intent is unnecessary.
+
+Startup and `npm run register-commands` read the complete global list with localizations. When it matches, the log reports `unchanged` and no command is written. A real change replaces the full list in one operation and checks the response before reporting `updated`. Use a dedicated Discord application for Linky. An unavailable or unconfirmed registration fails startup. The CLI exits with a failure.
+
+Treat changes to command text, options and scope as client-facing changes. [Discord checks the version of a cached command](https://docs.discord.com/developers/interactions/application-commands#making-a-global-command). After a real change Discord may reject an older version before Linky receives an interaction. That attempt cannot appear in the bot's counters. Ask the caller to reselect the command, or use **Apps → Fix with Linky** on an existing message. Restarting the bot cannot refresh a client. The checks in `tests/command-sync.test.ts` pin the current fix, message action and Wrapped definitions for review.
 
 | Setting | Meaning |
 | --- | --- |

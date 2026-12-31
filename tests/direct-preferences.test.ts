@@ -181,6 +181,7 @@ test('private DM help follows personal and operator limits and never offers auto
     assert.match(text, /\/fix replies:false/);
     assert.match(text, /\/personal reset:true/);
     assert.match(text, /does not monitor DMs/);
+    assert.match(text, /outdated.*reselect \/fix.*Apps → Fix with Linky/);
     assert.doesNotMatch(text, /Erome|\/settings|\/setup|\/autofix|Manage Server|repost/);
     if (id === USER) {
       assert.match(text, /Top comment: Off/);

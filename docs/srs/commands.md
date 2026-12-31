@@ -384,7 +384,7 @@ Discord supplies native controls and accessibility. Functional requirements spec
 ## 3.4 Interface requirements
 
 ### CMD-IR-001 — Global command registration
-The system shall replace global Discord commands with help, setup, settings, diagnose, fix, prompt, autofix, personal, wrapped, leetify, report, Fix with Linky and Report to Linky. [OPS-FR-033](ops.md#ops-fr-033--personal-linky-wrapped) defines personal counts. [OPS-FR-034](ops.md#ops-fr-034--default-counts-and-year-end-sharing) covers the off option and sharing.
+The system shall reconcile the global Discord command list with help, setup, settings, diagnose, fix, prompt, autofix, personal, wrapped, leetify, report, Fix with Linky and Report to Linky. [OPS-FR-033](ops.md#ops-fr-033--personal-linky-wrapped) defines personal counts. [OPS-FR-034](ops.md#ops-fr-034--default-counts-and-year-end-sharing) covers the off option and sharing.
 
 - Priority: Should
 - Rationale: Preserve the documented global command registration behavior and failure boundary.
@@ -393,7 +393,9 @@ The system shall replace global Discord commands with help, setup, settings, dia
 - Status: Approved
 - Delivery: Implemented (source: `src/commands/register.ts`, `src/bot.ts`)
 - Acceptance:
-  - Given registration, when Discord application identity is read, then the full list is PUT to its global route with declared installation contexts and default permissions. (derived, confirm)
+  - Startup and the command CLI read the authenticated application's global list, including localizations. An equivalent list requires no write. On a difference, replace the full list in one request and confirm the response, including options, install types, contexts and permissions.
+  - A failed read or unconfirmed update cannot report successful registration or enable default personal counting. Record a successful check as unchanged or updated with the number of global commands. Keep command versions and request data out of these logs.
+  - Changes to the public definitions for /fix, Fix with Linky and /wrapped require deliberate updates to their contract tests. Help explains how to reselect an outdated command and use the existing message action.
 - Traces: API-030, API-035, CMP-091, CMP-002
 
 ### CMD-IR-002 — Invite permission guidance

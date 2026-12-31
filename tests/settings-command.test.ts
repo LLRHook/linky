@@ -342,7 +342,28 @@ test('replies default off, persist independently per server and fit help when en
   assert.equal(new ServerSettings(path).getPreferences(SERVER).replies, false);
 });
 
-test('E75 help worst case enables server and every long option within Discord limit', async () => {
+test('server help keeps recovery instructions within the Discord limit across 32 configurations', async () => {
+  const servers = new ServerSettings(file());
+  await servers.set(SERVER, true);
+  for (const mode of ['replace', 'reply'] as const) for (const replies of [false, true]) {
+    await servers.update(SERVER, { mode, replies, eromeChannels: 'all', platforms: { erome: true } });
+    for (const available of [false, true]) for (const translateTweets of [false, true]) for (const wrapped of [false, true]) {
+      const f = interaction();
+      await help(f.command, { ...config, rewritePlatforms: REWRITE_PLATFORMS, translateTweets,
+        eromeGuildIds: available ? undefined : [], personalWrappedKey: wrapped ? 'synthetic' : undefined }, servers);
+      const { content, flags } = f.events[0].payload;
+      assert.equal(flags, MessageFlags.Ephemeral);
+      assert.match(content, /throughout this server/);
+      assert.match(content, /outdated.*reselect \/fix.*Apps → Fix with Linky/);
+      assert.match(content, available ? /Automatic Erome previews/ : /Erome is unavailable/);
+      assert.match(content, wrapped ? /private:true or off:true.*skip_wrapped:true/ : /Wrapped is off/);
+      assert.match(content, replies ? /Top comment: On/ : /Top comment: Off/);
+      assert.ok(content.length <= 2_000, JSON.stringify({ mode, replies, available, translateTweets, wrapped, length: content.length }));
+    }
+  }
+});
+
+test('E75 help enables the whole server and every platform within the Discord limit', async () => {
   const servers = new ServerSettings(file()); await servers.set(SERVER, true);
   await servers.update(SERVER, { replies: true, mode: 'replace', eromeChannels: 'all', platforms: { erome: true } });
   const f = interaction();

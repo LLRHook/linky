@@ -213,3 +213,37 @@ Active work only. Format and rules: [`.cycle/TRACKERS.md`](.cycle/TRACKERS.md). 
 - **Status:** fixed-pending-migration
 - **Fix:** Associate manual deliveries through live command metadata, never a timestamp guess. Scope automatic deliveries to the source and channel. Prune before reporting and restart backfill. Omit UUID and absolute start time from new summaries. Covered by delivery diagnostics, manual fix, report and dispatch tests.
 - **Docs:** docs/problem-reports.md, docs/operator-reliability.md, docs/discord-verification.md, docs/DATA_CONTRACTS.md
+
+### [BUG-1798756637] Updating the global /fix command can leave a cached Discord command unusable
+- [x] **Severity:** high
+- **Area:** commands, reliability
+- **File(s):** src/commands/register.ts, src/commands/CommandComparison.ts, src/bot.ts, ops/prompt-candidate.mjs, tests/command-sync.test.ts, tests/command-comparison.test.ts, tests/prompt-candidate.test.mjs
+- **Observation:** After the Wrapped release, Discord rejected an older /fix before dispatching it to Linky. Both startup and the CLI also submit the entire global list on every run without checking for changes.
+- **Expected:** Preserve the currently published /fix and message shortcut, detect future contract changes in review, leave matching commands untouched, and explain the cached-command fallback.
+- **Req:** CMD-IR-001, OPS-FR-034
+- **Depends on:** none
+- **Repro / Notes:** A global schema change triggers Discord version checks on older clients. Unchanged command versions stayed stable across the release. A redundant PUT is unnecessary, but eliminating it alone cannot refresh a stale client. Exercise the registration and recovery paths offline.
+- **Found by:** user
+- **Class:** reliability
+- **Bump:** patch
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Startup and the CLI compare global commands before writing, confirm real updates and refuse malformed reads. Tests pin the published /fix, message shortcut and /wrapped contracts. Help explains Discord's pre-dispatch rejection and recovery.
+- **Docs:** README.md, docs/self-hosting.md, docs/ARCHITECTURE.md, docs/DATA_CONTRACTS.md, docs/srs/commands.md
+
+### [BUG-1798757317] Long server help can exceed Discord’s reply limit with Wrapped enabled
+- [x] **Severity:** med
+- **Area:** commands, reliability
+- **File(s):** src/commands/help.ts, tests/settings-command.test.ts
+- **Observation:** With Wrapped and translation enabled, whole-server replacement, all platforms and an operator restriction on Erome, the private /help response reaches 2,015 or 2,032 UTF-16 code units depending on top comments. Discord accepts at most 2,000.
+- **Expected:** Deliver the full private help, including the fallback for outdated commands, for both top-comment settings within Discord's limit.
+- **Req:** CMD-IR-001 (command recovery)
+- **Depends on:** none
+- **Repro / Notes:** The production baseline exceeded the limit for two of 32 tested combinations of mode, top comments, operator restriction, translation and Wrapped in a whole-server configuration. The existing longest-case test covered only permitted Erome.
+- **Found by:** panel-review
+- **Class:** reliability
+- **Bump:** patch
+- **Assignee:** Victor Ivanov
+- **Status:** fixed-pending-migration
+- **Fix:** Shortened the server reply while keeping recovery, privacy, operator restrictions, permissions and preview settings. All 32 tested combinations now fit. The longest was 1,892 UTF-16 code units.
+- **Docs:** README.md, docs/srs/commands.md
