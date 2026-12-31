@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,6 +30,7 @@ test('only the listed commands reach personal installs and DMs; every other comm
     help: { type: ChatInput, ...everywhere },
     personal: { type: ChatInput, ...everywhere, contexts: [InteractionContextType.BotDM, InteractionContextType.PrivateChannel] },
     fix: { type: ChatInput, ...everywhere },
+    wrapped: { type: ChatInput, ...everywhere },
     report: { type: ChatInput, ...everywhere },
     'Fix with Linky': { type: Message, ...everywhere },
     'Report to Linky': { type: Message, ...everywhere },
@@ -66,13 +68,13 @@ const actions = {
 const RETIRED = ['Add key', 'key form'];
 
 /** The running bot, fed interaction packets through discord.js; only its REST calls are captured. */
-function leetifyBot(t: TestContext) {
+function packetBot(t: TestContext, personalWrappedKey?: string) {
   const home = mkdtempSync(join(directory, 'leetify-')), keyFile = join(home, 'leetify-keys.json');
   writeFileSync(keyFile, JSON.stringify({ [TEST_GUILD_ID]: SAVED_KEY }));
   const errors: unknown[] = [], sent: { type: number; data: Record<string, any> }[] = [];
   const request = t.mock.method(globalThis, 'fetch', async () => new Response('ok'));
   const client = createBot({ discordToken: 'unused', channelIds: [], serverIds: [], rewritePlatforms: ['articles'], translateTweets: false,
-    settingsPath: join(home, 'servers.json') }, { info() {}, warn() {}, error: (...args: unknown[]) => { errors.push(args); } } as unknown as Parameters<typeof createBot>[1]);
+    settingsPath: join(home, 'servers.json'), personalWrappedKey }, { info() {}, warn() {}, error: (...args: unknown[]) => { errors.push(args); } } as unknown as Parameters<typeof createBot>[1]);
   t.after(() => client.destroy());
   Object.assign(client, { user: { id: TEST_BOT_ID } });
   t.mock.method(client.rest, 'post', async (_route: string, options: { body: typeof sent[number] }) => { sent.push(options.body); return {}; });
@@ -87,8 +89,39 @@ function leetifyBot(t: TestContext) {
     } };
 }
 
+test('discord.js sends only private Wrapped responses for a member, DM or group DM, including deferred consent', async t => {
+  const bot = packetBot(t, randomBytes(32).toString('hex'));
+  const edits: Record<string, any>[] = [];
+  t.mock.method(bot.client.rest, 'patch', async (_route: string, options: { body: typeof edits[number] }) => {
+    edits.push(options.body);
+    return { ...message, flags: MessageFlags.Ephemeral, embeds: options.body.embeds };
+  });
+  const action = { type: InteractionType.ApplicationCommand, data: { id: '72', name: 'wrapped', type: ApplicationCommandType.ChatInput } };
+  let start = '';
+  for (const origin of [directMessage, groupMessage, inServer(PermissionFlagsBits.SendMessages)]) {
+    const response = await bot.send({ ...origin, ...action });
+    assert.equal(response.type, InteractionResponseType.ChannelMessageWithSource);
+    assert.equal(response.data.flags, MessageFlags.Ephemeral);
+    assert.deepEqual(response.data.allowed_mentions.parse, []);
+    const button = response.data.components[0].components[0];
+    assert.equal(button.label, 'Start my Wrapped');
+    start = button.custom_id;
+  }
+  const consent = await bot.send({ ...inServer(PermissionFlagsBits.SendMessages), ...press(start) });
+  assert.equal(consent.type, InteractionResponseType.DeferredChannelMessageWithSource);
+  assert.equal(consent.data.flags, MessageFlags.Ephemeral);
+  await t.waitFor(() => assert.equal(edits.length, 1));
+  assert.match(edits[0].embeds[0].title, /enabled/);
+  assert.deepEqual(edits[0].allowed_mentions.parse, []);
+  const recap = await bot.send({ ...directMessage, ...action });
+  assert.equal(recap.data.flags, MessageFlags.Ephemeral);
+  assert.equal(recap.data.components[0].components[0].label, 'Stop & delete');
+  assert.deepEqual(bot.errors, []);
+  assert.equal(bot.request.mock.callCount(), 0);
+});
+
 test('Leetify key entry is refused privately for everyone, and /leetify and Remove key need Manage Server', { timeout: 10_000 }, async t => {
-  const bot = leetifyBot(t);
+  const bot = packetBot(t);
   for (const [where, origin] of Object.entries({ 'bot DM': directMessage, 'group DM': groupMessage,
     'ordinary member': inServer(PermissionFlagsBits.SendMessages) })) {
     for (const [name, action] of Object.entries(actions)) {

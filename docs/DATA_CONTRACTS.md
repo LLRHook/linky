@@ -328,6 +328,19 @@ Invariants: File presence does not grant current Discord access.
 
 Each attempt adds one path, cache and latency observation. Readers reject inconsistent totals or extra fields. An unreadable day remains unknown. This store has no event or identity keys and no relationships to user records. See [Wrapped](wrapped.md) for counting units and coverage.
 
+### ENT-018 — Opt-in personal Wrapped (v1.0.0)
+
+CMP-126 owns `wrapped-accounts/accounts.enc` on the private volume. CMP-127 reads and writes an authenticated binary envelope with header `LW01`, a random 12-byte nonce, 16-byte tag and AES-256-GCM ciphertext. The header is authenticated. A dedicated 32-byte host secret feeds HKDF-SHA256 with separate labels for encryption and account lookup. The plaintext is an array of up to 10,000 unique reference and record pairs. The file limit is 8 MiB.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| Reference | 43-character base64url string | Keyed HMAC-SHA256 of the Discord user ID. Personal data, excluded from ENT-017. |
+| `since` | UTC date | First day of this uninterrupted opt-in. |
+| `years` | One or two UTC year keys | An empty set of counters at enrollment, then yearly totals for activity. |
+| Each year | Eight bounded nonnegative integers | `slash`, `message`, `button`, `select`, `modal`, `automatic`, `manual` and `confirmed`. Confirmations cannot exceed attempts. |
+
+The reader rejects bad authentication, duplicate references, unknown fields, dates after today and years outside consent. No raw identifiers, platform history, message text or links belong here. The writer expires years older than the previous UTC year and removes an account with no retained years. Rejoining after deletion starts a new record. There is no relationship to the daily report.
+
 ### 3.15 Entity relationship overview
 ```mermaid
 erDiagram
@@ -554,6 +567,10 @@ Response: Text/JSON counts, timing, coverage/loss; exit0/1. Errors / idempotency
 ### API-071 — Wrapped report (v1.0.0)
 
 Local operator CLI from CMP-123, read-only. Run `node dist/ops/wrapped.js [--year YYYY] [--json | --csv] [--directory PATH]` for the current or previous UTC year. It defaults to the current year and the directory containing ENT-017. The JSON v1 report includes the date span, private export expiry, measurement coverage, totals, months and daily counts. CSV carries one row per nonzero daily metric plus markers for quiet or unknown days. Text summarizes the year. Exit 0 indicates usable records, 1 flags no data or unreadable snapshots and 2 flags an invalid request or directory.
+
+### API-072 — Personal Wrapped (v1.0.0)
+
+Discord `/wrapped [year]` uses only the caller identity. The optional integer selects this or the preceding UTC year. The ephemeral response is an invitation, the caller’s counts with coverage, a pre-enrollment gap or an unavailable notice. **Start my Wrapped** explicitly opts in. **Stop & delete** requires a separate confirmation. A successful response follows the durable write. Single-use controls expire after five minutes, a newer view or a restart. They contain random values and no account identifier. The report CLI cannot read ENT-018.
 
 ### API-027 — Delivery history report (v1.0.0)
 Direction: **exposed**. Style: CLI. Endpoint: `node ops/delivery-report.mjs [--file PATH] [--since ISO] [--min-completed N] [--platform P] [--path P] [--cache hit/miss] [--require predicate] [--reject-outcome O]`. Owner/consumer: CMP-018.
@@ -886,6 +903,7 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | ENT-015 | Secret | Until removed or the bot leaves; ready removes unjoined servers | Operator volume | Remove key or bot departure;backups separately managed |
 | ENT-016 | PII / user content | 30 days | Operator volume | Automatic expiry;backups separately managed |
 | ENT-017 | internal aggregate | Current and previous UTC years | Operator volume | Automatic expiry during startup and operation. Operator deletes exports and backups separately on the same schedule. |
+| ENT-018 | encrypted personal data | Current and previous UTC years, original opt-in date while active | Operator volume | User confirmation erases the whole account. Expire when no retained year remains. Exclude from backups. |
 
 ## 9. Migrations and deprecations
 | Contract | From → To | Change | Migration | Deprecated until |
@@ -919,3 +937,4 @@ Local residency is the operator data volume (hosted: the Hostinger VPS); no geog
 | 11 | 2026-12-26 | FEAT-1798325733 | REVISION | API-043 also serves the page a Reddit link post points to and parses a head longer than its budget |
 | 12 | 2026-12-31 | FEAT-1798735581 | REVISION | API-036 also translates non-English X top replies for CMP-077 within bounded 3.5 s / 256 KiB limits |
 | 13 | 2026-12-31 | FEAT-1798743894 | REVISION | ENT-017 and API-071 add private daily counts and a yearly report |
+| 14 | 2026-12-31 | FEAT-1798749167 | REVISION | ENT-018 and API-072 add opt-in recaps and deletion |

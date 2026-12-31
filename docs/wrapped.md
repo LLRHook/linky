@@ -1,6 +1,91 @@
 # Linky Wrapped
 
-Use this private operator report to see which features people call, which platforms generate preview attempts and how deliveries turn out. The two headline measures are **feature calls** and **finalized preview attempts**. A single `/fix` can contribute to both.
+## Your private recap in Discord
+
+Run `/wrapped` and choose **Start my Wrapped** to opt in. Opening the command alone saves no preference. Only the caller sees the reply, in servers and DMs. There is no lookup by name or ID. Run it again to see this UTC year. Use `/wrapped year:2027` during 2027 or 2028 to request that year. A year before opt-in is unknown. A quiet year after opt-in can have zero counts.
+
+The recap counts your slash commands, message actions, buttons, menu selections and form submissions wherever you use Linky. One request can start multiple preview attempts. Linky counts each completed attempt under the UTC year it finished, including retries. It shows how many deliveries Linky confirmed. Confirmation says nothing about whether anyone watched. Automatic attempts go to the post author. Explicit fixes, shared Retry and album button attempts go to the person who requested them. An attempt must start and finish under the same opt-in. Downtime and unsaved batches can leave gaps.
+
+Open `/wrapped`, choose **Stop & delete**, then **Confirm stop & delete**. Wait for the private confirmation. Linky removes the account reference, opt-in date and both years of counts. Starting again creates a fresh recap. These choices leave other settings, operational records and aggregate totals alone. Buttons are single use and expire after five minutes, a newer view or a restart. If a write cannot be confirmed, check again with `/wrapped` or [contact the operator](https://linkybot.dev/privacy#your-choices-and-requests). See the [privacy notice](https://linkybot.dev/privacy#personal-wrapped).
+
+## Hosting personal recaps
+
+Leave `PERSONAL_WRAPPED_KEY` unset to keep personal counting off. Publish your privacy and deletion instructions **before** enabling it. Generate a dedicated 32-byte random key on the host and store the 64 hexadecimal characters in your protected environment file. Never reuse the Discord token, log the value, commit it or pass it as a command argument. For a new Unix installation with a private `.env`, this example appends a new setting only if it is absent. Run it from the bot directory with shell tracing disabled.
+
+```sh
+python3 - <<'PY'
+import os, re, secrets, stat
+with open(".env", "r+b") as config:
+    meta = os.fstat(config.fileno())
+    if not stat.S_ISREG(meta.st_mode) or meta.st_mode & 0o077:
+        raise SystemExit("Use a private, owner-only .env file")
+    if re.search(rb"(?m)^\s*(?:export\s+)?PERSONAL_WRAPPED_KEY\s*=", config.read()):
+        raise SystemExit("Setting already present. Check it privately.")
+    config.write(b"\nPERSONAL_WRAPPED_KEY=" + secrets.token_hex(32).encode() + b"\n")
+    config.flush()
+    os.fsync(config.fileno())
+PY
+```
+
+If you copied the empty placeholder from `.env.example`, remove just that empty line before using the example. Recreate the bot container through your normal deployment process. Keep the same key across deployments. A wrong key or corrupt file makes personal recaps unavailable. Restore the correct key and check volume access before restarting. Do not replace the file with empty data or restore deleted opt-ins from old backups. There is no recovery from the aggregate report.
+
+One bot writer owns `wrapped-accounts/accounts.enc` beside the settings file. On Linux use directory mode `0700` and file mode `0600`. Keep this directory outside public storage and exclude it from routine log exports and backups. Linky encrypts a keyed account reference, opt-in date and yearly counters. It stores no Discord IDs, links, event history, platforms, messages, servers or channels in this file. The limit is 10,000 accounts and 8 MiB. Counts flush every 30 seconds and on shutdown. Consent and deletion wait for a successful save.
+
+Linky keeps the current and previous UTC years. Opting in creates a first year even with zero activity. Once that year and the last year of activity have both expired, Linky removes the account. An active account keeps its original opt-in date. If you roll back to a version without this feature, collection and automated cleanup pause. Preserve access to deletion requests and return to a supported version promptly.
+
+### Help a user erase their recap
+
+When someone cannot use the Discord command, verify ownership of the Discord account and their request to erase both years through your private support process. Prefer the in-app confirmation whenever possible. Never request a Discord token or password. The following maintenance procedure accepts one verified Discord ID through hidden input. It does not print a recap or reveal enrollment. Keep the ID out of command arguments, tickets, recordings and logs.
+
+Schedule a short interruption. Check that the running service, Compose project, current image, volume and key match and no deployment or other writer can run during maintenance. From the deployed project directory, use Bash with the current Compose project name (here `linky`). This stops the only writer before using the same account removal path as the bot. The exit trap starts the service again.
+
+```bash
+(
+  set +x
+  set -eu
+  unset account confirm
+  read -r -s -p 'Verified Discord account ID ' account
+  echo
+  [[ $account =~ ^[1-9][0-9]{16,19}$ ]] || exit 1
+  read -r -s -p 'Repeat verified ID ' confirm
+  echo
+  [[ $account == "$confirm" ]] || exit 1
+  trap 'docker compose -p linky start linky' EXIT
+  docker compose -p linky stop linky
+  builtin printf '%s' "$account" | docker compose -p linky run --rm --no-deps -T linky node -e '
+    const fs = require("node:fs")
+    const { dirname, join } = require("node:path")
+    const { PersonalWrapped } = require("./dist/services/PersonalWrapped")
+    async function erase() {
+      const id = fs.readFileSync(0, "utf8")
+      const key = process.env.PERSONAL_WRAPPED_KEY?.trim()
+      const root = dirname(process.env.LINK_SETTINGS_PATH?.trim() || "data/servers.json")
+      const directory = join(root, "wrapped-accounts")
+      if (!key || !fs.existsSync(join(directory, "accounts.enc"))) throw Error()
+      const store = new PersonalWrapped({ key, directory })
+      await store.ready
+      const removed = await store.remove(id)
+      if (!await store.close() || !removed) throw Error()
+      console.log("Removal confirmed")
+    }
+    erase().catch(() => { console.error("Removal unconfirmed"); process.exitCode = 1 })
+  '
+)
+```
+
+Verify Linky is running and ready again, even on error. Confirm erasure to the verified requester only after **Removal confirmed**. On failure, check the key, access and disk space privately and retry the maintenance procedure. Do not edit the encrypted file by hand.
+
+### Missing key or rollback
+
+Unsetting the key after enrollment pauses collection, expiry and deletion. It leaves the encrypted file in place. Restore the original key promptly to resume cleanup and honor pending requests. If the key is permanently lost, treat the file as inaccessible personal data. Follow your incident process for disposing of the unusable file and any copies with the writer stopped. Do not introduce a new key over the existing file or recreate opt-ins without a fresh choice.
+
+An older build without `slash.wrapped` rejects a daily snapshot containing `call.slash.wrapped`. It preserves the file but shows that date as unknown and cannot save more activity for that date. Keep the volume intact and return to a compatible version promptly. Mark the interruption as a gap. Earlier compatible dates remain readable.
+
+## Overall usage
+
+The private operator report shows which features people call, which platforms generate preview attempts and how deliveries turn out. The two headline measures are **feature calls** and **finalized preview attempts**. A single `/fix` can contribute to both.
+
+The operator report reads only aggregate daily snapshots. It counts `slash.wrapped` but has no personal management buttons, year selections or account references. Managing Wrapped contributes nothing to a personal recap. Platform breakdowns exist only in the combined report.
 
 ## Get a report
 

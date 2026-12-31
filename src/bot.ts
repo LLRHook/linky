@@ -50,12 +50,14 @@ import { DeliveryDiagnostics } from './services/DeliveryDiagnostics';
 import { DeliveryArchive } from './services/DeliveryArchive';
 import { usageAction } from './services/UsageActions';
 import { UsageLedger } from './services/UsageLedger';
+import { PersonalWrapped } from './services/PersonalWrapped';
+import { WrappedCommand } from './commands/wrapped';
 import { handleCopyLink } from './services/CopyLink';
 import { handleDeliveryDetails } from './services/DeliveryDetails';
 import { PreviewWatcher } from './services/PreviewWatcher';
 import { createSetupPreviewTest } from './services/SetupPreviewTest';
 import { ProviderHealth } from './services/ProviderHealth';
-import { EromeAlbumSessions } from './services/EromeAlbumSessions';
+import { albumDeliveryContext, EromeAlbumSessions } from './services/EromeAlbumSessions';
 import { createEromeAlbumPolicy } from './services/EromeAlbumPolicy';
 import { EROME_UNAVAILABLE, isEromeAvailable } from './services/EromeAvailability';
 import { findEromeLinks } from './services/EromeDelivery';
@@ -125,7 +127,11 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     onWarning: code => log.warn({ code }, 'Delivery archive needs attention') });
   const usage = new UsageLedger({ directory: join(dirname(settings.settingsPath), 'usage-daily'),
     onWarning: code => log.warn({ code }, 'Wrapped counts need attention') });
+  const recaps = new PersonalWrapped({ directory: join(dirname(settings.settingsPath), 'wrapped-accounts'),
+    key: settings.personalWrappedKey, onWarning: code => log.warn({ code }, 'Personal Wrapped needs attention') });
+  const wrapped = new WrappedCommand(recaps);
   const diagnostics = new DeliveryDiagnostics({ path: join(dirname(settings.settingsPath), 'delivery-diagnostics.json'), archive,
+    beginPersonal: (requesterId, mode) => recaps.begin(requesterId, mode),
     onFinalized: summary => usage.delivery(summary) });
   // A preview's attempt belongs to the person who shared the link, found through its saved source or its /fix command.
   const reportForms = new ReportForms(reports, { attempts: message => {
@@ -164,8 +170,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
     prepare: mediaOptions.prepareEromeMedia!, bind: mediaOptions.bindEromeMedia!,
     cancelReservation: mediaOptions.cancelMediaReservation!,
     unbind: async (id, messageId) => { await (await mediaReady)?.unbind?.(id, messageId); },
-    context: (owner, actorId) => ({ trace: diagnostics.begin({ requesterId: actorId, channelId: owner.channelId,
-      guildId: owner.guildId, mode: owner.mode, platform: 'erome' }) }),
+    context: albumDeliveryContext(diagnostics),
     allowed: createEromeAlbumPolicy({ settings, servers, fetchMessage, signal: shutdown.signal }),
   });
   const replyThreads = new ReplyThreads({
@@ -217,11 +222,15 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
         if (!await work.settle(settings.shutdownDrainMs ?? SHUTDOWN_DRAIN_MS))
           log.warn({ unfinished: work.size }, 'Shutdown cancelled deliveries that did not finish in time');
         shutdown.abort();
+        wrapped.close();
         albums?.close(); previews.close();
         const results = await Promise.allSettled([scheduler.close(), mediaReady.then(media => media?.close()), personal.flush(), direct.flush(), leetifyKeys.flush(), reports.flush(), saved]);
-        const [historySaved, archiveSaved, usageSaved] = await Promise.all([diagnostics.close(), archive.close(), usage.close()]);
+        const [historySaved, archiveSaved, usageSaved, personalSaved] = await Promise.all([
+          diagnostics.close(), archive.close(), usage.close(), recaps.close(),
+        ]);
         if (!historySaved || !archiveSaved) log.warn('Delivery history shutdown could not be confirmed');
         if (!usageSaved) log.warn('Wrapped counts could not be saved on shutdown');
+        if (!personalSaved) log.warn('Personal Wrapped could not confirm a final save');
         if (results.some(result => result.status === 'rejected')) log.warn('Some shutdown cleanup could not be confirmed');
       } finally { await destroy(); }
     })();
@@ -339,12 +348,19 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
   const interact = async (interaction: Interaction) => {
     try {
       const action = usageAction(interaction);
-      if (action) usage.call(action);
+      if (action) {
+        usage.call(action);
+        if (settings.personalWrappedKey && interaction.user) recaps.call(interaction.user.id, action);
+      }
     } catch { /* Measuring a request must never prevent its handler from running. */ }
     try {
       if (interaction.isChatInputCommand()) {
         if (interaction.commandName === 'help') await help(interaction, settings, servers, direct);
         else if (interaction.commandName === 'personal') await personalSettings(interaction, settings, direct);
+        else if (interaction.commandName === 'wrapped') {
+          await recaps.ready;
+          await wrapped.show(interaction);
+        }
         else if (interaction.commandName === 'setup') await setup(interaction, servers, settings);
         else if (interaction.commandName === 'settings') await preferences(interaction, settings, servers);
         else if (interaction.commandName === 'autofix') await autofix(interaction, personal, guildId => client.guilds.cache.has(guildId));
@@ -361,6 +377,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
         if (await reportForms.submit(interaction)) return;
         await handleLeetify(interaction, leetifyKeys, operatorLeetify);
       } else if (interaction.isButton() || interaction.isStringSelectMenu() || interaction.isChannelSelectMenu() || interaction.isRoleSelectMenu()) {
+        if (interaction.isButton() && await wrapped.press(interaction)) return;
         if (interaction.isButton() && await reportForms.press(interaction)) return;
         if (interaction.isButton() && (await handleCopyLink(interaction) || await handleDeliveryDetails(interaction))) return;
         if (interaction.isButton() && await handleLeetify(interaction, leetifyKeys, operatorLeetify)) return;
@@ -410,6 +427,7 @@ export function createBot(settings: Config, log: Pick<typeof logger, 'info' | 'w
         if (retries.size > 1000) retries.delete(retries.keys().next().value!);
         try {
           const complete = await registry.retry(record, (source, owned) => repost(source as Message, { refresh: true, forceReply: true, manualRetry: true,
+            retryRequesterId: interaction.user.id,
             ...(owned.sourceEmbedsSuppressed ? { allowSuppressedSource: true } : {}) }));
           await interaction.editReply({ content: complete
             ? 'Retry finished. If a preview was unavailable, the original message was kept.'

@@ -188,6 +188,29 @@ test('automatic captured error cards finish two provider waits in 500 fake ms an
   assert.deepEqual(outcomes, ['metadata-unconfirmed']);
 });
 
+test('a shared Retry belongs to its caller for Wrapped but never changes delivery ownership or the anonymous mode', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'linky-retry-owner-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const path = join(root, 'delivery.json');
+  const retryRequesterId = '1700000000000000099';
+  const credited: string[] = [], modes: string[] = [];
+  const diagnostics = new DeliveryDiagnostics({ path,
+    beginPersonal: (id, mode) => () => { credited.push(`${id}/${mode}`); },
+    onFinalized: record => modes.push(record.mode),
+  });
+  await diagnostics.ready;
+  try {
+    const automatic = delivery(), retry = delivery();
+    await automatic.create({ diagnostics })(automatic.source);
+    await retry.create({ diagnostics })(retry.source, { forceReply: true, manualRetry: true, retryRequesterId });
+  } finally { await diagnostics.close(); }
+  assert.deepEqual(credited, [`${AUTHOR}/automatic`, `${retryRequesterId}/manual`]);
+  assert.deepEqual(modes, ['automatic', 'automatic']);
+  const history = await readFile(path, 'utf8');
+  assert.ok(history.includes(AUTHOR));
+  assert.ok(!history.includes(retryRequesterId));
+});
+
 test('vxTwitter scan-error fallback keeps the source and an owned Retry notice', async () => {
   for (const reply of [false, true]) {
     const f = delivery(), outcomes: DeliveryOutcome[] = [];
